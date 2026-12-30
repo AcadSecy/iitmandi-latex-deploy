@@ -192,7 +192,7 @@ describe('LockManager', function () {
           this.callback(...args)
           return done()
         })
-        this.clock.runAll()
+        this.clock.tick(11 * 1000) // more than the longest wait
       })
 
       it('should call tryLock multiple times until free', function () {
@@ -212,7 +212,7 @@ describe('LockManager', function () {
           this.callback(...args)
           return done()
         })
-        this.clock.runAll()
+        this.clock.tick(11 * 1000) // more than the longest wait
       })
 
       return it('should return the callback with an error', function () {

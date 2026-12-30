@@ -1,4 +1,36 @@
-# Load test with 50 and 100 people (#22)
+# Load tests (#22)
+
+## 300 people, 30 December 2026
+
+On a throwaway copy of the live build `1fa526dfbd` with 8 processors and 8 GB
+for the app, 16 compile slots and room for 400 editors. Twelve groups of 25
+people, each group from its own address, came within 80 seconds; each person
+typed 6 characters every 2 seconds and compiled about once a minute.
+
+| | a container for each compile | containers that stay up |
+| --- | --- | --- |
+| compile time with the wait, median / p95 | 131 / 176 s | 1.4 / 2.9 s |
+| of that, waiting for a slot | 137 s, nearly all compiles | nobody waited |
+| compile itself, median / p95 | 12.8 / 20 s | 1.2 / 2.7 s |
+| edit applied, median / p95 | 5 / 8 ms | 4 / 8 ms |
+| errors | compiles that took more than 3 minutes | 0 |
+
+**Why it was slow:** not the processors (the app used 1.3 of 8), but the disk.
+It confirms a write in 8.4 ms, and Docker waits for dozens of such writes, one
+after the other, each time it creates or starts a container. An empty container
+took 0.5 s to start on the quiet server and up to 9 s with sixteen at once. A
+command in a container that is up needs no such writes: twelve small compiles
+at once took 0.3 s instead of 3.0 s. So compile containers now stay up between
+compiles (`COMPILE_WARM_CONTAINERS`,
+[deploy/iitmandi/README.md](../deploy/iitmandi/README.md)).
+
+**What is left:** the first compile of a project still creates its container.
+When 300 people compile for the first time within two minutes, half of them
+wait 50 seconds or more; the server creates about 1.4 containers a second. A
+class that starts together is better off opening its projects a few minutes
+before.
+
+## 50 and 100 people, 25 December 2026
 
 Measured on 25 December 2026 on the Institute server. The test ran on a
 throwaway copy of the live build `56823a6420`, with the live limits: 8

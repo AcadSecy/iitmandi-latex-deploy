@@ -20,8 +20,10 @@
 //   3  something was still running when the time ran out
 //
 // It runs inside the compile container, where every process belongs to the
-// compile and PID 1 is the command's shell, or, for the local command runner,
-// on the host with STOP_PGID set to the compile's process group.
+// compile and PID 1 is the command's shell; in one that stays up between
+// compiles (WarmContainers.js), STOP_SHELL is the number of that shell, and
+// PID 1 only waits, with a "sleep". The local command runner runs the script on
+// the host with STOP_PGID set to the compile's process group.
 
 import Settings from '@overleaf/settings'
 
@@ -50,7 +52,7 @@ const ENGINES = [
 
 const STOP_SCRIPT = `
 pgid=\${STOP_PGID:-}
-leader=\${pgid:-1}
+leader=\${STOP_SHELL:-\${pgid:-1}}
 rounds=\${STOP_ROUNDS:-40}
 cd "\${STOP_DIR:-.}" || exit 3
 
@@ -63,7 +65,7 @@ is_engine() {
 
 # Sets "procs" to " pid:ppid:state:name" for every process of the compile,
 # except PID 1 or the group leader (the command's shell), this script and
-# its children.
+# its children, and what keeps a container up between compiles.
 scan() {
   procs=''
   for dir in /proc/[0-9]*; do
@@ -81,6 +83,7 @@ scan() {
     group=\${rest%% *}
     [ -n "$pgid" ] && [ "$group" != "$pgid" ] && continue
     [ "$ppid" = "$$" ] && continue
+    [ -n "$STOP_SHELL" ] && { [ "$pid" = 1 ] || [ "$ppid:$name" = 1:sleep ]; } && continue
     procs="$procs $pid:$ppid:$state:$name"
   done
 }
@@ -176,6 +179,8 @@ exit 0
 `
 
 const STOPPED_CLEANLY = 0
+// Only in a container that stays up: the compile has ended already
+const NOTHING_TO_STOP = 4
 
 const ROUND_MS = 250
 
@@ -192,6 +197,7 @@ export default {
   ENGINES,
   STOP_SCRIPT,
   STOPPED_CLEANLY,
+  NOTHING_TO_STOP,
   gracePeriodMs,
   stopRounds,
 }

@@ -193,6 +193,17 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
       },
       socketPath: '/var/run/docker.sock',
       user: process.env.TEXLIVE_IMAGE_USER || 'www-data',
+      // Compile containers that stay up for the next compile of their project
+      // (app/js/WarmContainers.js), as many as may have an editor open at once.
+      // 0 starts a container for each compile.
+      warmContainers: parseInt(
+        process.env.COMPILE_WARM_CONTAINERS || '200',
+        10
+      ),
+      warmContainerIdleTime:
+        parseInt(process.env.COMPILE_WARM_CONTAINER_IDLE_MINUTES || '15', 10) *
+        60 *
+        1000,
     },
     optimiseInDocker: true,
     expireProjectAfterIdleMs: 24 * 60 * 60 * 1000,

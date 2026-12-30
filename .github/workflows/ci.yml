@@ -509,6 +509,7 @@ jobs:
           test/unit/js/PdfToLatexSandbox.test.js
           test/unit/js/PdfToLatexController.test.js
           test/unit/js/DockerRunner.test.js
+          test/unit/js/WarmContainers.test.js
           test/unit/js/LatexRunner.test.js
           test/unit/js/CompileManager.test.js
           test/unit/js/RequestParser.test.js
@@ -541,7 +542,8 @@ jobs:
       # Real compiles in Docker with the production seccomp profile: a stopped
       # or timed-out compile keeps a valid PDF of the pages already typeset,
       # a paused compile's time does not count, and a chapter compile
-      # typesets only the chosen chapter.
+      # typesets only the chosen chapter. Compiles run in containers that stay
+      # up; stopping is tried once more with a container for each compile.
       - name: Stop, pause and chapter-compile real compiles
         working-directory: services/clsi
         run: |
@@ -551,7 +553,8 @@ jobs:
           TEXLIVE_IMAGE_USER="$(id -u):$(id -g)" \
           SANDBOXED_COMPILES_HOST_DIR_COMPILES="$PWD/compiles" \
           LOG_LEVEL=warn \
-          yarn vitest run test/docker --maxConcurrency=2
+          sh -c 'yarn vitest run test/docker --maxConcurrency=2 &&
+            COMPILE_WARM_CONTAINERS=0 yarn vitest run test/docker/GracefulStop.test.js --maxConcurrency=2'
 
   # The services between the editor and the database: what people type goes
   # through them. Left out: ten upstream tests of the document updater's

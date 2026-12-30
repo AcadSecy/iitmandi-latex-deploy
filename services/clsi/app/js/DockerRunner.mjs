@@ -1,4 +1,5 @@
 import { promisify } from 'node:util'
+import { setTimeout as setTimeoutPromise } from 'node:timers/promises'
 import Settings from '@overleaf/settings'
 import logger from '@overleaf/logger'
 import Docker from 'dockerode'
@@ -9,6 +10,7 @@ import Path from 'node:path'
 import _ from 'lodash'
 import { getLastProjectAccessTime } from './LastProjectAccess.js'
 import GracefulStop from './GracefulStop.js'
+import * as WarmContainers from './WarmContainers.js'
 import Errors from './Errors.js'
 
 const dockerode = new Docker()
@@ -19,6 +21,7 @@ logger.debug('using docker runner')
 let containerMonitorTimeout
 let containerMonitorInterval
 let pausedContainerSweepTimeout
+let warmContainerInterval
 
 // Containers that are being waited for, by name: their time budget, whether
 // they are paused, and how they were stopped.
@@ -59,6 +62,10 @@ function isNotRunningError(error) {
 function fileSizeLimit() {
   const bytes = (Settings.maxCompileFileMB || 0) * 1024 * 1024
   return bytes > 0 ? [{ Name: 'fsize', Soft: bytes, Hard: bytes }] : []
+}
+
+function isInUse(name) {
+  return startingContainers.has(name) || runningContainers.has(name)
 }
 
 // Calls a callback-style dockerode method and returns a promise.
@@ -104,6 +111,7 @@ const DockerRunner = {
       image = `${Settings.texliveImageNameOveride}/${img}`
     }
 
+    const localDirectory = directory
     if (compileGroup === 'synctex-output') {
       // In: directory = '/overleaf/services/clsi/output/projectId-userId/generated-files/buildId'
       //             directory.split('/').slice(-3) === 'projectId-userId/generated-files/buildId'
@@ -133,7 +141,7 @@ const DockerRunner = {
       volumes[directory] += ':ro'
     }
 
-    const options = DockerRunner._getContainerOptions(
+    let options = DockerRunner._getContainerOptions(
       command,
       image,
       volumes,
@@ -142,8 +150,24 @@ const DockerRunner = {
       compileGroup,
       cwd
     )
-    const fingerprint = DockerRunner._fingerprintContainer(options)
-    const name = `project-${projectId}-${fingerprint}`
+    let name = `project-${projectId}-${DockerRunner._fingerprintContainer(options)}`
+    let warmRun = null
+    if (WarmContainers.canStayWarm(options, volumes)) {
+      const warmOptions = WarmContainers.containerOptions(options)
+      const warmName = `project-${projectId}-${DockerRunner._fingerprintContainer(warmOptions)}`
+      // The end of one command ends all others in the container
+      if (!isInUse(warmName)) {
+        warmRun = {
+          command,
+          workingDir: options.WorkingDir,
+          localDirectory,
+          exec: null,
+        }
+        options = warmOptions
+        name = warmName
+        WarmContainers.markUsed(name)
+      }
+    }
     options.name = name
 
     const starting = { stopped: false }
@@ -151,6 +175,9 @@ const DockerRunner = {
     const finishRun = (error, output) => {
       if (startingContainers.get(name) === starting) {
         startingContainers.delete(name)
+      }
+      if (warmRun) {
+        WarmContainers.markUsed(name)
       }
       callback(error, output)
     }
@@ -183,13 +210,15 @@ const DockerRunner = {
               options,
               volumes,
               timeout,
-              finishRun
+              finishRun,
+              warmRun
             )
           })
         } else {
           finishRun(error, output)
         }
-      }
+      },
+      warmRun
     )
 
     // pass back the container name to allow it to be killed
@@ -274,7 +303,15 @@ const DockerRunner = {
     })
   },
 
-  _runAndWaitForContainer(options, volumes, timeout, _callback) {
+  // With `warmRun` the command runs in a container that stays up afterwards
+  // (WarmContainers.js), otherwise it is the container's own command.
+  _runAndWaitForContainer(
+    options,
+    volumes,
+    timeout,
+    _callback,
+    warmRun = null
+  ) {
     const callback = _.once(_callback)
     const { name } = options
 
@@ -315,13 +352,35 @@ const DockerRunner = {
             exitCode,
             { stoppedCleanly = false, interrupted = false } = {}
           ) => {
+            if (warmRun && (error != null || interrupted)) {
+              // The next compile must not find it on its way out, nor what a
+              // compile left behind that ended by itself while it was stopped
+              await DockerRunner._endWarmContainer(name)
+            }
             if (error != null) {
               return callback(error)
             }
-            const memoryLimitReached =
-              options.HostConfig?.Memory && exitCode !== 0 && !interrupted
-                ? await DockerRunner._memoryLimitReached(name, options)
-                : 0
+            let memoryLimitReached = 0
+            if (options.HostConfig?.Memory && !interrupted) {
+              if (exitCode !== 0 || warmRun) {
+                memoryLimitReached = await DockerRunner._memoryLimitReached(
+                  name,
+                  options
+                )
+              }
+              if (warmRun && memoryLimitReached) {
+                // Docker remembers this until the next start of the container
+                await DockerRunner._endWarmContainer(name)
+              }
+              if (exitCode === 0) {
+                memoryLimitReached = 0
+              }
+            }
+            if (warmRun && exitCode > 128 && !interrupted) {
+              // A signal ended its shell, so nobody ended the processes that
+              // the compile may have left behind
+              await DockerRunner._endWarmContainer(name)
+            }
             if (exitCode === 137) {
               // exit status from kill -9
               const err = new Error('terminated')
@@ -346,9 +405,11 @@ const DockerRunner = {
               'docker container has exited'
             )
             callbackIfFinished()
-          }
+          },
+          warmRun
         )
-      }
+      },
+      warmRun
     )
   },
 
@@ -459,7 +520,13 @@ const DockerRunner = {
     return crypto.createHash('md5').update(json).digest('hex')
   },
 
-  startContainer(options, volumes, attachStreamHandler, callback) {
+  startContainer(
+    options,
+    volumes,
+    attachStreamHandler,
+    callback,
+    warmRun = null
+  ) {
     LockManager.runWithLock(
       options.name,
       releaseLock =>
@@ -467,14 +534,21 @@ const DockerRunner = {
           options,
           volumes,
           attachStreamHandler,
-          releaseLock
+          releaseLock,
+          warmRun
         ),
       callback
     )
   },
 
   // Check that volumes exist and are directories
-  _startContainer(options, volumes, attachStreamHandler, callback) {
+  _startContainer(
+    options,
+    volumes,
+    attachStreamHandler,
+    callback,
+    warmRun = null
+  ) {
     callback = _.once(callback)
     const { name } = options
 
@@ -502,8 +576,67 @@ const DockerRunner = {
       })
     }
 
+    function runInWarmContainer() {
+      DockerRunner._execInContainer(
+        options.name,
+        warmRun,
+        attachStreamHandler
+      ).then(
+        // a stop from before now is handled by waitForContainer
+        () => callback(),
+        error => {
+          // it ended after it was inspected
+          if (isNotRunningError(error) && !startedNow) {
+            return startExistingContainer()
+          }
+          callback(error)
+        }
+      )
+    }
+
+    let startedNow = false
+    async function startWarmContainer() {
+      const directoryId = await WarmContainers.directoryId(
+        warmRun.localDirectory
+      )
+      startedNow = true
+      try {
+        await dockerCall(container, 'start')
+        WarmContainers.markStarted(name, directoryId)
+      } catch (error) {
+        // still up, because it could not be killed: with the old folder
+        if (error.statusCode !== 304) {
+          throw error
+        }
+      }
+    }
+
+    // A container that is up keeps the folder it was started with, even when
+    // the folder has been deleted and made again since ("Recompile from
+    // scratch").
+    async function reuseWarmContainer(state) {
+      if (
+        state.Paused || // left behind by a compile that was never resumed
+        !(await WarmContainers.hasDirectory(name, warmRun.localDirectory))
+      ) {
+        if (state.Paused) {
+          await dockerCall(container, 'unpause')
+        }
+        await DockerRunner._endWarmContainer(name)
+        await startWarmContainer()
+      }
+    }
+
     function startExistingContainer() {
       if (stopIfRequested()) {
+        return
+      }
+      if (warmRun) {
+        startWarmContainer().then(() => {
+          if (!stopIfRequested()) {
+            runInWarmContainer()
+          }
+        }, callback)
         return
       }
       DockerRunner.attachToContainer(
@@ -540,10 +673,60 @@ const DockerRunner = {
           'unable to inspect container to start'
         )
         callback(error)
+      } else if (warmRun && stats?.State?.Running) {
+        reuseWarmContainer(stats.State).then(() => {
+          if (!stopIfRequested()) {
+            runInWarmContainer()
+          }
+        }, callback)
       } else {
         startExistingContainer()
       }
     })
+  },
+
+  // Starts the command of a compile in a container that is up
+  async _execInContainer(containerId, warmRun, attachStreamHandler) {
+    const container = dockerode.getContainer(containerId)
+    const exec = await dockerCall(container, 'exec', {
+      Cmd: WarmContainers.compileCommand(warmRun.command),
+      WorkingDir: warmRun.workingDir,
+      AttachStdout: true,
+      AttachStderr: true,
+    })
+    const stream = await dockerCall(exec, 'start', {})
+    warmRun.exec = exec
+    warmRun.ended = new Promise(resolve => {
+      DockerRunner._collectOutput(
+        container,
+        containerId,
+        stream,
+        (error, output) => {
+          resolve()
+          attachStreamHandler(error, output)
+        }
+      )
+    })
+  },
+
+  async _endWarmContainer(name) {
+    try {
+      await dockerCall(DockerRunner, '_kill', name)
+      await DockerRunner._waitUntilStopped(name)
+    } catch (err) {
+      logger.warn({ err, containerName: name }, 'failed to end warm container')
+    }
+  },
+
+  // A killed container counts as running for a moment
+  async _waitUntilStopped(name) {
+    const container = dockerode.getContainer(name)
+    await Promise.race([
+      dockerCall(container, 'wait').catch(err => {
+        logger.debug({ err, containerName: name }, 'container is gone')
+      }),
+      setTimeoutPromise(5000, undefined, { ref: false }),
+    ])
   },
 
   attachToContainer(containerId, attachStreamHandler, attachStartCallback) {
@@ -560,61 +743,66 @@ const DockerRunner = {
       }
 
       logger.debug({ containerId }, 'attached to container')
-
-      const MAX_OUTPUT = 1024 * 1024 * 2 // limit output to 2MB
-      function createStringOutputStream(name) {
-        return {
-          data: '',
-          overflowed: false,
-          write(data) {
-            if (this.overflowed) {
-              return
-            }
-            if (this.data.length < MAX_OUTPUT) {
-              this.data += data
-            } else {
-              logger.info(
-                {
-                  containerId,
-                  length: this.data.length,
-                  maxLen: MAX_OUTPUT,
-                },
-                `${name} exceeds max size`
-              )
-              this.data += `(...truncated at ${MAX_OUTPUT} chars...)`
-              this.overflowed = true
-            }
-          },
-          // kill container if too much output
-          // docker.containers.kill(containerId, () ->)
-        }
-      }
-
-      const stdout = createStringOutputStream('stdout')
-      const stderr = createStringOutputStream('stderr')
-
-      container.modem.demuxStream(stream, stdout, stderr)
-
-      const finishStream = _.once(() =>
-        attachStreamHandler(null, { stdout: stdout.data, stderr: stderr.data })
+      DockerRunner._collectOutput(
+        container,
+        containerId,
+        stream,
+        attachStreamHandler
       )
-
-      stream.on('error', err => {
-        logger.error(
-          { err, containerId },
-          'error reading from container stream'
-        )
-        finishStream()
-      })
-
-      stream.on('end', finishStream)
-      stream.on('close', finishStream)
     })
+  },
+
+  _collectOutput(container, containerId, stream, attachStreamHandler) {
+    const MAX_OUTPUT = 1024 * 1024 * 2 // limit output to 2MB
+    function createStringOutputStream(name) {
+      return {
+        data: '',
+        overflowed: false,
+        write(data) {
+          if (this.overflowed) {
+            return
+          }
+          if (this.data.length < MAX_OUTPUT) {
+            this.data += data
+          } else {
+            logger.info(
+              {
+                containerId,
+                length: this.data.length,
+                maxLen: MAX_OUTPUT,
+              },
+              `${name} exceeds max size`
+            )
+            this.data += `(...truncated at ${MAX_OUTPUT} chars...)`
+            this.overflowed = true
+          }
+        },
+        // kill container if too much output
+        // docker.containers.kill(containerId, () ->)
+      }
+    }
+
+    const stdout = createStringOutputStream('stdout')
+    const stderr = createStringOutputStream('stderr')
+
+    container.modem.demuxStream(stream, stdout, stderr)
+
+    const finishStream = _.once(() =>
+      attachStreamHandler(null, { stdout: stdout.data, stderr: stderr.data })
+    )
+
+    stream.on('error', err => {
+      logger.error({ err, containerId }, 'error reading from container stream')
+      finishStream()
+    })
+
+    stream.on('end', finishStream)
+    stream.on('close', finishStream)
   },
 
   // Waits for the container to exit. `timeout` is the time the command may
   // run; time spent paused (see `suspend`) does not count.
-  waitForContainer(containerId, timeout, options, _callback) {
+  waitForContainer(containerId, timeout, options, _callback, warmRun = null) {
     const callback = _.once(_callback)
 
     const container = dockerode.getContainer(containerId)
@@ -627,6 +815,8 @@ const DockerRunner = {
       // whether a stop reached the running container (see _stop)
       interrupted: false,
       finished: false,
+      // the command in a container that stays up, see WarmContainers.js
+      exec: warmRun?.exec ?? null,
       remainingMs: timeout,
       runningSince: Date.now(),
       // the pause or resume that Docker has not answered yet
@@ -711,6 +901,26 @@ const DockerRunner = {
     scheduleExitCheck()
 
     logger.debug({ containerId }, 'waiting for docker container')
+    if (warmRun) {
+      warmRun.ended.then(async () => {
+        // Docker closes the output just before it notes the exit code
+        for (
+          let delay = 10;
+          !entry.finished;
+          delay = Math.min(delay * 2, 1000)
+        ) {
+          if (
+            await DockerRunner._reportIfExited(containerId, container, entry, {
+              expected: true,
+            })
+          ) {
+            return
+          }
+          await setTimeoutPromise(delay)
+        }
+      })
+      return
+    }
     container.wait((error, res) => {
       if (entry.finished) {
         logger.debug(
@@ -749,17 +959,30 @@ const DockerRunner = {
 
   // Resolves with the exit code of a container that has exited, or with null
   // while it runs or when the daemon cannot say.
-  async _exitCodeIfExited(containerId, container) {
+  async _exitCodeIfExited(containerId, container, exec = null) {
     let info
+    try {
+      if (exec) {
+        const { Running, ExitCode } = await dockerCall(exec, 'inspect')
+        if (!Running && ExitCode != null) {
+          return ExitCode
+        }
+      }
+    } catch (err) {
+      // Docker forgets the command when the container it ran in has ended
+      logger.debug({ err, containerId }, 'could not inspect command')
+    }
     try {
       info = await dockerCall(container, 'inspect')
     } catch (err) {
       logger.debug({ err, containerId }, 'could not inspect container')
-      return null
+      // the container was removed, and the command with it
+      return exec && err.statusCode === 404 ? 137 : null
     }
     const state = info?.State
     if (state?.Running === false && state.Status === 'exited') {
-      return state.ExitCode
+      // the container was killed, and the command with it
+      return exec ? 137 : state.ExitCode
     }
     return null
   },
@@ -767,19 +990,27 @@ const DockerRunner = {
   // Reports the exit of a container we are waiting for if it has exited, for
   // when the daemon has not answered the wait request yet. Resolves with
   // whether it had exited.
-  async _reportIfExited(containerId, container, entry) {
+  async _reportIfExited(
+    containerId,
+    container,
+    entry,
+    { expected = false } = {}
+  ) {
     const exitCode = await DockerRunner._exitCodeIfExited(
       containerId,
-      container
+      container,
+      ...(entry.exec ? [entry.exec] : [])
     )
     if (exitCode == null) {
       return false
     }
     if (!entry.finished) {
-      logger.warn(
-        { containerId, exitCode },
-        'container has exited, but the docker daemon has not answered the wait request'
-      )
+      if (!expected) {
+        logger.warn(
+          { containerId, exitCode },
+          'container has exited, but the docker daemon has not answered the wait request'
+        )
+      }
       entry.exited(exitCode)
     }
     return true
@@ -821,7 +1052,29 @@ const DockerRunner = {
               return
             }
           }
-          entry.stoppedCleanly = await DockerRunner._interruptCompile(container)
+          const stoppedCleanly = await DockerRunner._interruptCompile(
+            container,
+            ...(entry.exec ? [true] : [])
+          )
+          if (stoppedCleanly === null) {
+            // it ended by itself: keep its own exit code
+            entry.interrupted = false
+            await setTimeoutPromise(200)
+            if (
+              await DockerRunner._reportIfExited(
+                containerId,
+                container,
+                entry,
+                {
+                  expected: true,
+                }
+              )
+            ) {
+              return
+            }
+            entry.interrupted = true
+          }
+          entry.stoppedCleanly = stoppedCleanly === true
         } catch (err) {
           logger.warn({ err, containerId }, 'graceful stop failed')
           entry.stoppedCleanly = false
@@ -851,11 +1104,14 @@ const DockerRunner = {
   },
 
   // Runs the stop script in the container. Resolves with whether everything
-  // in it finished cleanly.
-  async _interruptCompile(container) {
+  // in it finished cleanly, or with null if a compile in a container that stays
+  // up had ended by itself, or did so meanwhile and ended the script too.
+  async _interruptCompile(container, isWarm = false) {
     const graceMs = gracePeriodMs()
     const exec = await dockerCall(container, 'exec', {
-      Cmd: ['sh', '-c', GracefulStop.STOP_SCRIPT],
+      Cmd: isWarm
+        ? WarmContainers.stopCommand(GracefulStop.STOP_SCRIPT)
+        : ['sh', '-c', GracefulStop.STOP_SCRIPT],
       Env: [`STOP_ROUNDS=${GracefulStop.stopRounds(graceMs)}`],
       AttachStdout: true,
       AttachStderr: true,
@@ -878,6 +1134,9 @@ const DockerRunner = {
       return false
     }
     const { ExitCode } = await dockerCall(exec, 'inspect')
+    if (isWarm && [GracefulStop.NOTHING_TO_STOP, 137].includes(ExitCode)) {
+      return null
+    }
     return ExitCode === GracefulStop.STOPPED_CLEANLY
   },
 
@@ -1091,6 +1350,30 @@ const DockerRunner = {
     })
   },
 
+  // Ends containers that stayed up for the next compile and are not needed any
+  // more. destroyOldContainers removes them later.
+  async stopIdleContainers() {
+    const containers = await dockerCall(dockerode, 'listContainers', {
+      filters: {
+        status: ['running'],
+        label: [`${WarmContainers.LABEL}=${WarmContainers.labelValue()}`],
+      },
+    })
+    const names = containers.map(({ Names }) => Names[0].slice(1))
+    for (const name of WarmContainers.selectIdle(names, isInUse)) {
+      await new Promise(resolve => {
+        LockManager.runWithLock(
+          name,
+          releaseLock =>
+            isInUse(name)
+              ? releaseLock()
+              : DockerRunner._kill(name, () => releaseLock()),
+          () => resolve()
+        )
+      })
+    }
+  },
+
   startContainerMonitor() {
     logger.debug(
       { maxAge: DockerRunner.MAX_CONTAINER_AGE },
@@ -1107,6 +1390,14 @@ const DockerRunner = {
         }
       })
     }, 10 * 1000)
+
+    // Also when no containers are to stay up: some may be left from before
+    warmContainerInterval = setInterval(() => {
+      DockerRunner.stopIdleContainers().catch(err => {
+        logger.warn({ err }, 'failed to stop idle containers')
+      })
+    }, 60 * 1000)
+    warmContainerInterval.unref()
 
     // randomise the start time
     const randomDelay = Math.floor(Math.random() * 5 * 60 * 1000)
@@ -1127,6 +1418,10 @@ const DockerRunner = {
     if (pausedContainerSweepTimeout) {
       clearTimeout(pausedContainerSweepTimeout)
       pausedContainerSweepTimeout = undefined
+    }
+    if (warmContainerInterval) {
+      clearInterval(warmContainerInterval)
+      warmContainerInterval = undefined
     }
     if (containerMonitorTimeout) {
       clearTimeout(containerMonitorTimeout)
