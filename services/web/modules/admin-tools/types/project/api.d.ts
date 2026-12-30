@@ -27,7 +27,7 @@ export type GetProjectsRequestBody = {
 
 export type UserRef = Pick<
   User,
-  'id' | 'email' | 'firstName' | 'lastName'
+  'id' | 'email' | 'emails' | 'firstName' | 'lastName'
 >
 
 

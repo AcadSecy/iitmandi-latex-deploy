@@ -732,4 +732,23 @@ describe('CodeMirror LaTeX-FileOutline', function () {
       ])
     })
   })
+
+  describe('for sectioning commands inside starred verbatim environments', function () {
+    it('ignores \\section inside verbatim*, Verbatim* and minted*', function () {
+      const content = [
+        '\\section{Real}',
+        '\\begin{verbatim*}',
+        '\\section{Inside verbatim*}',
+        '\\end{verbatim*}',
+        '\\begin{Verbatim*}',
+        '\\section{Inside Verbatim*}',
+        '\\end{Verbatim*}',
+        '\\begin{minted*}{latex}',
+        '\\section{Inside minted*}',
+        '\\end{minted*}',
+      ]
+      const view = makeView(content)
+      expect(getOutline(view)?.map(i => i.title)).to.deep.equal(['Real'])
+    })
+  })
 })

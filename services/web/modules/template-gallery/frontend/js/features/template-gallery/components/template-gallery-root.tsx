@@ -1,6 +1,7 @@
 import { TemplateGalleryProvider } from '../context/template-gallery-context'
 import { useTranslation } from 'react-i18next'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import getMeta from '@/utils/meta'
@@ -13,7 +14,8 @@ import GallerySearchSortHeader from './gallery-search-sort-header'
 import GalleryPopularTags from './gallery-popular-tags'
 
 function TemplateGalleryRoot() {
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
+  if (error) return <I18nLoadError />
   if (!isReady) {
     return null
   }
@@ -61,4 +63,6 @@ function TemplateGalleryPageContent() {
   )
 }
 
-export default withErrorBoundary(TemplateGalleryRoot, GenericErrorBoundaryFallback)
+export default withErrorBoundary(TemplateGalleryRoot, () => (
+  <GenericErrorBoundaryFallback />
+))

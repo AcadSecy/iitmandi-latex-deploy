@@ -23,8 +23,9 @@ import {
 import { showDeletedDocToast } from '../../../../../frontend/js/features/ide-react/components/deleted-doc-toast'
 import type { FileTreeFindResult } from '../../../../../frontend/js/features/ide-react/types/file-tree'
 
-function setup(currentDocumentId: string | null) {
+function setup(currentDocumentId: string | null, rootDocId = 'doc-main') {
   const openDocWithId = sinon.stub()
+  const updateProject = sinon.stub()
   let deleteHandler:
     | ((entity: FileTreeFindResult, isFileRestore?: boolean) => void)
     | undefined
@@ -39,8 +40,9 @@ function setup(currentDocumentId: string | null) {
     <ProjectContext.Provider
       value={
         {
-          project: { _id: 'p1', rootDocId: 'doc-main', owner: { _id: 'u1' } },
+          project: { _id: 'p1', rootDocId, owner: { _id: 'u1' } },
           projectId: 'p1',
+          updateProject,
         } as any
       }
     >
@@ -76,6 +78,7 @@ function setup(currentDocumentId: string | null) {
 
   return {
     openDocWithId,
+    updateProject,
     triggerDelete: (entity: FileTreeFindResult, isFileRestore?: boolean) =>
       act(() => {
         deleteHandler?.(entity, isFileRestore)
@@ -220,7 +223,7 @@ describe('FileTreeOpenProvider remote delete notice', function () {
   })
 
   it('shows a notice without reopening when the open root document is deleted', function () {
-    const { openDocWithId, triggerDelete } = setup('doc-main')
+    const { openDocWithId, updateProject, triggerDelete } = setup('doc-main')
 
     triggerDelete({
       type: 'doc',
@@ -232,7 +235,32 @@ describe('FileTreeOpenProvider remote delete notice', function () {
     })
 
     expect(openDocWithId).to.not.have.been.called
+    expect(updateProject).to.have.been.calledOnceWith({ rootDocId: undefined })
     screen.getByText('main.tex was deleted.')
+  })
+
+  it('forgets the main file and does not open it when its folder is deleted', function () {
+    const { openDocWithId, updateProject, triggerDelete } = setup(
+      'doc-intro',
+      'doc-deep'
+    )
+
+    triggerDelete(deletedFolderWithOpenDoc)
+
+    expect(updateProject).to.have.been.calledOnceWith({ rootDocId: undefined })
+    expect(openDocWithId).to.not.have.been.called
+    screen.getByText('intro.tex was deleted.')
+  })
+
+  it('keeps the main file when something else is deleted or its folder is restored', function () {
+    const first = setup('doc-main')
+    first.triggerDelete(deletedDocEntity)
+    first.triggerDelete(deletedFolderWithOpenDoc)
+    expect(first.updateProject).to.not.have.been.called
+
+    const second = setup('doc-intro', 'doc-deep')
+    second.triggerDelete(deletedFolderWithOpenDoc, true)
+    expect(second.updateProject).to.not.have.been.called
   })
 
   it('does not show a notice when no document is open or when a binary file is deleted', function () {

@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
 import DefaultNavbar from '@/shared/components/navbar/default-navbar'
@@ -12,7 +13,8 @@ import TemplatePreview from './template-preview'
 import { useTemplateContext, TemplateProvider } from '../context/template-context'
 
 function TemplateRoot() {
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
+  if (error) return <I18nLoadError />
   if (!isReady) {
     return null
   }
@@ -67,4 +69,6 @@ function TemplatePageContent() {
   )
 }
 
-export default withErrorBoundary(TemplateRoot, GenericErrorBoundaryFallback)
+export default withErrorBoundary(TemplateRoot, () => (
+  <GenericErrorBoundaryFallback />
+))

@@ -229,11 +229,17 @@ describe('<FileTreeUploadDoc/>', function () {
     }
     drop([file('notes.tex')])
     fireEvent.click(uploadButton())
-    await screen.findByText(/something went wrong/i)
+    await screen.findByText(
+      'The site is being updated, it will be back in a minute.'
+    )
     expect(uploadButton().disabled).to.equal(false)
     fireEvent.click(uploadButton())
     await waitFor(() =>
-      expect(screen.queryByText(/something went wrong/i)).to.equal(null)
+      expect(
+        screen.queryByText(
+          'The site is being updated, it will be back in a minute.'
+        )
+      ).to.equal(null)
     )
     expect(uploadButton().disabled).to.equal(true)
     await waitFor(() => expect(cancel).to.have.been.calledOnce)

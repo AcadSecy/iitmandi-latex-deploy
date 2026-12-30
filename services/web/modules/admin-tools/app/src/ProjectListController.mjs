@@ -3,7 +3,6 @@ import Path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expressify } from '@overleaf/promise-utils'
 import logger from '@overleaf/logger'
-import Metrics from '@overleaf/metrics'
 import SessionManager from '../../../../app/src/Features/Authentication/SessionManager.mjs'
 import PrivilegeLevels from '../../../../app/src/Features/Authorization/PrivilegeLevels.mjs'
 import ProjectHelper from '../../../../app/src/Features/Project/ProjectHelper.mjs'
@@ -29,17 +28,6 @@ function cleanupSession(req) {
 async function manageProjectsPage(req, res, next) {
   cleanupSession(req)
 
-  const projectsBlobPending = _getProjects().catch(err => {
-    logger.err({ err }, 'projects listing in background failed')
-    return undefined
-  })
-
-  const prefetchedProjectsBlob = await projectsBlobPending
-
-  Metrics.inc('project-list-prefetch-projects', 1, {
-    status: prefetchedProjectsBlob ? 'success' : 'error',
-  })
-
   const userId = SessionManager.getLoggedInUserId(req.session)
   const user = await User.findById(userId, 'ace signUpDate')
 
@@ -53,7 +41,6 @@ async function manageProjectsPage(req, res, next) {
     title: 'Manage Projects',
     userSettings,
     initialTheme: UserSettingsHelper.getInitialTheme(userSettings.overallTheme),
-    prefetchedProjectsBlob,
   })
 }
 

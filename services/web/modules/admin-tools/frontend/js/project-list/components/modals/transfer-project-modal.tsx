@@ -47,7 +47,8 @@ function TransferProjectModal({
           id: user.id,
           firstName: user.firstName,
           lastName: user.lastName,
-          email: user.email
+          email: user.email,
+          ...(user.emails?.length ? { emails: user.emails } : {}),
         })
       }
     }

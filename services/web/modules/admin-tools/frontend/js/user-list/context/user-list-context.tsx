@@ -70,6 +70,9 @@ export type UserListContextValue = {
   hiddenUsersCount: number
   isLoading: ReturnType<typeof useAsync>['isLoading']
   loadProgress: number
+  notices: string[]
+  showNotice: (notice: string) => void
+  clearNotices: () => void
   removeUserFromView: (user: User) => void
   searchText: string
   selectFilter: (filter: Filter) => void
@@ -352,6 +355,12 @@ export function UserListProvider({ children }: UserListProviderProps) {
     })
   }, [])
 
+  const [notices, setNotices] = useState<string[]>([])
+  const showNotice = useCallback((notice: string) => {
+    setNotices(notices => [...notices, notice])
+  }, [])
+  const clearNotices = useCallback(() => setNotices([]), [])
+
   const value = useMemo<UserListContextValue>(
     () => ({
       addUserToView,
@@ -361,6 +370,9 @@ export function UserListProvider({ children }: UserListProviderProps) {
       hiddenUsersCount,
       isLoading,
       loadProgress,
+      notices,
+      showNotice,
+      clearNotices,
       removeUserFromView,
       searchText,
       selectFilter,
@@ -391,6 +403,9 @@ export function UserListProvider({ children }: UserListProviderProps) {
       hiddenUsersCount,
       isLoading,
       loadProgress,
+      notices,
+      showNotice,
+      clearNotices,
       removeUserFromView,
       searchText,
       selectFilter,

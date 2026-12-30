@@ -87,4 +87,52 @@ describe('TransferProjectModal', function () {
     })
     expect(button.disabled).to.equal(false)
   })
+
+  it('tells the admin when more than 100 matching owners are not shown', async function () {
+    const manyUsers = Array.from({ length: 150 }, (_, i) => ({
+      ...alice,
+      id: `user-${i + 1}`,
+      email: `student${String(i + 1).padStart(3, '0')}@students.example.edu`,
+      firstName: 'Student',
+      lastName: String(i + 1).padStart(3, '0'),
+    }))
+    window.metaAttributesCache.set('ol-prefetchedUsersBlob' as any, {
+      users: manyUsers,
+      totalSize: manyUsers.length,
+    })
+    renderModal()
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    fireEvent.click(input)
+    await screen.findByText(
+      'Showing first 100 matches. Type more to narrow the list.'
+    )
+    fireEvent.change(input, { target: { value: 'student007' } })
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(
+      screen.queryByText(
+        'Showing first 100 matches. Type more to narrow the list.'
+      )
+    ).to.equal(null)
+  })
+
+  it('finds a new owner by secondary email and trims surrounding spaces in any case', async function () {
+    window.metaAttributesCache.set('ol-prefetchedUsersBlob' as any, {
+      users: [
+        alice,
+        {
+          ...bob,
+          emails: ['b25001@students.example.edu'],
+        },
+      ],
+      totalSize: 2,
+    })
+    renderModal()
+    const input = screen.getByRole('combobox')
+    fireEvent.focus(input)
+    fireEvent.click(input)
+    fireEvent.change(input, { target: { value: ' B25001 ' } })
+    await new Promise(resolve => setTimeout(resolve, 250))
+    screen.getByText(/bob@example\.com/)
+  })
 })

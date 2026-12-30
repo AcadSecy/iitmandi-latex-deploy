@@ -114,6 +114,15 @@ describe('ProjectListController', function () {
     sinon.assert.calledWithExactly(ctx.UserSettingsHelper.getInitialTheme, '')
   })
 
+  it('leaves the list of all projects out of the page, which asks for it', async function (ctx) {
+    await ctx.Controller.manageProjectsPage(ctx.req, ctx.res, ctx.next)
+
+    expect(ctx.next.called).to.equal(false)
+    expect(ctx.res.renderedVariables).to.not.have.property(
+      'prefetchedProjectsBlob'
+    )
+  })
+
   it('trims search spaces and skips projects without a name', async function (ctx) {
     const result = await ctx.list({ filters: { search: ' Alpha ' } })
     expect(result.map(p => p.id)).to.deep.equal(['p1'])

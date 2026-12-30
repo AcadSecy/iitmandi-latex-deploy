@@ -162,4 +162,86 @@ describe('OnlineUsersProvider', function () {
       expect(Object.keys(latestUsers)).to.deep.equal([])
     })
   })
+
+  it('uses email or Anonymous instead of undefined or empty cursor labels when a user has no name', async function () {
+    const socket = makeSocket()
+    let latestUsers: Record<string, OnlineUser> = {}
+    let latestHighlights: Record<
+      string,
+      Array<{ label: string; cursor: { row: number; column: number } }>
+    > = {}
+    let eventEmitter: ReturnType<typeof useIdeReactContext>['eventEmitter']
+
+    function Probe() {
+      const { onlineUsers, onlineUserCursorHighlights } =
+        useOnlineUsersContext()
+      const ide = useIdeReactContext()
+      useEffect(() => {
+        eventEmitter = ide.eventEmitter
+      }, [ide.eventEmitter])
+      useEffect(() => {
+        latestUsers = onlineUsers
+        latestHighlights = onlineUserCursorHighlights
+      }, [onlineUsers, onlineUserCursorHighlights])
+      return null
+    }
+
+    render(
+      <EditorProviders socket={socket as any}>
+        <Probe />
+      </EditorProviders>
+    )
+
+    act(() => {
+      ;(eventEmitter as any).emit('project:joined')
+    })
+    act(() => {
+      socket.getConnectedUsersCallbacks[0](null, [
+        {
+          client_id: 'no-name-email',
+          user_id: 'u1',
+          email: 'student@example.edu',
+          cursorData: { doc_id: 'd1', row: 1, column: 2 },
+        },
+        {
+          client_id: 'anon',
+          user_id: 'u2',
+          cursorData: { doc_id: 'd1', row: 3, column: 4 },
+        },
+      ])
+    })
+
+    await waitFor(() => {
+      expect(Object.keys(latestUsers)).to.have.members([
+        'no-name-email',
+        'anon',
+      ])
+    })
+    expect(latestUsers['no-name-email'].name).to.equal('student@example.edu')
+    expect(latestUsers['no-name-email'].initial).to.equal('s')
+    expect(latestUsers['anon'].name).to.equal('Anonymous')
+    expect(latestUsers['anon'].initial).to.equal('A')
+    expect(latestHighlights['d1'].map(h => h.label)).to.deep.equal([
+      'student@example.edu',
+      'Anonymous',
+    ])
+
+    act(() => {
+      socket.emitToClient('clientTracking.clientUpdated', {
+        id: 'updated-missing-name',
+        user_id: 'u3',
+        email: 'other@example.edu',
+        doc_id: 'd2',
+        row: 0,
+        column: 0,
+      })
+    })
+    await waitFor(() => {
+      expect(latestUsers['updated-missing-name']?.name).to.equal(
+        'other@example.edu'
+      )
+    })
+    expect(latestUsers['updated-missing-name'].initial).to.equal('o')
+    expect(latestHighlights['d2'][0].label).to.equal('other@example.edu')
+  })
 })

@@ -384,6 +384,23 @@ describe('UserListController', function () {
       expect(JSON.parse(ctx.res.body)).to.deep.equal({
         restoredId: USER_ID,
         email: 'primary@example.com',
+        failedProjectIds: [firstProjectId.toString()],
+      })
+    })
+
+    it('reports projectListFailed when deleted projects cannot be listed', async function (ctx) {
+      ctx.DeletedProject.find.returns({
+        exec: async () => {
+          throw new Error('mongo unavailable')
+        },
+      })
+
+      await ctx.Controller.restoreDeletedUser(ctx.req, ctx.res, ctx.next)
+
+      expect(JSON.parse(ctx.res.body)).to.deep.equal({
+        restoredId: USER_ID,
+        email: 'primary@example.com',
+        projectListFailed: true,
       })
     })
   })

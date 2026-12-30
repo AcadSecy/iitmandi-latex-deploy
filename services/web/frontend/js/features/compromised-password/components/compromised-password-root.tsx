@@ -1,12 +1,14 @@
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import OLButton from '@/shared/components/ol/ol-button'
 import { Trans, useTranslation } from 'react-i18next'
 import { Interstitial } from '@/shared/components/interstitial'
 
 export function CompromisedPasswordCard() {
   const { t } = useTranslation()
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
 
+  if (error) return <I18nLoadError />
   if (!isReady) {
     return null
   }

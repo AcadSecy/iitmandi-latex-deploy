@@ -192,7 +192,7 @@ function UserListTable() {
           ))
         ) : (
           <tr className="no-users">
-            <td className="text-center" colSpan={5}>
+            <td className="text-center" colSpan={6}>
               {t('no_users')}
             </td>
           </tr>

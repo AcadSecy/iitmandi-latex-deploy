@@ -1,5 +1,11 @@
 import { expect } from 'chai'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import type { ReactElement } from 'react'
 import fetchMock from 'fetch-mock'
 import sinon from 'sinon'
@@ -15,6 +21,10 @@ import {
 import { UserCheckbox } from '../../frontend/js/user-list/components/table/user-checkbox'
 import UsersSortByDropdown from '../../frontend/js/user-list/components/dropdown/sort-by-dropdown'
 import UserListTable from '../../frontend/js/user-list/components/table/user-list-table'
+import UserListNotices from '../../frontend/js/user-list/components/user-list-notices'
+import { ProjectListProvider } from '../../frontend/js/project-list/context/project-list-context'
+import { UserIdentityProvider } from '../../frontend/js/user-list/context/user-identity-context'
+import ProjectListTable from '../../frontend/js/project-list/components/table/project-list-table'
 import SendRegEmailModal from '../../frontend/js/user-list/components/modals/send-reg-email-modal'
 import ShowUserInfoModal from '../../frontend/js/user-list/components/modals/show-user-info-modal'
 import UpdateUserModal from '../../frontend/js/user-list/components/modals/update-user-modal'
@@ -485,6 +495,129 @@ describe('admin people page', function () {
       fireEvent.click(create)
       await screen.findByText('Something went wrong. Please try again.')
       expect(create.disabled).to.equal(false)
+    } finally {
+      window.metaAttributesCache.delete('ol-availableAuthMethods' as any)
+      fetchMock.removeRoutes().clearHistory()
+    }
+  })
+
+  it('shows a Suspended badge for suspended accounts in the users table', function () {
+    window.metaAttributesCache.set('ol-prefetchedUsersBlob' as any, {
+      users: [person('paused@example.com', { suspended: true })],
+      totalSize: 1,
+    })
+    render(
+      <UsersPageProvider>
+        <UserListProvider>
+          <UserListTable />
+        </UserListProvider>
+      </UsersPageProvider>
+    )
+    screen.getByText('Suspended')
+  })
+
+  it('says which projects did not come back, also when the restored account leaves the list', async function () {
+    window.metaAttributesCache.set('ol-prefetchedUsersBlob' as any, {
+      users: [person('back@example.com', { deleted: true })],
+      totalSize: 1,
+    })
+    localStorage.setItem('user-list-filter', JSON.stringify('deleted'))
+    fetchMock.post('/admin/user/back@example.com/restore', {
+      restoredId: 'back@example.com',
+      email: 'back@example.com',
+      failedProjectIds: ['p1', 'p2'],
+    })
+    try {
+      render(
+        <UsersPageProvider>
+          <UserListProvider>
+            <UserListNotices />
+            <UserListTable />
+          </UserListProvider>
+        </UsersPageProvider>
+      )
+      fireEvent.click(screen.getAllByRole('button', { name: 'Restore' })[0])
+      const dialog = await screen.findByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }))
+      await screen.findByText(
+        /back@example\.com: the account is back, but 2 projects could not be restored/
+      )
+      screen.getByText('No users')
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(screen.queryByText(/the account is back/)).to.equal(null)
+    } finally {
+      localStorage.removeItem('user-list-filter')
+      fetchMock.removeRoutes().clearHistory()
+    }
+  })
+
+  it('spans every desktop column in empty user and project table rows', function () {
+    window.metaAttributesCache.set('ol-prefetchedUsersBlob' as any, {
+      users: [],
+      totalSize: 0,
+    })
+    render(
+      <UsersPageProvider>
+        <UserListProvider>
+          <UserListTable />
+        </UserListProvider>
+      </UsersPageProvider>
+    )
+    const emptyUsersCell = screen.getByText('No users').closest('td')!
+    expect(emptyUsersCell.colSpan).to.equal(6)
+
+    window.metaAttributesCache.set('ol-prefetchedProjectsBlob' as any, {
+      projects: [],
+      totalSize: 0,
+    })
+    try {
+      render(
+        <UserIdentityProvider users={[]}>
+          <ProjectListProvider projectsOwnerId={null}>
+            <ProjectListTable />
+          </ProjectListProvider>
+        </UserIdentityProvider>
+      )
+      const emptyProjectsCell = screen.getByText('No projects').closest('td')!
+      expect(emptyProjectsCell.colSpan).to.equal(5)
+    } finally {
+      window.metaAttributesCache.delete('ol-prefetchedProjectsBlob' as any)
+    }
+  })
+
+  it('does not submit ModalContentNewUserForm on Enter while Create is disabled', async function () {
+    window.metaAttributesCache.set('ol-availableAuthMethods' as any, ['local'])
+    const { default: ModalContentNewUserForm } =
+      await import('../../frontend/js/user-list/components/create-account-button/modal-content-new-user-form')
+    fetchMock.post('/admin/user/create', {
+      status: 422,
+      body: { message: 'email_address_is_invalid' },
+    })
+    try {
+      const { container } = renderInList(
+        <ModalContentNewUserForm handleCloseModal={() => {}} />
+      )
+      const form = container.querySelector('form')!
+      fireEvent.submit(form)
+      expect(
+        fetchMock.callHistory.calls('/admin/user/create')
+      ).to.have.lengthOf(0)
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Email address' }), {
+        target: { value: 'bad-email' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'First name' }), {
+        target: { value: 'Asha' },
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Last name' }), {
+        target: { value: 'Rao' },
+      })
+      fireEvent.submit(form)
+      await screen.findByText('Email address is invalid')
+      fireEvent.submit(form)
+      expect(
+        fetchMock.callHistory.calls('/admin/user/create')
+      ).to.have.lengthOf(1)
     } finally {
       window.metaAttributesCache.delete('ol-availableAuthMethods' as any)
       fetchMock.removeRoutes().clearHistory()

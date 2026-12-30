@@ -1,13 +1,15 @@
 import { createRoot } from 'react-dom/client'
 import PdfPreview from './pdf-preview'
 import useWaitForI18n from '../../../shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import { ReactContextRoot } from '@/features/ide-react/context/react-context-root'
 import { useDetachCompileContext as useCompileContext } from '@/shared/context/detach-compile-context'
 import { useEffect } from 'react'
 
 function PdfPreviewDetachedRoot() {
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
 
+  if (error) return <I18nLoadError />
   if (!isReady) {
     return null
   }

@@ -10,6 +10,7 @@ import { User } from '../../../../../types/user/api'
 import { UserCheckbox } from './user-checkbox'
 import { useUsersPageContext } from '../../../users-page-context'
 import { getUserName } from '../../../project-list/util/user'
+import OLBadge from '@/shared/components/ol/ol-badge'
 
 type UserListTableRowProps = {
   user: User
@@ -46,6 +47,7 @@ function UserListTableRow({ user, selected, filter }: UserListTableRowProps) {
           {fullName}
         </span>
         {user.isAdmin && <span className="admin-role-badge">{t('admin_titlecase')}</span>}
+        {user.suspended && <OLBadge bg="warning" className="ms-2">Suspended</OLBadge>}
       </td>
       <td className="dash-cell-email-date pb-0 d-md-none">
         <span className="admin-mobile-email"><EmailCell user={user} /></span>

@@ -1,4 +1,5 @@
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import getMeta from '@/utils/meta'
 import Invite from '@/features/share-project/invite'
 import useAsync from '@/shared/hooks/use-async'
@@ -22,7 +23,7 @@ export default function InviteRoot() {
   const location = useLocation()
   const hashToken = document.location.hash.replace('#', '')
   const { isLoading, runAsync } = useAsync()
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
   const [validateResponse, setValidateResponse] = useState<ValidateResponse>({
     valid: false,
   })
@@ -72,6 +73,7 @@ export default function InviteRoot() {
     }
   }
 
+  if (error) return <I18nLoadError />
   if (!isReady || isLoading || validateResponse.redirect) {
     return null
   }

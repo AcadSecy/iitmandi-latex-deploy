@@ -1,5 +1,6 @@
 import { postJSON } from '@/infrastructure/fetch-json'
 import useWaitForI18n from '@/shared/hooks/use-wait-for-i18n'
+import { I18nLoadError } from '@/shared/components/i18n-load-error'
 import Notification from '@/shared/components/notification'
 import getMeta from '@/utils/meta'
 import {
@@ -74,7 +75,7 @@ export function ConfirmEmailForm({
   const [isResending, setIsResending] = useState(false)
   const [hasResent, setHasResent] = useState(false)
   const [successRedirectPath, setSuccessRedirectPath] = useState('')
-  const { isReady } = useWaitForI18n()
+  const { isReady, error } = useWaitForI18n()
   const outerErrorDisplay = (!hasResent && outerError) || null
   const errorHandler = (err: any, actionType?: string) => {
     let errorName = err?.data?.message?.key || 'generic_something_went_wrong'
@@ -171,6 +172,7 @@ export function ConfirmEmailForm({
     setFeedback(null)
   }
 
+  if (error) return <I18nLoadError />
   if (!isReady) {
     return <LoadingSpinner />
   }

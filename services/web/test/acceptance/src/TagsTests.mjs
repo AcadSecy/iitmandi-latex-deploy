@@ -403,7 +403,8 @@ describe('Tags', function () {
               this.otherUser.request.post(
                 { url: `/tag/${firstTagId}/project/${rogueProjectId}` },
                 (err, response) => {
-                  _expect204(err, response)
+                  expect(err).to.not.exist
+                  expect(response.statusCode).to.equal(404)
                   // Get original user tags again
                   _getTags(this.user, (err, response, body) => {
                     _expect200(err, response)

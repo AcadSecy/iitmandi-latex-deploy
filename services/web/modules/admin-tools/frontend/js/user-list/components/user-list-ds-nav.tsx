@@ -19,6 +19,7 @@ import overleafLogoDark from '@/shared/svgs/overleaf-a-ds-solution-mallard-dark.
 import CookieBanner from '@/shared/components/cookie-banner'
 import Pagination from '@/shared/components/pagination-cep'
 import UserListSummary from './user-list-summary'
+import UserListNotices from './user-list-notices'
 import AdminMobileNav from '../../shared/admin-mobile-nav'
 
 export function UserListDsNav() {
@@ -64,6 +65,7 @@ export function UserListDsNav() {
           <div className="user-ds-nav-content">
             <div className="user-ds-nav-main admin-shell-main">
               {error ? <DashApiError /> : ''}
+              <UserListNotices />
               <main aria-labelledby="main-content">
                 <div className="user-list-header-row">
                   <UserListTitle

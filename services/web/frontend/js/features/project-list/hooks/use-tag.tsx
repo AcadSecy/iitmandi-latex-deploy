@@ -18,7 +18,7 @@ function useTag() {
     updateTag,
     deleteTag,
     selectedProjects,
-    addProjectToTagInView,
+    addProjectsToTagInView,
   } = useProjectListContext()
   const [creatingTag, setCreatingTag] = useState<boolean>(false)
   const [editingTag, setEditingTag] = useState<Tag>()
@@ -50,9 +50,7 @@ function useTag() {
       setIsAssigning(true)
       try {
         await addProjectsToTag(tag._id, projectIds)
-        for (const projectId of projectIds) {
-          addProjectToTagInView(tag._id, projectId)
-        }
+        addProjectsToTagInView(tag._id, projectIds)
       } catch (error) {
         if (isMounted.current) {
           setAssignErrors([{ projectName: tag.name, error: error as Error }])
@@ -61,7 +59,7 @@ function useTag() {
         if (isMounted.current) setIsAssigning(false)
       }
     },
-    [addTag, selectedProjects, addProjectToTagInView, isMounted]
+    [addTag, selectedProjects, addProjectsToTagInView, isMounted]
   )
 
   const handleEditTag = useCallback(

@@ -11,6 +11,8 @@ export type PostActions = {
   toggleSelectedUser?: (id: string, selected: boolean) => void
   updateUserViewData?: (user: User) => void
   removeUserFromView?: (user: User) => void
+  // stays on the page after the window of the action has closed
+  showNotice?: (notice: string) => void
 }
 
 export async function performDeleteUser(
@@ -52,7 +54,7 @@ export function performUpdateUser(
 }
 
 export function performRestoreUser(user: User, postActions: PostActions) {
-  return restoreUser(user.id).then(() => {
+  return restoreUser(user.id).then(data => {
     postActions.toggleSelectedUser?.(user.id, false)
     postActions.updateUserViewData?.({
       ...user,
@@ -60,6 +62,14 @@ export function performRestoreUser(user: User, postActions: PostActions) {
       deleted: false,
       suspended: false,
     })
+    const failedCount = data?.failedProjectIds?.length || 0
+    if (failedCount > 0 || data?.projectListFailed) {
+      postActions.showNotice?.(
+        failedCount > 0
+          ? `${user.email}: the account is back, but ${failedCount} ${failedCount === 1 ? 'project' : 'projects'} could not be restored. Look under "Deleted projects".`
+          : `${user.email}: the account is back, but its projects could not be restored. Look under "Deleted projects".`
+      )
+    }
   })
 }
 

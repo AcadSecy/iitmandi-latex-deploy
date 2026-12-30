@@ -176,7 +176,7 @@ function ProjectListTable() {
           ))
         ) : (
           <tr className="no-projects">
-            <td className="text-center" colSpan={4}>
+            <td className="text-center" colSpan={5}>
               {t('no_projects')}
             </td>
           </tr>
