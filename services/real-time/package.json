@@ -33,7 +33,7 @@
     "express-session": "^1.17.1",
     "lodash": "^4.18.1",
     "overleaf-editor-core": "workspace:*",
-    "proxy-addr": "^2.0.7",
+    "proxy-addr": "^2.0.8",
     "socket.io": "github:overleaf/socket.io#0.9.19-overleaf-12",
     "socket.io-client": "https://github.com/overleaf/socket.io-client/archive/refs/tags/0.9.17-overleaf-6.tar.gz",
     "zod": "^4.0.0",
@@ -54,6 +54,6 @@
     "typescript": "^5.0.4",
     "uid-safe": "^2.1.5",
     "vitest": "4.1.5",
-    "ws": "^8.21.0"
+    "ws": "^8.23.4"
   }
 }
