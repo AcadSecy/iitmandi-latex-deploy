@@ -16,6 +16,7 @@ import Errors from './Errors.js'
 const dockerode = new Docker()
 
 const ONE_HOUR_IN_MS = 60 * 60 * 1000
+const OUTPUTS_TIMEOUT_MS = 10 * 1000
 logger.debug('using docker runner')
 
 let containerMonitorTimeout
@@ -87,8 +88,10 @@ const DockerRunner = {
     environment,
     compileGroup,
     cwd,
-    callback
+    callback,
+    useWarmContainer = true
   ) {
+    const requestedImage = image
     command = command.map(arg =>
       arg.toString().replace('$COMPILE_DIR', '/compile')
     )
@@ -113,6 +116,30 @@ const DockerRunner = {
 
     const localDirectory = directory
     if (compileGroup === 'synctex-output') {
+      const warm =
+        useWarmContainer &&
+        WarmContainers.forOutputs(projectId, image, localDirectory)
+      if (warm) {
+        DockerRunner._runOnOutputs(warm, command).then(
+          output => callback(null, output),
+          err => {
+            logger.debug({ err, projectId }, 'using a container of its own')
+            DockerRunner.run(
+              projectId,
+              command,
+              localDirectory,
+              requestedImage,
+              timeout,
+              environment,
+              compileGroup,
+              cwd,
+              callback,
+              false
+            )
+          }
+        )
+        return warm.name
+      }
       // In: directory = '/overleaf/services/clsi/output/projectId-userId/generated-files/buildId'
       //             directory.split('/').slice(-3) === 'projectId-userId/generated-files/buildId'
       //  sandboxedCompilesHostDirOutput = '/host/output'
@@ -153,14 +180,21 @@ const DockerRunner = {
     let name = `project-${projectId}-${DockerRunner._fingerprintContainer(options)}`
     let warmRun = null
     if (WarmContainers.canStayWarm(options, volumes)) {
-      const warmOptions = WarmContainers.containerOptions(options)
+      const warmOptions = WarmContainers.containerOptions(
+        options,
+        Path.basename(localDirectory)
+      )
       const warmName = `project-${projectId}-${DockerRunner._fingerprintContainer(warmOptions)}`
       // The end of one command ends all others in the container
       if (!isInUse(warmName)) {
         warmRun = {
           command,
           workingDir: options.WorkingDir,
-          localDirectory,
+          folders: {
+            compileName: Path.basename(localDirectory),
+            directory: localDirectory,
+            image: options.Image,
+          },
           exec: null,
         }
         options = warmOptions
@@ -597,29 +631,38 @@ const DockerRunner = {
     }
 
     let startedNow = false
-    async function startWarmContainer() {
-      const directoryId = await WarmContainers.directoryId(
-        warmRun.localDirectory
+    async function startWarmContainer(isSecondTry = false) {
+      const markStarted = await WarmContainers.prepareStart(
+        name,
+        warmRun.folders
       )
       startedNow = true
       try {
         await dockerCall(container, 'start')
-        WarmContainers.markStarted(name, directoryId)
       } catch (error) {
-        // still up, because it could not be killed: with the old folder
-        if (error.statusCode !== 304) {
-          throw error
+        // still up, because it could not be killed: with the old folders
+        if (error.statusCode === 304) {
+          return
         }
+        throw error
+      }
+      markStarted()
+      if (!isSecondTry && !(await WarmContainers.hasCurrentFolders(name))) {
+        // Old outputs were cleaned up in this moment, and Docker has made the
+        // missing folder itself, for root
+        await DockerRunner._endWarmContainer(name)
+        await WarmContainers.removeEmptyOutputs(name)
+        await startWarmContainer(true)
       }
     }
 
-    // A container that is up keeps the folder it was started with, even when
-    // the folder has been deleted and made again since ("Recompile from
+    // A container that is up keeps the folders it was started with, even when
+    // they have been deleted and made again since ("Recompile from
     // scratch").
     async function reuseWarmContainer(state) {
       if (
         state.Paused || // left behind by a compile that was never resumed
-        !(await WarmContainers.hasDirectory(name, warmRun.localDirectory))
+        !(await WarmContainers.hasCurrentFolders(name))
       ) {
         if (state.Paused) {
           await dockerCall(container, 'unpause')
@@ -709,6 +752,56 @@ const DockerRunner = {
         }
       )
     })
+  },
+
+  // Runs a short command that reads a saved output, as synctex does for a jump
+  // between the text and the PDF, in the project's container if that is up. It
+  // may end early, together with a compile there; the caller then uses a
+  // container of its own.
+  async _runOnOutputs({ name, directory }, command) {
+    if (!(await WarmContainers.hasCurrentFolders(name))) {
+      throw new Error('container has other folders')
+    }
+    WarmContainers.markUsed(name)
+    const container = dockerode.getContainer(name)
+    const exec = await dockerCall(container, 'exec', {
+      Cmd: command.map(arg =>
+        arg.replace(/(^|:)\/compile\/output\.pdf$/, `$1${directory}/output.pdf`)
+      ),
+      AttachStdout: true,
+      AttachStderr: true,
+    })
+    const stream = await dockerCall(exec, 'start', {})
+    const output = await Promise.race([
+      new Promise(resolve => {
+        DockerRunner._collectOutput(container, name, stream, (error, output) =>
+          resolve(output)
+        )
+      }),
+      setTimeoutPromise(OUTPUTS_TIMEOUT_MS, null, { ref: false }),
+    ])
+    for (let tries = 0; output && tries < 20; tries++) {
+      const { Running, ExitCode } = await dockerCall(exec, 'inspect')
+      if (!Running && ExitCode === 0) {
+        return { ...output, exitCode: 0 }
+      }
+      if (!Running) {
+        if (
+          ExitCode === 137 &&
+          !isInUse(name) &&
+          (await DockerRunner._memoryLimitReached(name, {
+            HostConfig: { Memory: true },
+          }))
+        ) {
+          // or the next compile would be blamed for it
+          await DockerRunner._endWarmContainer(name)
+        }
+        throw new Error(`command ended with exit code ${ExitCode}`)
+      }
+      await setTimeoutPromise(10)
+    }
+    stream.destroy()
+    throw new Error('command took too long')
   },
 
   async _endWarmContainer(name) {

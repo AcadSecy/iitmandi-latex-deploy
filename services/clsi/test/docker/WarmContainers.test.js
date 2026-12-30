@@ -18,6 +18,8 @@ describe.skipIf(!enabled)('containers that stay up between compiles', () => {
     DockerRunner = (await import('../../app/js/DockerRunner.mjs')).default
     WarmContainers = await import('../../app/js/WarmContainers.js')
     Settings.clsi.docker.warmContainers = 20
+    // in CI the tests run on the host itself
+    Settings.path.sandboxedCompilesHostDirOutput ??= Settings.path.outputDir
   })
 
   afterAll(async () => {
@@ -234,6 +236,74 @@ describe.skipIf(!enabled)('containers that stay up between compiles', () => {
       expect(quick.name).not.toBe(slow.name)
       expect((await quick.result).stdout).toBe('quick\n')
       expect((await slow.result).stdout).toBe('slow\n')
+    },
+    TIMEOUT
+  )
+
+  it(
+    'answers a jump between text and PDF in the container of the compile',
+    async () => {
+      const project = await newProject()
+      await fs.writeFile(
+        Path.join(project.directory, 'main.tex'),
+        '\\documentclass{article}\n\\begin{document}\nWords\n\\end{document}\n'
+      )
+      const { exitCode } = await run(
+        project,
+        'latexmk -pdf -synctex=1 -jobname=output main.tex > /dev/null'
+      )
+      expect(exitCode).toBe(0)
+      const build = Path.join(
+        Settings.path.outputDir,
+        project.id,
+        'generated-files',
+        'build-1'
+      )
+      await fs.mkdir(build, { recursive: true })
+      for (const file of ['output.pdf', 'output.synctex.gz']) {
+        await fs.copyFile(
+          Path.join(project.directory, file),
+          Path.join(build, file)
+        )
+      }
+      await fs.rm(Path.join(project.directory, 'output.synctex.gz'))
+      const jump = () =>
+        DockerRunner.promises.run(
+          project.id,
+          [
+            'synctex',
+            'view',
+            '-i',
+            '3:1:/compile/main.tex',
+            '-o',
+            '/compile/output.pdf',
+          ],
+          build,
+          Settings.clsi.docker.image,
+          TIMEOUT,
+          {},
+          'synctex-output',
+          null
+        )
+      const started = Date.now()
+      const warm = await jump()
+      const took = Date.now() - started
+      expect(warm.stdout).toContain('Page:1')
+      expect(warm.stdout).toContain('/outputs/generated-files/build-1/output')
+      const containers = await docker.listContainers({
+        all: true,
+        filters: { name: [`project-${project.id}-`] },
+      })
+      expect(containers).toHaveLength(1)
+
+      // without that container, or when it cannot answer, one of its own does
+      await DockerRunner.promises.kill(project.name)
+      await docker.getContainer(project.name).wait()
+      const cold = await jump()
+      expect(cold.stdout).toBe(
+        warm.stdout.replaceAll(/\/outputs\S*\/output/g, '/compile/output')
+      )
+      expect(took).toBeLessThan(2000)
     },
     TIMEOUT
   )
