@@ -2359,4 +2359,123 @@ describe('DockerRunner', () => {
       expect(ctx.container.kill).to.have.been.calledOnce
     })
   })
+
+  describe('in a container that stays up', () => {
+    beforeEach(ctx => {
+      ctx.Settings.clsi.docker.warmContainers = 5
+      ctx.Settings.clsi.docker.compileGroupConfig = {
+        standard: { 'HostConfig.Memory': 1000 },
+      }
+      const calls = (ctx.calls = [])
+      const state = (ctx.state = {
+        running: false,
+        oomKilled: false,
+        usesMuchMemory: false,
+        exitCode: 0,
+        gone: false,
+        startError: null,
+        killError: null,
+      })
+      const notFound = () =>
+        Object.assign(new Error('gone'), { statusCode: 404 })
+      const called = name => calls.push(name)
+      ctx.stream = new EventEmitter()
+      const exec = {
+        start: (options, cb) => cb(null, ctx.stream),
+        inspect: cb =>
+          state.gone
+            ? cb(notFound())
+            : cb(null, { Running: false, ExitCode: state.exitCode }),
+      }
+      Object.assign(ctx.container, {
+        modem: { demuxStream() {} },
+        inspect: cb =>
+          state.gone
+            ? cb(notFound())
+            : cb(null, {
+                State: {
+                  Running: state.running,
+                  Status: state.running ? 'running' : 'exited',
+                  OOMKilled: state.oomKilled,
+                },
+              }),
+        start(cb) {
+          called('start')
+          if (state.startError) return cb(state.startError)
+          state.running = true
+          state.oomKilled = false
+          cb()
+        },
+        exec(options, cb) {
+          called('exec')
+          state.oomKilled = state.usesMuchMemory
+          cb(null, exec)
+        },
+        kill(cb) {
+          called('kill')
+          if (state.killError) return cb(state.killError)
+          state.running = false
+          cb()
+        },
+        wait: cb => cb(null, { StatusCode: 137 }),
+      })
+      ctx.compile = (exitCode = 0) =>
+        new Promise(resolve => {
+          state.exitCode = exitCode
+          ctx.DockerRunner.run(
+            '0123456789abcdef01234567',
+            ['latexmk'],
+            import.meta.dirname,
+            'image',
+            60000,
+            {},
+            'standard',
+            null,
+            (error, output) => {
+              called('done')
+              resolve({ error, ...output })
+            }
+          )
+          setTimeout(() => ctx.stream.emit('end'), 5)
+        })
+    })
+
+    it('starts the container once for two compiles', async ctx => {
+      expect(await ctx.compile(12)).toMatchObject({ exitCode: 12 })
+      expect(await ctx.compile(0)).toMatchObject({ exitCode: 0 })
+      expect(ctx.calls).toEqual(['start', 'exec', 'done', 'exec', 'done'])
+    })
+
+    it('ends the container before it answers when a signal ended the shell', async ctx => {
+      await ctx.compile(143)
+      expect(ctx.calls).toEqual(['start', 'exec', 'kill', 'done'])
+    })
+
+    it('ends the container when the memory ran out, without blaming a compile that succeeded', async ctx => {
+      ctx.state.usesMuchMemory = true
+      expect(await ctx.compile(0)).toMatchObject({
+        exitCode: 0,
+        memoryLimitReached: 0,
+      })
+      expect(ctx.calls).toEqual(['start', 'exec', 'kill', 'done'])
+    })
+
+    it('answers once when the container was removed', async ctx => {
+      const result = ctx.compile(0)
+      ctx.state.gone = true
+      expect((await result).error).toMatchObject({ terminated: true })
+      expect(ctx.calls.filter(call => call === 'done')).toHaveLength(1)
+    })
+
+    it('does not take a container that could not be ended for one with the new folder', async ctx => {
+      ctx.state.running = true // from before a restart, with an unknown folder
+      ctx.state.killError = new Error('Docker is busy')
+      ctx.state.startError = Object.assign(new Error(), { statusCode: 304 })
+      await ctx.compile()
+      ctx.state.killError = ctx.state.startError = null
+      ctx.calls.length = 0
+      await ctx.compile()
+      expect(ctx.calls).toEqual(['kill', 'start', 'exec', 'done'])
+    })
+  })
 })
