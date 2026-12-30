@@ -436,6 +436,10 @@ body[data-theme='default'] .admin-shell {
     color: var(--content-primary-dark);
   }
 
+  .admin-shell-main .admin-table a:not(.btn) {
+    color: var(--link-ui-dark);
+  }
+
   .admin-shell-main .table-container {
     background-color: var(--bg-dark-secondary);
   }

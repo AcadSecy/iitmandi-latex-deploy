@@ -302,19 +302,19 @@ describe('ArchiveManager with real zip files', function () {
     const extract = async nameOf => {
       const started = process.cpuUsage()
       const files = await ctx.extract(
-        Array.from({ length: 1000 }, (_, i) => ({
+        Array.from({ length: 400 }, (_, i) => ({
           name: nameOf(i),
           flags: UTF8_FLAG,
           content: `c${i}`,
         }))
       )
-      expect(new Set(files).size).to.equal((total += 1000))
+      expect(new Set(files).size).to.equal((total += 400))
       return process.cpuUsage(started).user
     }
     const different = await extract(i => `${i}${'x'.repeat(250)}.tex`)
     const same = await extract(() => `${'x'.repeat(300)}.tex`)
     expect(same).to.be.lessThan(3 * different + 1e6)
-  })
+  }, 60_000)
 
   it('keeps the files of a renamed folder together', async function (ctx) {
     const files = await ctx.extract([

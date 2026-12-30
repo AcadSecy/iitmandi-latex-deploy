@@ -421,8 +421,8 @@ function _sortAndPaginate(users, sort, page) {
   return sortedUsers
 }
 
-function _formatUserInfo(user, maxDate) {
-  let authMethods = []
+function _getAuthPermissions(user) {
+  const authMethods = []
   if (availableAuthMethods.includes('local') && user.hashedPassword)
     authMethods.push('local')
   if (availableAuthMethods.includes('saml') && user.samlIdentifiers?.length)
@@ -447,6 +447,13 @@ function _formatUserInfo(user, maxDate) {
   const allowUpdateIsAdmin =
     authMethods.length === 0 ||
     !authMethods.every(m => userIsAdminUpdatedOnLogin[m])
+
+  return { authMethods, allowUpdateDetails, allowUpdateIsAdmin }
+}
+
+function _formatUserInfo(user, maxDate) {
+  const { authMethods, allowUpdateDetails, allowUpdateIsAdmin } =
+    _getAuthPermissions(user)
 
   const emails = Array.isArray(user.emails)
     ? user.emails
@@ -860,6 +867,16 @@ async function updateUser(req, res, next) {
   const projection = Object.fromEntries(
     Object.keys(updatesInput).map(k => [k, 1])
   )
+  const checkDetails =
+    'first_name' in updatesInput || 'last_name' in updatesInput
+  const checkIsAdmin = 'isAdmin' in updatesInput
+  if (checkDetails || checkIsAdmin) {
+    projection.hashedPassword = 1
+    projection.samlIdentifiers = 1
+    projection.thirdPartyIdentifiers = 1
+    projection.campusLdapId = 1
+    projection.loginCount = 1
+  }
   if (suspend || removeAdmin) {
     projection.isAdmin = 1
     projection.suspended = 1
@@ -868,6 +885,28 @@ async function updateUser(req, res, next) {
 
   if (!user) {
     throw new OError('problem updating user settings', { userId })
+  }
+
+  if (checkDetails || checkIsAdmin) {
+    const { allowUpdateDetails, allowUpdateIsAdmin } =
+      _getAuthPermissions(user)
+    const changesDetails =
+      ('first_name' in updatesInput &&
+        updatesInput.first_name.trim() !== (user.first_name ?? '')) ||
+      ('last_name' in updatesInput &&
+        updatesInput.last_name.trim() !== (user.last_name ?? ''))
+    const changesIsAdmin =
+      checkIsAdmin && updatesInput.isAdmin !== Boolean(user.isAdmin)
+    if (
+      (changesDetails && !allowUpdateDetails) ||
+      (changesIsAdmin && !allowUpdateIsAdmin)
+    ) {
+      return HttpErrorHandler.unprocessableEntity(
+        req,
+        res,
+        'invalid user update'
+      )
+    }
   }
 
   if ((suspend || removeAdmin) && user.isAdmin && !user.suspended) {

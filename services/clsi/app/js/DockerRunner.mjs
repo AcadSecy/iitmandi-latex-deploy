@@ -362,7 +362,9 @@ const DockerRunner = {
             }
             let memoryLimitReached = 0
             if (options.HostConfig?.Memory && !interrupted) {
-              if (exitCode !== 0 || warmRun) {
+              if (warmRun && WarmContainers.takeOutOfMemoryNote(output)) {
+                memoryLimitReached = options.HostConfig.Memory
+              } else if (exitCode !== 0 || warmRun) {
                 memoryLimitReached = await DockerRunner._memoryLimitReached(
                   name,
                   options

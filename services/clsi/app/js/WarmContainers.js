@@ -41,6 +41,21 @@ export const KEEPER = [
   'keep-warm',
 ]
 
+// The kernel counts at once what it ended because the memory ran out. Docker
+// learns of it a moment later, perhaps after the compile has been answered.
+const OUT_OF_MEMORY = '[compile container: out of memory]'
+
+// Takes the note of the script below off the end of a compile's output.
+// Returns whether it was there.
+export function takeOutOfMemoryNote(output) {
+  const note = `${OUT_OF_MEMORY}\n`
+  if (!output.stderr?.endsWith(note)) {
+    return false
+  }
+  output.stderr = output.stderr.slice(0, -note.length)
+  return true
+}
+
 // kill(-1) reaches every process except the first one and the caller, and no
 // process can fork its way out of it.
 const COMPILE_SCRIPT = [
@@ -48,6 +63,8 @@ const COMPILE_SCRIPT = [
   '"$@"',
   'code=$?',
   'kill -9 -1 2>/dev/null',
+  'events=/sys/fs/cgroup/memory.events',
+  `if [ -r $events ]; then while read -r name count; do [ "$name" = oom_kill ] && [ "$count" -gt 0 ] && echo '${OUT_OF_MEMORY}' >&2; done < $events; fi`,
   'find /tmp /dev/shm -mindepth 1 -delete 2>/dev/null',
   `[ -d ${CACHE_FOLDER} ] && [ "$(du -sm ${CACHE_FOLDER} 2>/dev/null | cut -f1)" -gt ${MAX_CACHE_MB} ] && find ${CACHE_FOLDER} -mindepth 1 -delete 2>/dev/null`,
   'exit $code',

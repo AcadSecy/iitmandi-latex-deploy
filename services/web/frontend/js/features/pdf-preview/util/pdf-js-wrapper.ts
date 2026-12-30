@@ -62,6 +62,14 @@ export default class PDFJSWrapper {
 
     this.linkService.setViewer(this.viewer)
 
+    // PDF.js makes each page a named region. In a long document that is a list
+    // of hundreds of landmarks, so keep the name but not the landmark.
+    this.eventBus.on('pagesinit', () => {
+      for (const page of this.container.querySelectorAll('.page')) {
+        page.setAttribute('role', 'group')
+      }
+    })
+
     this.pdfCachingTransportFactory = generatePdfCachingTransportFactory()
   }
 
