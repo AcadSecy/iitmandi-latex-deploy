@@ -363,17 +363,28 @@ function adjustRangeIfNeeded(
   }
 
   let { from, to } = range
-  if (nodeLeft.type.is('$CtrlSeq')) {
+  if (
+    nodeLeft.type.is('$CtrlSeq') &&
+    nodeLeft.parent === parentLeft &&
+    state.sliceDoc(nodeLeft.to, nodeLeft.to + 1) === '{'
+  ) {
     from = nodeLeft.to + 1
   }
-  if (nodeLeft.type.is('OpenBrace')) {
+  if (nodeLeft.type.is('OpenBrace') && nodeLeft.parent?.parent === parentLeft) {
     from = nodeLeft.to
   }
   // We know that parentLeft is the $ToggleTextFormattingCommand, so now we check if we're
   // to the right of the closing brace. (parent is TextArgument, grandparent is
   // $ToggleTextFormattingCommand)
-  if (parentLeft === parentRight && nodeRight.type.is('CloseBrace')) {
+  if (
+    parentLeft === parentRight &&
+    nodeRight.type.is('CloseBrace') &&
+    nodeRight.parent?.parent === parentLeft
+  ) {
     to = nodeRight.from
+  }
+  if (from > to) {
+    return range
   }
   return bubbleUpRange(nodeType, parentLeft, moveRange(range, from, to))
 }
@@ -733,6 +744,9 @@ export function toggleRanges(command: FormattingCommand) {
         const argumentNode = ancestor.lastChild?.getChild('LongArg')
         if (!argumentNode) {
           throw new Error("Can't find argument node")
+        }
+        if (range.from < argumentNode.from || range.to > argumentNode.to) {
+          return { range }
         }
 
         // We should trim from the beginning. Case 4

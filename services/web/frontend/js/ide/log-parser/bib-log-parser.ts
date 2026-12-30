@@ -20,6 +20,10 @@ const NO_CITATION_REGEX =
 // Without \bibliography nobody asked for a list of references, so nothing is
 // missing. Some classes (tufte-handout) let BibTeX run all the same.
 const NO_DATA_REGEX = /^I found no \\bibdata command---while reading file .+$/m
+// With \includeonly (or when compiling one chapter), omitted chapters have no
+// .aux file yet, which is intentional rather than a BibTeX error.
+const MISSING_INCLUDE_AUX_BLOCK_REGEX =
+  /^I couldn't open auxiliary file [^\n]+\n---line \d+ of file [^\n]+\n\s*:\s*\\@input\{[^\n]*\n(?:\s*:[^\n]*\n)*I'm skipping whatever remains of this command(?:\n|$)/gm
 // Biber copies each .bib file under another name before it reads it
 const BIBER_SOURCE_REGEX = /^Found BibTeX data source '(.+)'$/
 const BIBER_FILE_ERROR_REGEX = /^BibTeX subsystem: (\/.+), line (\d+), (.+)$/
@@ -94,6 +98,19 @@ function warningRuleId(message: string): string | undefined {
   if (/^entry type for .+ isn't style-file defined$/.test(message)) {
     return 'hint_bib_type_unknown'
   }
+}
+
+const BIB_ERROR_RULES: [RegExp, string][] = [
+  [/^I was expecting a `,' or a `}'/, 'hint_bib_missing_comma'],
+  [/^Illegal end of database file/, 'hint_bib_illegal_end'],
+  [/^Repeated entry$/, 'hint_bib_repeated_entry'],
+  [/^I was expecting an "="$/, 'hint_bib_missing_equals'],
+  [/^I couldn't open style file /, 'hint_bib_style_not_found'],
+]
+
+function errorRuleId(message: string): string | undefined {
+  const first = message.trim()
+  return BIB_ERROR_RULES.find(([regex]) => regex.test(first))?.[1]
 }
 
 export default class BibLogParser {
@@ -194,6 +211,7 @@ export default class BibLogParser {
             message: firstMessage + '\n' + secondMessage,
             line: lineNumber,
             raw: fullMatch,
+            ruleId: errorRuleId(firstMessage),
           }
         },
       ],
@@ -221,6 +239,7 @@ export default class BibLogParser {
             message: firstMessage + '\n' + secondMessage,
             line: lineNumber,
             raw: fullMatch,
+            ruleId: errorRuleId(firstMessage),
           }
         },
       ],
@@ -233,6 +252,7 @@ export default class BibLogParser {
         .replace(NO_STYLE_REGEX, '')
         .replace(NO_CITATION_REGEX, '')
     }
+    this.text = this.text.replace(MISSING_INCLUDE_AUX_BLOCK_REGEX, '')
     // reduce over the parsers, starting with the log text,
     const [allWarnings, remainingText] = this.warningParsers.reduce(
       parserReducer(this.options.maxErrors),

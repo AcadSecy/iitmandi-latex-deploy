@@ -111,10 +111,51 @@ export function isMissingFileInLog(
 
 const BARE_FILENAME_REGEX =
   /^[A-Za-z0-9._-]+\.(?:tex|sty|cls|def|clo|cfg|ltx|bbl|aux|inc)(?=[\s()[\]]|$)/
-// The rest of a name like "chapter (copy).tex", from its first bracket.
-// Allow multiple bracket pairs, but never one containing "/" (a new path).
-const BRACKETS_IN_NAME_REGEX =
-  /^(?: ?\((?![^()]*\/)[^()]*\)[^()]*?)+?\.[a-z]\w*(?=[\s()[\]]|$)/i
+// Linear-time match for the rest of a name like "chapter (copy).tex" or
+// "draft (1) (final).tex", starting from its first bracket (or preceding space).
+// Rejects bracket pairs containing "/" (a new path) and avoids regex backtracking.
+function matchBracketedFileNameEnd(
+  rest: string,
+  start: number
+): { end: number; scannedTo: number } {
+  let i = start
+  while (i < rest.length) {
+    if (rest[i] === ' ' && rest[i + 1] === '(') {
+      i++
+    }
+    if (rest[i] !== '(') {
+      return { end: -1, scannedTo: i }
+    }
+    let close = i + 1
+    while (close < rest.length && rest[close] !== ')') {
+      if (rest[close] === '/' || rest[close] === '(') {
+        return { end: -1, scannedTo: close }
+      }
+      close++
+    }
+    if (close >= rest.length) {
+      return { end: -1, scannedTo: close }
+    }
+    i = close + 1
+    while (i < rest.length && rest[i] !== '(' && rest[i] !== ')') {
+      if (
+        rest[i] === '.' &&
+        i + 1 < rest.length &&
+        /[a-z]/i.test(rest[i + 1])
+      ) {
+        let extEnd = i + 2
+        while (extEnd < rest.length && /\w/.test(rest[extEnd])) extEnd++
+        if (extEnd === rest.length || /[\s()[\]]/.test(rest[extEnd])) {
+          return { end: extEnd, scannedTo: extEnd }
+        }
+        i = extEnd
+      } else {
+        i++
+      }
+    }
+  }
+  return { end: -1, scannedTo: i }
+}
 
 function endsWithExtension(text: string, end: number): boolean {
   let i = end
@@ -147,6 +188,7 @@ export function splitFilePath(rest: string): [string | null, string] {
 
   // A file may not contain a ')' or '\', nor a '(' that is not closed in its name
   let endOfFilePath = rest.search(/[ ()\\]/)
+  let failedBracketScanEnd = -1
 
   // handle the case where there is a space or a pair of brackets in a filename
   while (
@@ -157,12 +199,16 @@ export function splitFilePath(rest: string): [string | null, string] {
     if (endsWithExtension(rest, endOfFilePath)) {
       break
     }
-    if (rest[endOfFilePath] === '(' || rest[endOfFilePath + 1] === '(') {
-      const brackets = rest.slice(endOfFilePath).match(BRACKETS_IN_NAME_REGEX)
-      if (brackets) {
-        endOfFilePath += brackets[0].length
+    if (
+      endOfFilePath >= failedBracketScanEnd &&
+      (rest[endOfFilePath] === '(' || rest[endOfFilePath + 1] === '(')
+    ) {
+      const { end, scannedTo } = matchBracketedFileNameEnd(rest, endOfFilePath)
+      if (end !== -1) {
+        endOfFilePath = end
         break
       }
+      failedBracketScanEnd = scannedTo
     }
     if (rest[endOfFilePath] === '(') {
       break

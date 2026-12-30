@@ -240,14 +240,29 @@ function parentsLast(entries: BibEntry[]) {
     }
   }
   // a parent can have a parent of its own, which then goes after it
+  const inDegree = new Map<string, number>()
+  for (const parent of parentOf.values()) {
+    inDegree.set(parent, (inDegree.get(parent) ?? 0) + 1)
+  }
   const depth = new Map<string, number>()
+  const queue: string[] = []
   for (const key of parentOf.keys()) {
-    const seen = new Set([key])
-    let parent = parentOf.get(key)
-    while (parent !== undefined && !seen.has(parent)) {
-      depth.set(parent, Math.max(depth.get(parent) ?? 0, seen.size))
-      seen.add(parent)
-      parent = parentOf.get(parent)
+    if (!inDegree.has(key)) queue.push(key)
+  }
+  for (let i = 0; i < queue.length; i++) {
+    const key = queue[i]
+    const parent = parentOf.get(key)
+    if (parent === undefined || parent === key) continue
+    depth.set(
+      parent,
+      Math.max(depth.get(parent) ?? 0, (depth.get(key) ?? 0) + 1)
+    )
+    const remaining = (inDegree.get(parent) ?? 0) - 1
+    if (remaining === 0) {
+      inDegree.delete(parent)
+      if (parentOf.has(parent)) queue.push(parent)
+    } else {
+      inDegree.set(parent, remaining)
     }
   }
   const depthOf = (entry: BibEntry) => depth.get(entry.key.toLowerCase()) ?? 0
@@ -290,7 +305,12 @@ export function tidyBib(input: string, options: TidyOptions = {}): TidyResult {
   const byKey = new Map<string, BibEntry[]>()
   for (const entry of entries) {
     const key = entry.key.toLowerCase()
-    byKey.set(key, [...(byKey.get(key) ?? []), entry])
+    const group = byKey.get(key)
+    if (group) {
+      group.push(entry)
+    } else {
+      byKey.set(key, [entry])
+    }
   }
   const duplicateKeys = [...byKey.values()]
     .filter(group => group.length > 1)

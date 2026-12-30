@@ -25,7 +25,7 @@ const LINES_REGEX = /lines? ([0-9]+)/
 // This is used to parse the package name from the package warnings
 const PACKAGE_REGEX = /^(?:Package|Class|Module) (\b.+\b) Warning/
 // This is used to parse the package name from the package errors
-const PACKAGE_ERROR_REGEX = /^(?:Package|Class|Module) (\S+) Error:/
+const PACKAGE_ERROR_REGEX = /^(?:Fatal )?(?:Package|Class|Module) (\S+) Error:/
 const NEXT_WARNING_REGEX =
   /^(?:LaTeX(?:3| Font)?|(?:Package|Class|Module) \b.+\b) Warning: /
 const RUNAWAY_START_REGEX = /^Runaway argument\??/
@@ -423,22 +423,19 @@ export default class LatexParser {
       )
     }
     const packageName = packageMatch[1]
-    // Regex to get rid of the unnecesary (packagename) prefix in most multi-line warnings
-    const prefixRegex = new RegExp(
-      '(?:\\(' + packageName + '\\))*[\\s]*(.*)',
-      'i'
-    )
+    const packagePrefix = `(${packageName})`.toLowerCase()
     // After every warning message there's a blank line, let's use it
     let currentLine: string | false
     while ((currentLine = this.log.nextLine())) {
       this.currentLine = currentLine
       lineMatch = this.currentLine.match(LINES_REGEX)
       line = lineMatch ? parseInt(lineMatch[1], 10) : line
-      warningMatch = this.currentLine.match(prefixRegex)
-      if (!warningMatch) {
-        throw new Error('LatexParser Error: Unable to extract warning message.')
+      let pos = 0
+      const lowerLine = this.currentLine.toLowerCase()
+      while (lowerLine.startsWith(packagePrefix, pos)) {
+        pos += packagePrefix.length
       }
-      warningLines.push(warningMatch[1])
+      warningLines.push(this.currentLine.slice(pos).trimStart())
     }
     const rawMessage = warningLines.join(' ')
     this.data.push({
@@ -677,10 +674,14 @@ function decodeTexHexEscapes(text: string): string {
   })
 }
 
+const MAX_RUNAWAY_TOKENS = 200
+const MAX_RUNAWAY_PATTERN_LENGTH = 4000
+
 function buildRunawayPattern(text: string): RegExp | null {
   if (!text) return null
   let pattern = ''
   let nonWhitespaceLength = 0
+  let tokenCount = 0
   let hasToken = false
   let pendingSpace = false
   let emittedWhitespace = false
@@ -689,6 +690,12 @@ function buildRunawayPattern(text: string): RegExp | null {
   RUNAWAY_TOKEN_REGEX.lastIndex = 0
   let match: RegExpExecArray | null
   while ((match = RUNAWAY_TOKEN_REGEX.exec(text)) !== null) {
+    if (
+      ++tokenCount > MAX_RUNAWAY_TOKENS ||
+      pattern.length > MAX_RUNAWAY_PATTERN_LENGTH
+    ) {
+      return null
+    }
     const token = match[0]
     if (/^\s+$/.test(token)) {
       pendingSpace = true

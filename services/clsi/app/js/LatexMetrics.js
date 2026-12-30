@@ -32,7 +32,7 @@ const LATEX_MK_METRICS_STDOUT = [
     s => {
       // Each line looks like:  'pdflatex ... options ...': time = 12.34
       // Take the command up to the first space as the rule name
-      const matches = s.matchAll(/^'([^' ]+).*': time = (\d+\.\d+)/gm)
+      const matches = s.matchAll(/^'([^' \t]+)(?:[ \t][^\n]*)?': time = (\d+\.\d+)/gm)
       return Array.from(matches, match => ({
         rule: match[1],
         time_ms: convertToMs(match[2]),
@@ -316,7 +316,7 @@ function parseFdbContent(fdbContent) {
   //  FILENAME TIMESTAMP SIZE CHECKSUM ...
   //  "main.tex" 1760016467 6147 9da336eb1132ecb1d61cd1f5a70cfa62 ""
   // The timestamp can be an integer or a float
-  const lineRegex = /^\s*"([^"]+)"\s+\d+(?:\.\d*)?\s+(\d+)/gm
+  const lineRegex = /^[ \t]*"([^"]+)"[ \t]+\d+(?:\.\d*)?[ \t]+(\d+)/gm
 
   for (const match of fdbContent.matchAll(lineRegex)) {
     // strip leading /compile/ from paths

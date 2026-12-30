@@ -619,6 +619,17 @@ const processLists = (element: HTMLElement) => {
   }
 }
 
+const MAX_TABLE_SPAN = 200
+const MAX_ROWSPAN = 65534 // as in browsers; it ends with the table anyway
+const MAX_ROWSPAN_FILLERS = 10_000
+
+const parseTableSpan = (value: string | null, max = MAX_TABLE_SPAN) => {
+  const parsed = Number(value || '1')
+  return Number.isFinite(parsed) && parsed >= 1
+    ? Math.min(Math.floor(parsed), max)
+    : 1
+}
+
 const processTables = (element: HTMLElement) => {
   for (const table of element.querySelectorAll('table')) {
     // create a wrapper element for the table and the caption
@@ -636,11 +647,12 @@ const processTables = (element: HTMLElement) => {
     container.append(table)
 
     // add empty cells to account for rowspan
+    let fillerCount = 0
     for (const cell of table.querySelectorAll<HTMLTableCellElement>(
       'th[rowspan],td[rowspan]'
     )) {
-      const rowspan = Number(cell.getAttribute('rowspan') || '1')
-      const colspan = Number(cell.getAttribute('colspan') || '1')
+      const rowspan = parseTableSpan(cell.getAttribute('rowspan'), MAX_ROWSPAN)
+      const colspan = parseTableSpan(cell.getAttribute('colspan'))
 
       let row: HTMLTableRowElement | null = cell.closest('tr')
       if (row) {
@@ -649,11 +661,14 @@ const processTables = (element: HTMLElement) => {
           if (child === cell) {
             break
           }
-          position += Number(child.getAttribute('colspan') || '1')
+          position += parseTableSpan(child.getAttribute('colspan'))
         }
         for (let i = 1; i < rowspan; i++) {
           const nextElement: Element | null = row?.nextElementSibling
-          if (!isTableRow(nextElement)) {
+          if (
+            !isTableRow(nextElement) ||
+            fillerCount + colspan > MAX_ROWSPAN_FILLERS
+          ) {
             break
           }
           row = nextElement
@@ -665,9 +680,10 @@ const processTables = (element: HTMLElement) => {
               targetCell = child
               break
             }
-            targetPosition += Number(child.getAttribute('colspan') || '1')
+            targetPosition += parseTableSpan(child.getAttribute('colspan'))
           }
 
+          fillerCount += colspan
           const fillerCells = Array.from({ length: colspan }, () =>
             document.createElement('td')
           )
@@ -711,7 +727,7 @@ const tabular = (element: HTMLTableElement) => {
 
     for (const cell of cells) {
       // NOTE: reading the alignment and borders from the first cell definition in each column
-      const colspan = Number(cell.getAttribute('colspan') ?? 1)
+      const colspan = parseTableSpan(cell.getAttribute('colspan'))
       const { textAlign, borderLeftStyle, borderRightStyle } = cell.style
 
       for (let i = 0; i < colspan; i++) {
@@ -839,7 +855,7 @@ const nextRowHasBorderStyle = (
 
 const startMulticolumn = (element: HTMLTableCellElement): string => {
   const { textAlign, borderLeftStyle, borderRightStyle } = element.style
-  const colspan = Number(element.getAttribute('colspan') || 1)
+  const colspan = parseTableSpan(element.getAttribute('colspan'))
   const alignment = cellAlignment.get(textAlign) ?? 'l'
   const borderLeft = visibleBorderStyle(borderLeftStyle)
   const borderRight = visibleBorderStyle(borderRightStyle)
@@ -847,7 +863,7 @@ const startMulticolumn = (element: HTMLTableCellElement): string => {
 }
 
 const startMultirow = (element: HTMLTableCellElement): string => {
-  const rowspan = Number(element.getAttribute('rowspan') || 1)
+  const rowspan = parseTableSpan(element.getAttribute('rowspan'), MAX_ROWSPAN)
   // NOTE: it would be useful to read cell width if specified, using `*` as a starting point
   return `\\multirow{${rowspan}}{*}{`
 }

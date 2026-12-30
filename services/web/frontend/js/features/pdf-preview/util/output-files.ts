@@ -1,5 +1,9 @@
 import HumanReadableLogs from '../../../ide/human-readable-logs/HumanReadableLogs'
-import { findPackageOptionLine } from '../../../ide/human-readable-logs/HumanReadableLogsEnhancements'
+import {
+  findIncludeLine,
+  findPackageOptionLine,
+  findPackageOrClassLine,
+} from '../../../ide/human-readable-logs/HumanReadableLogsEnhancements'
 import BibLogParser, {
   BibLogEntry,
 } from '../../../ide/log-parser/bib-log-parser'
@@ -155,17 +159,23 @@ export async function handleLogFiles(
 
       if (getSource) {
         for (const entry of result.logEntries.errors) {
-          if (entry.line == null && entry.file) {
-            const source = getSource(entry.file)
-            if (source) {
-              const line =
-                findRunawayArgumentLine(entry, source) ??
+          if (!entry.file) continue
+          const source =
+            entry.line == null ||
+            entry.ruleId === 'hint_package_or_class_not_found'
+              ? getSource(entry.file)
+              : undefined
+          if (!source) continue
+          const line =
+            entry.line == null
+              ? (findRunawayArgumentLine(entry, source) ??
                 findPictureLine(entry, source) ??
-                findPackageOptionLine(entry, source)
-              if (line !== null) {
-                entry.line = line
-              }
-            }
+                findPackageOptionLine(entry, source) ??
+                findIncludeLine(entry, source) ??
+                findPackageOrClassLine(entry, source))
+              : findPackageOrClassLine(entry, source)
+          if (line !== null) {
+            entry.line = line
           }
         }
       }
@@ -195,6 +205,9 @@ export async function handleLogFiles(
       const { errors, warnings } = new BibLogParser(log, {
         maxErrors: 100,
       }).parse()
+      for (const entry of errors) {
+        if (entry.ruleId) entry.message = entry.message.split('\n')[0].trim()
+      }
       accumulateResults({ errors, warnings }, 'BibTeX:')
     } catch (e) {
       // BibLog parsing errors are ignored

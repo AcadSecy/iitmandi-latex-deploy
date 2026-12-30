@@ -373,9 +373,12 @@ const invertComponent = function (c) {
 }
 
 // No need to use append for invert, because the components won't be able to
-// cancel with one another.
+// cancel with one another. Comment components are dropped because they do not
+// change the text.
 text.invert = op =>
-  Array.from(op.slice().reverse()).map(c => invertComponent(c))
+  Array.from(op.slice().reverse())
+    .filter(c => c.c == null)
+    .map(c => invertComponent(c))
 
 if (typeof WEB !== 'undefined' && WEB !== null) {
   if (!exports.types) {

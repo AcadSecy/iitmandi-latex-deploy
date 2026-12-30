@@ -81,6 +81,31 @@ function _shouldIgnoreEntry(entryName) {
  * Characters that the editor does not allow in a file name, such as an emoji,
  * are replaced: one such file must not stop the import of all the others.
  */
+const MAX_SEGMENT_BYTES = 255
+
+function _truncateUtf8(str, maxBytes) {
+  let bytes = 0
+  let out = ''
+  for (const ch of str) {
+    const chBytes = Buffer.byteLength(ch, 'utf8')
+    if (bytes + chBytes > maxBytes) break
+    out += ch
+    bytes += chBytes
+  }
+  return out
+}
+
+function _fitSegmentBytes(segment, maxBytes = MAX_SEGMENT_BYTES) {
+  if (Buffer.byteLength(segment, 'utf8') <= maxBytes) return segment
+  const ext = Path.posix.extname(segment)
+  const extBytes = Buffer.byteLength(ext, 'utf8')
+  const truncated =
+    ext && extBytes < maxBytes
+      ? _truncateUtf8(segment.slice(0, -ext.length), maxBytes - extBytes) + ext
+      : _truncateUtf8(segment, maxBytes)
+  return SafePath.clean(truncated)
+}
+
 function _getProjectPath(entryName) {
   // spaces around a name go, as in an upload of a single file
   const rawElements = entryName.split('/').map(name => name.trim())
@@ -98,7 +123,7 @@ function _getProjectPath(entryName) {
   if (elements.includes('..')) {
     throw new Error('relative path')
   }
-  return elements.map(name => SafePath.clean(name)).join('/')
+  return elements.map(name => _fitSegmentBytes(SafePath.clean(name))).join('/')
 }
 
 /**
@@ -106,7 +131,14 @@ function _getProjectPath(entryName) {
  */
 function _numberPath(path, number) {
   const { dir, name, ext } = Path.posix.parse(path)
-  return Path.posix.join(dir, `${name}_${number}${ext}`)
+  const suffix = `_${number}`
+  const available = MAX_SEGMENT_BYTES - Buffer.byteLength(suffix, 'utf8')
+  const extBytes = Buffer.byteLength(ext, 'utf8')
+  const numbered =
+    ext && extBytes < available
+      ? `${_truncateUtf8(name, available - extBytes)}${suffix}${ext}`
+      : `${_truncateUtf8(`${name}${ext}`, available)}${suffix}`
+  return Path.posix.join(dir, SafePath.clean(numbered))
 }
 
 // Kept callback-based: called from event handler in _extractZipFiles
@@ -227,7 +259,17 @@ function _extractZipFiles(source, destination) {
 
       let entryFileCount = 0
       const paths = new Set()
+      const dirs = new Set()
+      // the number that was last given to a name, so that many entries of the
+      // same name do not each start at 1
+      const lastNumbers = new Map()
+      const nextPath = name => {
+        const number = (lastNumbers.get(name) ?? 0) + 1
+        lastNumbers.set(name, number)
+        return _numberPath(name, number)
+      }
       const changedPaths = new Set()
+      const renamedDirs = new Map()
       zipfile.on('entry', entry => {
         const { entryName, nameChanged } = _getEntryName(entry)
         if (_shouldIgnoreEntry(entryName)) {
@@ -239,15 +281,35 @@ function _extractZipFiles(source, destination) {
           const wanted = _getProjectPath(entryName)
           let path = wanted
           if (path != null) {
-            // a changed name must not replace another file
+            // a changed name must not replace another file, and a file and
+            // directory must not share the same path
+            const parts = path.split('/')
+            for (let i = 0; i < parts.length - 1; i++) {
+              const wantedDir = parts.slice(0, i + 1).join('/')
+              // later entries of the same folder go to the same new name
+              let dirPath = renamedDirs.get(wantedDir) ?? wantedDir
+              while (paths.has(dirPath)) {
+                dirPath = nextPath(wantedDir)
+              }
+              if (dirPath !== wantedDir) {
+                renamedDirs.set(wantedDir, dirPath)
+                parts[i] = Path.posix.basename(dirPath)
+              }
+            }
+            const resolved = parts.join('/')
+            path = resolved
             const isChanged =
               nameChanged || !`/${entryName}`.endsWith(`/${path}`)
-            for (
-              let number = 1;
-              changedPaths.has(path) || (isChanged && paths.has(path));
-              number++
+            while (
+              changedPaths.has(path) ||
+              dirs.has(path) ||
+              (isChanged && paths.has(path))
             ) {
-              path = _numberPath(wanted, number)
+              path = nextPath(resolved)
+            }
+            const finalParts = path.split('/')
+            for (let i = 0; i < finalParts.length - 1; i++) {
+              dirs.add(finalParts.slice(0, i + 1).join('/'))
             }
             paths.add(path)
             if (isChanged || path !== wanted) {

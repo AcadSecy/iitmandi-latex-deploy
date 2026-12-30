@@ -93,9 +93,14 @@ const parseWithReuse = (
 const readEntries = (
   content: string,
   prev?: { content: string; tree: Tree }
-): { entries: FileEntry[]; tree: Tree } => {
-  const state = EditorState.create({ doc: content })
-  const tree = parseWithReuse(content, prev)
+): { entries: FileEntry[]; tree: Tree; normalized: string } => {
+  // EditorState normalizes CRLF and CR to LF, so the syntax tree must be parsed
+  // from the same normalized text to keep node positions in bounds.
+  const normalized = content.includes('\r')
+    ? content.replace(/\r\n|\r/g, '\n')
+    : content
+  const state = EditorState.create({ doc: normalized })
+  const tree = parseWithReuse(normalized, prev)
   const entries: FileEntry[] = []
   const headings: FlatOutlineItem[] = []
 
@@ -105,7 +110,7 @@ const readEntries = (
         return
       }
       if (includeArguments.has(nodeRef.type.name)) {
-        const includePath = readIncludedFilePath(content, nodeRef)
+        const includePath = readIncludedFilePath(normalized, nodeRef)
         if (includePath) {
           entries.push({ type: 'include', path: includePath })
         }
@@ -129,7 +134,7 @@ const readEntries = (
     },
   })
 
-  return { entries, tree }
+  return { entries, tree, normalized }
 }
 
 /**
@@ -170,7 +175,11 @@ export const buildWholeDocumentOutline = (
       const parsed = readEntries(content, prev)
       cached = { content, entries: parsed.entries }
       cache.set(docPath, cached)
-      lastParsedTrees.set(cache, { path: docPath, content, tree: parsed.tree })
+      lastParsedTrees.set(cache, {
+        path: docPath,
+        content: parsed.normalized,
+        tree: parsed.tree,
+      })
     }
 
     // locateFile expects an absolute folder as its base path

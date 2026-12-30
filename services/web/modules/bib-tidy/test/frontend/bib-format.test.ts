@@ -197,4 +197,61 @@ describe('bib-tidy formatter', function () {
       '% header comment\r\r@article{a,\r  title = {A}\r}\r\r@article{b,\r  title = {B}\r}\r'
     )
   })
+
+  it('orders long crossref chains and groups duplicate keys in linear time', function () {
+    const count = 3000
+    const chain = Array.from(
+      { length: count },
+      (_, i) => `@misc{k${String(i).padStart(4, '0')}, crossref = {k${String(i + 1).padStart(4, '0')}}}`
+    ).join('\n')
+    const dups = Array.from(
+      { length: count },
+      (_, i) => `@misc{same, a = {${i}}}`
+    ).join('\n')
+
+    const start = Date.now()
+    const chainRes = tidyBib(chain)
+    const dupRes = tidyBib(dups)
+    expect(Date.now() - start).to.be.below(1000)
+
+    const chainKeys = entriesOf(chainRes.text).map(e => e.key)
+    expect(chainKeys[0]).to.equal('k0000')
+    expect(chainKeys[count - 1]).to.equal(`k${String(count - 1).padStart(4, '0')}`)
+    expect(dupRes.duplicateKeys).to.deep.equal([
+      {
+        key: 'same',
+        count,
+        lines: Array.from({ length: count }, (_, i) => i + 1),
+      },
+    ])
+  })
+
+  it('preserves seeded random entries and is idempotent', function () {
+    let seed = 0x66112233
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) >>> 0
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+    const vals = ['Alpha', 'हिन्दी', 'क्‍ष', '😀', '\u200f', '\u2028', "O\\'Brien"]
+    for (let trial = 0; trial < 300; trial++) {
+      const eol = rand() < 0.33 ? '\r\n' : rand() < 0.5 ? '\r' : '\n'
+      const n = 1 + Math.floor(rand() * 5)
+      const keys: string[] = []
+      const blocks: string[] = []
+      for (let i = 0; i < n; i++) {
+        const key = `k${trial}_${i}`
+        keys.push(key)
+        const title = vals[Math.floor(rand() * vals.length)]
+        const cross = i > 0 && rand() < 0.4 ? `, crossref = {${keys[0]}}` : ''
+        blocks.push(`@article{${key}, title = {${title}}${cross}}`)
+      }
+      const sort = trial % 2 === 0
+      const once = tidyBib(blocks.join(eol), { sort })
+      const twice = tidyBib(once.text, { sort })
+      expect(once.entries).to.equal(n)
+      expect(twice.text).to.equal(once.text)
+    }
+  })
 })
