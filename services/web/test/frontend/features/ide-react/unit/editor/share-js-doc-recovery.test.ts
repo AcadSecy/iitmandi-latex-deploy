@@ -367,7 +367,7 @@ describe('ShareJsDoc offline recovery', function () {
       expect(retryUpdate.dupIfSource).to.deep.equal(['client-2', 'client-1'])
     })
 
-    it('asks for an answer to an op that came out empty, so that the edits behind it are saved', function () {
+    it('leaves an op that came out empty and sends the edits behind it over the new connection', function () {
       const { doc, socket } = makeDoc(5)
       doc.updateConnectionState('ok')
       doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
@@ -386,21 +386,66 @@ describe('ShareJsDoc offline recovery', function () {
       expect(doc.getInflightOp()).to.deep.equal([])
       socket.emit.resetHistory()
 
-      // An empty op would be refused, so it is the original that goes again
+      const saved = sinon.stub()
+      ;(doc as any)._doc.on('saved', saved)
       doc.resumeAfterJoin()
       expect(socket.emit).to.have.been.calledOnce
+      const [, , update] = socket.emit.getCall(0).args
+      expect(update.op).to.deep.equal([{ i: 'new', p: 0 }])
+      expect(update.v).to.equal(6)
+      expect(update.dupIfSource).to.deep.equal(['client-2'])
+      expect(saved).not.to.have.been.called // the new text is still on its way
+      clock.tick(2000)
+      expect(socket.emit).to.have.been.calledOnce
+    })
+
+    it('asks again over the same connection, where an answer can still come', function () {
+      const { doc, socket } = makeDoc(5)
+      doc.updateConnectionState('ok')
+      doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
+      doc.submitOp([{ d: 'ab', p: 0 }])
+      doc.flushPendingOps()
+      doc.updateConnectionState('disconnected')
+      doc.catchUp([
+        { v: 5, op: [{ d: 'ab', p: 0 }], meta: { source: 'other' } as any },
+      ])
+      socket.emit.resetHistory()
+      doc.resumeAfterJoin()
       const [, , retryUpdate] = socket.emit.getCall(0).args
       expect(retryUpdate.v).to.equal(5)
       expect(retryUpdate.op).to.deep.equal([{ d: 'ab', p: 0 }])
-      expect(retryUpdate.dupIfSource).to.deep.equal(['client-2', 'client-1'])
+    })
 
-      doc.processUpdateFromServer({ v: 6, doc: DOC_ID } as any)
-      clock.tick(2000)
-      expect(socket.emit).to.have.been.calledTwice
-      expect(socket.emit.getCall(1).args[2].op).to.deep.equal([
-        { i: 'new', p: 0 },
-      ])
-      expect(socket.emit.getCall(1).args[2].v).to.equal(7)
+    it('drops a cancelled inflight op once it is older than the server transform window so pending edits still flush', function () {
+      const { doc, socket } = makeDoc(5)
+      doc.updateConnectionState('ok')
+      doc.processUpdateFromServer({ open: true, v: 5, snapshot: 'ab' })
+      socket.emit.resetHistory()
+
+      doc.submitOp([{ d: 'ab', p: 0 }])
+      doc.flushPendingOps()
+      doc.updateConnectionState('disconnected')
+      doc.submitOp([{ i: 'new', p: 0 }])
+      ;(socket as any).publicId = 'client-2'
+      // Another editor deletes 'ab', then 81 more edits push v=5 past MAX_AGE_OF_OP=80.
+      const remoteUpdates = [
+        { v: 5, op: [{ d: 'ab', p: 0 }], meta: { source: 'other' } as any },
+        ...Array.from({ length: 81 }, (_, idx) => ({
+          v: 6 + idx,
+          op: [{ i: 'z', p: idx }],
+          meta: { source: 'other' } as any,
+        })),
+      ]
+      doc.catchUp(remoteUpdates)
+      expect(doc.getInflightOp()).to.deep.equal([])
+      socket.emit.resetHistory()
+
+      doc.resumeAfterJoin()
+      expect(socket.emit).to.have.been.calledOnce
+      const [, , flushed] = socket.emit.getCall(0).args
+      expect(flushed.v).to.equal(87)
+      expect(flushed.op).to.deep.equal([{ i: 'new', p: 0 }])
+      expect(flushed.dupIfSource).to.deep.equal(['client-2'])
     })
   })
 })

@@ -60,6 +60,8 @@ const FATAL_OP_TIMEOUT = intermittentConnectionImprovementsEnabled
   : // 45 seconds
     45_000
 const RECENT_ACK_LIMIT = 2 * SINGLE_USER_FLUSH_DELAY
+// Matches MAX_AGE_OF_OP in services/document-updater/app/js/ShareJsUpdateManager.js
+const MAX_SERVER_OP_AGE = 80
 
 type Update = Record<string, any>
 export type OTType = 'sharejs-text-ot' | 'history-ot'
@@ -395,7 +397,15 @@ export class ShareJsDoc extends EventEmitter {
 
   resumeAfterJoin() {
     this.updateConnectionState('ok')
-    if (this.inflightUpdate) {
+    // Nothing is left of the op that was on its way: somebody else has made the
+    // same deletion. Over a new connection no answer to it can come any more,
+    // and over the same one the server refuses it when it is too old.
+    const cancelled =
+      this.inflightUpdate &&
+      this._doc.inflightOp?.length === 0 &&
+      (!this._doc.inflightSubmittedIds.includes(this.socket.publicId) ||
+        this._doc.version - this.inflightUpdate.v > MAX_SERVER_OP_AGE)
+    if (this.inflightUpdate && !cancelled) {
       this.connection.send(this.getRetryUpdate(this.inflightUpdate))
     } else if (this._doc.inflightOp?.length) {
       this.connection.send({
@@ -406,8 +416,12 @@ export class ShareJsDoc extends EventEmitter {
     } else {
       // A recovered deletion may have already been made by another editor.
       if (this._doc.inflightOp) {
+        this.clearInflightTimer()
         this._doc.inflightOp = null
+        const callbacks = this._doc.inflightCallbacks
+        this._doc.inflightCallbacks = []
         this._doc.inflightSubmittedIds = []
+        callbacks.forEach((callback: (err: null) => void) => callback(null))
         if (this._doc.pendingOp === null) {
           this._doc.emit('saved')
         }

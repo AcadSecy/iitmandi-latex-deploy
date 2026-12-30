@@ -177,9 +177,12 @@ module.exports = Model = function (db, options) {
               // If the id matches, we reject it. The client can also detect the op has been submitted
               // already if it sees its own previous id in the ops it sees when it does catchup.
               if (
-                oldOp.meta.source &&
-                opData.dupIfSource &&
-                Array.from(opData.dupIfSource).includes(oldOp.meta.source)
+                (oldOp.meta?.source &&
+                  opData.dupIfSource &&
+                  Array.from(opData.dupIfSource).includes(oldOp.meta.source)) ||
+                (opData.meta?.source &&
+                  oldOp.dupIfSource &&
+                  Array.from(oldOp.dupIfSource).includes(opData.meta.source))
               ) {
                 return callback('Op already submitted')
               }
