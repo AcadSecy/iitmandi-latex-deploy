@@ -18,6 +18,7 @@
 // shell to a signal, when nobody has compiled for a while, and when too many are up.
 
 import fs from 'node:fs/promises'
+import Path from 'node:path'
 import Settings from '@overleaf/settings'
 import GracefulStop from './GracefulStop.js'
 
@@ -106,37 +107,93 @@ export function canStayWarm(options, volumes) {
   )
 }
 
+// Where a container sees the saved outputs of its project, to answer jumps
+// between the text and the PDF (see `forOutputs`)
+const OUTPUTS = '/outputs'
+
 // The options of the container, without what belongs to one compile
-export function containerOptions(options) {
+export function containerOptions(options, compileName) {
+  const hostOutputDir = Settings.path?.sandboxedCompilesHostDirOutput
   return {
     ...options,
     Cmd: KEEPER,
     WorkingDir: '/compile',
     Labels: { ...options.Labels, [LABEL]: labelValue() },
+    ...(hostOutputDir && {
+      HostConfig: {
+        ...options.HostConfig,
+        Binds: [
+          ...(options.HostConfig?.Binds ?? []),
+          `${Path.join(hostOutputDir, compileName)}:${OUTPUTS}:ro`,
+        ],
+      },
+    }),
   }
 }
 
+// The folders of a project that its container sees
+function folders(compileName, directory) {
+  return Settings.path?.sandboxedCompilesHostDirOutput
+    ? [directory, Path.join(Settings.path.outputDir, compileName)]
+    : [directory]
+}
+
 // Tells a folder from another one made later under the same name
-export async function directoryId(directory) {
+async function folderId(folder) {
   try {
-    const { ino, birthtimeNs } = await fs.stat(directory, { bigint: true })
+    const { ino, birthtimeNs } = await fs.stat(folder, { bigint: true })
     return `${ino}-${birthtimeNs}`
   } catch {
     return null
   }
 }
 
-const startedWith = new Map()
+// By name: the project, its image, and which folders the container was started
+// with by this process
+const started = new Map()
 
-export function markStarted(name, directory) {
-  startedWith.set(name, directory)
+// Call before starting a container. Docker would make a missing folder itself,
+// for root only.
+export async function prepareStart(name, { compileName, directory, image }) {
+  const seen = folders(compileName, directory)
+  await Promise.all(seen.map(folder => fs.mkdir(folder, { recursive: true })))
+  const ids = await Promise.all(seen.map(folderId))
+  return () => {
+    started.delete(name) // so that the latest one comes last
+    started.set(name, { compileName, image, folders: seen, ids })
+  }
 }
 
-// Whether the container was started, by this process, with the folder that is
+// Whether the container was started, by this process, with the folders that are
 // there now
-export async function hasDirectory(name, directory) {
-  const started = startedWith.get(name)
-  return started != null && started === (await directoryId(directory))
+export async function hasCurrentFolders(name) {
+  const start = started.get(name)
+  if (!start) {
+    return false
+  }
+  const ids = await Promise.all(start.folders.map(folderId))
+  return ids.every((id, i) => id !== null && id === start.ids[i])
+}
+
+export async function removeEmptyOutputs(name) {
+  await fs.rmdir(started.get(name).folders.at(-1)).catch(() => {
+    // it is not empty, or gone
+  })
+}
+
+// The container that can run a command on a saved output of a project, and the
+// path of the output in it, or null
+export function forOutputs(compileName, image, directory) {
+  if (maxContainers() === 0 || !Settings.path?.sandboxedCompilesHostDirOutput) {
+    return null
+  }
+  for (const [name, start] of [...started].reverse()) {
+    if (start.compileName === compileName && start.image === image) {
+      const inside = Path.relative(start.folders[1], directory)
+      return { name, directory: Path.posix.join(OUTPUTS, inside) }
+    }
+  }
+  return null
 }
 
 const lastUsed = new Map()
@@ -153,7 +210,7 @@ export function selectIdle(names, isBusy, now = Date.now()) {
   for (const name of lastUsed.keys()) {
     if (!up.has(name) && !isBusy(name)) {
       lastUsed.delete(name)
-      startedWith.delete(name)
+      started.delete(name)
     }
   }
   for (const name of names) {

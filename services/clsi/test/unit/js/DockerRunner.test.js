@@ -1,6 +1,8 @@
 import { vi, expect, describe, beforeEach, afterEach, it } from 'vitest'
 
 import sinon from 'sinon'
+import fsPromises from 'node:fs/promises'
+import os from 'node:os'
 import Path from 'node:path'
 import { EventEmitter } from 'node:events'
 
@@ -2363,6 +2365,7 @@ describe('DockerRunner', () => {
   describe('in a container that stays up', () => {
     beforeEach(ctx => {
       ctx.Settings.clsi.docker.warmContainers = 5
+      ctx.Settings.path.outputDir = Path.join(os.tmpdir(), 'warm-output')
       ctx.Settings.clsi.docker.compileGroupConfig = {
         standard: { 'HostConfig.Memory': 1000 },
       }
@@ -2381,7 +2384,10 @@ describe('DockerRunner', () => {
       const called = name => calls.push(name)
       ctx.stream = new EventEmitter()
       const exec = {
-        start: (options, cb) => cb(null, ctx.stream),
+        start(options, cb) {
+          cb(null, ctx.stream)
+          setTimeout(() => ctx.stream.emit('end'), 5)
+        },
         inspect: cb =>
           state.gone
             ? cb(notFound())
@@ -2436,7 +2442,6 @@ describe('DockerRunner', () => {
               resolve({ error, ...output })
             }
           )
-          setTimeout(() => ctx.stream.emit('end'), 5)
         })
     })
 
@@ -2476,6 +2481,81 @@ describe('DockerRunner', () => {
       ctx.calls.length = 0
       await ctx.compile()
       expect(ctx.calls).toEqual(['kill', 'start', 'exec', 'done'])
+    })
+
+    describe('that sees the outputs', () => {
+      beforeEach(async ctx => {
+        ctx.outputs = await fsPromises.mkdtemp(Path.join(os.tmpdir(), 'warm-'))
+        ctx.Settings.path.outputDir = ctx.outputs
+        ctx.folder = Path.join(ctx.outputs, Path.basename(import.meta.dirname))
+        ctx.jump = file =>
+          new Promise(resolve => {
+            ctx.DockerRunner.run(
+              Path.basename(import.meta.dirname),
+              ['synctex', '-i', file, '-o', '1:2:/compile/output.pdf'],
+              Path.join(ctx.folder, 'generated-files', 'b1'),
+              'image',
+              60000,
+              {},
+              'synctex-output',
+              null,
+              (error, output) => resolve({ error, ...output })
+            )
+          })
+        ctx.commands = []
+        const exec = ctx.container.exec
+        ctx.container.exec = (options, cb) => {
+          ctx.commands.push(options.Cmd)
+          exec(options, cb)
+        }
+        return () => fsPromises.rm(ctx.outputs, { recursive: true })
+      })
+
+      it('answers a jump with the saved output, whatever the source is called', async ctx => {
+        await ctx.compile()
+        ctx.calls.length = 0
+        expect(await ctx.jump('3:1:/compile/output.pdf_tex')).toMatchObject({
+          exitCode: 0,
+        })
+        expect(ctx.calls).toEqual(['exec'])
+        expect(ctx.commands.at(-1)).toEqual([
+          'synctex',
+          '-i',
+          '3:1:/compile/output.pdf_tex',
+          '-o',
+          '1:2:/outputs/generated-files/b1/output.pdf',
+        ])
+      })
+
+      it('uses a container of its own, once, when the command is ended', async ctx => {
+        await ctx.compile()
+        ctx.state.exitCode = 137
+        const run = sinon.spy(ctx.DockerRunner, 'run')
+        ctx.DockerRunner._runAndWaitForContainer = sinon
+          .stub()
+          .yields(null, { stdout: 'own' })
+        expect(await ctx.jump('3:1:/compile/main.tex')).toMatchObject({
+          stdout: 'own',
+        })
+        expect(run.callCount).toBe(2)
+        expect(ctx.DockerRunner._runAndWaitForContainer.callCount).toBe(1)
+      })
+
+      it('starts again when a folder was cleaned up while the container started', async ctx => {
+        const start = ctx.container.start
+        let first = true
+        ctx.container.start = async cb => {
+          if (first) {
+            first = false
+            await fsPromises.rmdir(ctx.folder)
+            await fsPromises.mkdir(`${ctx.folder}-x`) // another number
+            await fsPromises.mkdir(ctx.folder)
+          }
+          start(cb)
+        }
+        await ctx.compile()
+        expect(ctx.calls).toEqual(['start', 'kill', 'start', 'exec', 'done'])
+      })
     })
   })
 })
