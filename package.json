@@ -127,7 +127,7 @@
     "@uppy/dashboard/nanoid": "5.1.16",
     "@uppy/provider-views/nanoid": "5.1.16",
     "@uppy/xhr-upload/nanoid": "5.1.16",
-    "zod": "4.1.11",
+    "zod": "4.6.7",
     "zod-validation-error": "4.0.1",
     "@phosphor-icons/react": "2.1.7",
     "@slack/webhook": "7.2.0",

@@ -80,7 +80,7 @@ describe.skipIf(!enabled)('containers that stay up between compiles', () => {
       const project = await newProject()
       const first = await run(
         project,
-        'echo one; echo two >&2; touch /tmp/left /dev/shm/left /compile/kept; (setsid sleep 1000 &) ; exit 12'
+        'echo one; echo two >&2; touch /tmp/left /dev/shm/left /compile/kept; (setsid sleep 1000 2>/dev/null &) ; exit 12'
       )
       expect(first).toMatchObject({
         error: null,
@@ -202,7 +202,7 @@ describe.skipIf(!enabled)('containers that stay up between compiles', () => {
       const project = await newProject()
       await run(
         project,
-        `(setsid sleep 1000 &); kill -${signal} $PPID; sleep 5`
+        `(setsid sleep 1000 2>/dev/null &); kill -${signal} $PPID; sleep 5`
       )
       const { stdout } = await run(
         project,

@@ -106,8 +106,12 @@ await run({ accounts: ['owner'] }, async ({ owner }, browser) => {
     const row = owner.page.locator('form[action="/user/sessions/end"] button')
     check('the page of logins lists the other browser', (await row.count()) > 0)
     await shot(owner.page, 'logout list of logins')
+    // each login has its own answer: wait for all of them, not for the first
+    const others = await row.count()
     for (const button of await row.all()) await button.click()
-    await owner.page.getByText('Logged out').first().waitFor()
+    for (let i = 0; i < others; i++) {
+      await owner.page.getByText('Logged out').nth(i).waitFor()
+    }
     const { status } = await api(away, 'GET', '/user/personal_info')
     check('the other browser is logged out', status === 401, status)
     await away.context.close()
