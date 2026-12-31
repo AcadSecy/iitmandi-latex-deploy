@@ -578,7 +578,8 @@ function useCodeMirrorScope(view: EditorView) {
           view,
           options.gotoLine,
           options.gotoColumn,
-          options.selectText
+          options.selectText,
+          options.clickedText
         )
         if (options.syncToPdf) {
           emitSyncToPdf()

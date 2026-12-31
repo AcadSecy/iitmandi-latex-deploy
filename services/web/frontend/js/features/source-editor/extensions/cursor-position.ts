@@ -6,6 +6,8 @@ import {
 } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { findValidPosition } from '../utils/position'
+import { findClickedText } from '../utils/find-clicked-text'
+import type { ClickedText } from '@/features/pdf-preview/util/clicked-text'
 import customLocalStorage from '../../../infrastructure/local-storage'
 import { debugConsole } from '@/utils/debugging'
 
@@ -149,13 +151,22 @@ export const setCursorLineAndScroll = (
   view: EditorView,
   lineNumber: number,
   columnNumber?: number,
-  selectText?: string
+  selectText?: string,
+  clickedText?: ClickedText
 ) => {
   // TODO: map the position through any changes since the previous compile?
 
   const { doc } = view.state
 
   const from = findValidPosition(doc, lineNumber, columnNumber)
+
+  if (clickedText) {
+    const found = findClickedText(doc, doc.lineAt(from).number, clickedText)
+    if (found) {
+      dispatchSelectionAndScroll(view, found.from, found.to)
+      return
+    }
+  }
 
   if (selectText) {
     if (columnNumber === undefined) {

@@ -22,6 +22,7 @@ import usePdfSpreadMode, {
 } from '../hooks/use-pdf-spread-mode'
 import PresenterView from './presenter-view'
 import { PDFJS } from '../util/pdf-js'
+import { getClickedText } from '../util/clicked-text'
 import { PDFFile } from '@ol-types/compile'
 
 type PdfJsViewerProps = {
@@ -284,7 +285,10 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
                 new CustomEvent('synctex:sync-to-position', {
                   detail: {
                     position: clickPosition,
-                    selectText: window.getSelection()?.toString(),
+                    clickedText: getClickedText(
+                      textLayerDiv,
+                      window.getSelection()
+                    ),
                   },
                 })
               )
