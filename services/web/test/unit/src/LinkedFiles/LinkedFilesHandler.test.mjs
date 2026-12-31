@@ -230,10 +230,35 @@ describe('LinkedFilesHandler', function () {
         dir,
         fsPath,
         StorageQuotaController,
+        FileWriter,
         upsertFile,
         cleanup: () => fsPromises.rm(dir, { recursive: true, force: true }),
       }
     }
+
+    it('passes write options to writeStreamToDisk', async function () {
+      const m = await loadHandlerWithMocks({ incomingBytes: 16 })
+      const writeOptions = { maxSizeBytes: 1234 }
+      try {
+        await m.handler.promises.importFromStream(
+          '507f1f77bcf86cd799439011',
+          null,
+          { provider: 'url' },
+          'figure.pdf',
+          '507f191e810c19729de860eb',
+          'u1',
+          writeOptions
+        )
+        sinon.assert.calledOnceWithExactly(
+          m.FileWriter.promises.writeStreamToDisk,
+          '507f1f77bcf86cd799439011_linked-files-handler-stream',
+          null,
+          writeOptions
+        )
+      } finally {
+        await m.cleanup()
+      }
+    })
 
     it('refuses importFromStream when fetched bytes exceed quota and cleans up temp file', async function () {
       const m = await loadHandlerWithMocks({

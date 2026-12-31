@@ -144,11 +144,13 @@ const LinkedFilesHandler = {
     linkedFileData,
     name,
     parentFolderId,
-    userId
+    userId,
+    writeOptions = {}
   ) {
     const fsPath = await FileWriter.promises.writeStreamToDisk(
       projectId + '_linked-files-handler-stream',
-      readStream
+      readStream,
+      writeOptions
     )
 
     let releaseQuota
