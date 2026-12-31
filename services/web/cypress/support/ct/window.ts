@@ -11,6 +11,8 @@ export function resetMeta() {
     hasLinkUrlFeature: true,
     enablePandocConversions: true,
   })
+  // read when the PDF of the last test is still drawn as the next one begins
+  window.metaAttributesCache.set('ol-compileSettings', { compileTimeout: 240 })
 }
 
 // Populate meta for top-level access in modules on import

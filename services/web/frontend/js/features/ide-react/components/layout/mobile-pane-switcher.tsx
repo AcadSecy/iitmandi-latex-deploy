@@ -38,7 +38,9 @@ export default function MobilePaneSwitcher({
     }
   }, [compiling])
 
-  // The Code tab stays open after a compile, so say when there is a new PDF.
+  // The Code tab stays open after a compile, so mark the PDF tab when there is a
+  // new PDF. A line of its own would push the text that somebody types on under
+  // the keyboard of the phone.
   // It is an old one while the result of the compile has not been read yet.
   const [readyPdf, setReadyPdf] = useState<unknown>(null)
   const seenPdf = useRef(pdfFile)
@@ -96,6 +98,9 @@ export default function MobilePaneSwitcher({
               key={value}
               type="button"
               aria-pressed={pane === value}
+              className={classNames({
+                'mobile-pane-tab-ready': value === 'pdf' && showPdfReady,
+              })}
               onClick={() => onSelect(value)}
             >
               {value === 'files' ? t('files', 'Files') : t(value)}
@@ -168,27 +173,7 @@ export default function MobilePaneSwitcher({
           <span className="visually-hidden">{t('compiling')}</span>
         )}
         {showPdfReady && (
-          <div className="mobile-pane-compile-alert mobile-pane-pdf-ready">
-            <MaterialIcon type="check_circle" />
-            <span className="mobile-pane-compile-alert-text">
-              {t('pdf_is_ready')}
-            </span>
-            <button
-              type="button"
-              className="mobile-pane-compile-alert-action"
-              onClick={() => onSelect('pdf')}
-            >
-              {t('view_pdf')}
-            </button>
-            <button
-              type="button"
-              className="mobile-pane-compile-alert-dismiss"
-              aria-label={t('close')}
-              onClick={() => setReadyPdf(null)}
-            >
-              <MaterialIcon type="close" />
-            </button>
-          </div>
+          <span className="visually-hidden">{t('pdf_is_ready')}</span>
         )}
       </div>
     </div>

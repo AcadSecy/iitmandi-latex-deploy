@@ -31,6 +31,7 @@ function fakePdfDocument() {
           canvasContext.fillText(`Frame ${pageNumber}`, 100, 600)
           return { promise: Promise.resolve() }
         },
+        cleanup: () => true,
       }),
   }
 }

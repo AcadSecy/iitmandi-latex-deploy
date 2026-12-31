@@ -54,6 +54,22 @@
             box-shadow: inset 0 -3px currentcolor;
           }
 
+          // a new PDF; takes no room, so that nothing moves while typing
+          &.mobile-pane-tab-ready {
+            position: relative;
+
+            &::after {
+              position: absolute;
+              top: 6px;
+              right: 2px;
+              width: 10px;
+              height: 10px;
+              border-radius: 50%;
+              background: var(--notification-icon-success, var(--green-50));
+              content: '';
+            }
+          }
+
           &:focus-visible {
             outline: 2px solid currentcolor;
             outline-offset: -2px;
@@ -100,14 +116,6 @@
         .material-symbols {
           flex-shrink: 0;
           color: var(--notification-icon-error, var(--red-50));
-        }
-      }
-
-      .mobile-pane-pdf-ready {
-        background: var(--notification-bg-success, var(--green-10));
-
-        .material-symbols {
-          color: var(--notification-icon-success, var(--green-50));
         }
       }
 

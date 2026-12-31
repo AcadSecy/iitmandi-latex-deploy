@@ -245,7 +245,9 @@ describe('<MobilePaneSwitcher />', function () {
       expect(screen.getByRole('status').textContent).to.include(
         'Your PDF is ready.'
       )
-      fireEvent.click(screen.getByRole('button', { name: 'View PDF' }))
+      const tab = screen.getByRole('button', { name: 'PDF' })
+      expect(tab.className).to.include('mobile-pane-tab-ready')
+      fireEvent.click(tab)
       expect(onSelect.calledOnceWith('pdf')).to.equal(true)
 
       update('pdf', { pdfFile })
@@ -253,13 +255,8 @@ describe('<MobilePaneSwitcher />', function () {
       expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
     })
 
-    it('can be closed, and goes away with the next compile', function () {
+    it('goes away with the next compile', function () {
       const update = mount()
-      const pdfFile = { build: '2' }
-      update('code', { pdfFile })
-      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
-
       update('code', { pdfFile: { build: '3' } })
       screen.getByText('Your PDF is ready.')
       update('code', { pdfFile: { build: '3' }, compiling: true })

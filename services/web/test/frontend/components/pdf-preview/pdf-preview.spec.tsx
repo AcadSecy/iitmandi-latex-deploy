@@ -1334,7 +1334,8 @@ describe('<PdfPreview/>', function () {
       cy.findByRole('button', { name: 'View logs' }).click()
 
       cy.findByText(
-        "Package rerunfilecheck Warning: File `output.brf' has changed. Rerun to get bibliographical references right."
+        "Package rerunfilecheck Warning: File `output.brf' has changed. Rerun to get bibliographical references right.",
+        { selector: 'h3' }
       )
 
       cy.findByText(
