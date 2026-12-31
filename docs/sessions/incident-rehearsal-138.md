@@ -15,7 +15,7 @@ Make sure all three owners can handle a sign-in outage, a jammed compile queue, 
 - Check these live facts before the hour (read-only, no restarts):
   - Current sign-in mode: Google sign-in is live; campus LDAP is off.
   - Deploy rule in force: automatic updates install from `staging` only while fewer than 3 people have a project open (`--fewer-than 3`).
-  - Current capacity settings on **Admin Panel → Capacity and usage** (`/admin/capacity`): `capacity.override.yml` sets 100 normal / 200 elastic editor places and 8 compile slots (`server.env` defaults are 15 / 25 and 4).
+  - Current capacity settings on **Admin Panel → Capacity and usage** (`/admin/capacity`): `capacity.override.yml` sets 600 editor places, 32 compile slots, and up to 1,000 compile containers, 600 of them made in advance (`server.env` defaults are 15 / 25 and 4).
   - Current alert state: check whether an alert destination is configured (`#23`); without one, `monitor.py` writes only to the system journal and `alert-events.jsonl`.
   - Current DCS contact and outside channel for signed-out users (if already agreed).
 - Keep these commands visible for discussion only (do not run them):

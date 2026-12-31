@@ -11,6 +11,7 @@ import _ from 'lodash'
 import { getLastProjectAccessTime } from './LastProjectAccess.js'
 import GracefulStop from './GracefulStop.js'
 import * as WarmContainers from './WarmContainers.js'
+import * as ReadyContainers from './ReadyContainers.js'
 import Errors from './Errors.js'
 
 const dockerode = new Docker()
@@ -23,6 +24,8 @@ let containerMonitorTimeout
 let containerMonitorInterval
 let pausedContainerSweepTimeout
 let warmContainerInterval
+let readyContainerTimeout
+let readyLoopToken = 0
 
 // Containers that are being waited for, by name: their time budget, whether
 // they are paused, and how they were stopped.
@@ -69,6 +72,57 @@ function isInUse(name) {
   return startingContainers.has(name) || runningContainers.has(name)
 }
 
+function resolveCompileImage(image, compileGroup) {
+  image ??= Settings.clsi.docker.image
+  if (
+    Settings.clsi.docker.allowedImages &&
+    !Settings.clsi.docker.allowedImages.includes(image)
+  )
+    return null
+  return Settings.texliveImageNameOveride != null &&
+    compileGroup != 'conversions'
+    ? `${Settings.texliveImageNameOveride}/${Path.basename(image)}`
+    : image
+}
+
+function standardReadyOptions(compileName) {
+  if (
+    !Settings.path?.sandboxedCompilesHostDirCompiles ||
+    !Settings.clsi?.docker?.image
+  )
+    return null
+  const image = resolveCompileImage(null, 'standard')
+  if (!image) return null
+  const volumes = {
+    [Path.join(Settings.path.sandboxedCompilesHostDirCompiles, compileName)]:
+      '/compile',
+  }
+  const env = {
+    ...(Settings.texliveOpenoutAny && {
+      openout_any: Settings.texliveOpenoutAny,
+    }),
+    ...(Settings.texliveMaxPrintLine && {
+      max_print_line: Settings.texliveMaxPrintLine,
+    }),
+  }
+  const timeout =
+    (Settings.defaultFeatures?.compileTimeout > 0
+      ? Settings.defaultFeatures.compileTimeout
+      : parseInt(process.env.COMPILE_TIMEOUT || '180', 10) || 180) * 1000
+  const options = DockerRunner._getContainerOptions(
+    [],
+    image,
+    volumes,
+    timeout,
+    env,
+    'standard',
+    null
+  )
+  return WarmContainers.canStayWarm(options, volumes)
+    ? WarmContainers.containerOptions(options, compileName)
+    : null
+}
+
 // Calls a callback-style dockerode method and returns a promise.
 function dockerCall(object, method, ...args) {
   return new Promise((resolve, reject) => {
@@ -95,23 +149,9 @@ const DockerRunner = {
     command = command.map(arg =>
       arg.toString().replace('$COMPILE_DIR', '/compile')
     )
-    if (image == null) {
-      image = Settings.clsi.docker.image
-    }
-
-    if (
-      Settings.clsi.docker.allowedImages &&
-      !Settings.clsi.docker.allowedImages.includes(image)
-    ) {
+    image = resolveCompileImage(image, compileGroup)
+    if (!image) {
       return callback(new Error('image not allowed'))
-    }
-
-    if (
-      Settings.texliveImageNameOveride != null &&
-      compileGroup != 'conversions'
-    ) {
-      const img = Path.basename(image)
-      image = `${Settings.texliveImageNameOveride}/${img}`
     }
 
     const localDirectory = directory
@@ -184,7 +224,11 @@ const DockerRunner = {
         options,
         Path.basename(localDirectory)
       )
-      const warmName = `project-${projectId}-${DockerRunner._fingerprintContainer(warmOptions)}`
+      // A container that was made in advance must not be started again (see
+      // useAdoptedContainer). An earlier release does not know that, so it has
+      // to look for another name.
+      const suffix = ReadyContainers.targetCount() > 0 ? '-r' : ''
+      const warmName = `project-${projectId}-${DockerRunner._fingerprintContainer(warmOptions)}${suffix}`
       // The end of one command ends all others in the container
       if (!isInUse(warmName)) {
         warmRun = {
@@ -623,7 +667,9 @@ const DockerRunner = {
         error => {
           // it ended after it was inspected
           if (isNotRunningError(error) && !startedNow) {
-            return startExistingContainer()
+            return isAdopted
+              ? replaceAdoptedContainer().catch(callback)
+              : startExistingContainer()
           }
           callback(error)
         }
@@ -631,6 +677,7 @@ const DockerRunner = {
     }
 
     let startedNow = false
+    let isAdopted = false
     async function startWarmContainer(isSecondTry = false) {
       const markStarted = await WarmContainers.prepareStart(
         name,
@@ -709,15 +756,85 @@ const DockerRunner = {
       )
     }
 
+    // A container that was made in advance knows its folders by the names that
+    // they had then. It can be used while it is up, but Docker would start it
+    // again with those names, so it is replaced instead.
+    async function useAdoptedContainer({ State, Config }) {
+      if (
+        State?.Running &&
+        !State.Paused &&
+        (await WarmContainers.hasCurrentFolders(name))
+      ) {
+        if (stopIfRequested()) {
+          return
+        }
+        isAdopted = true
+        warmRun.execEnv = ReadyContainers.execEnv(Config.Env, options.Env)
+        runInWarmContainer()
+      } else {
+        await replaceAdoptedContainer()
+      }
+    }
+
+    async function replaceAdoptedContainer() {
+      isAdopted = false
+      delete warmRun.execEnv
+      try {
+        await dockerCall(container, 'remove', { force: true, v: true })
+      } catch (error) {
+        if (error.statusCode !== 404) {
+          throw error
+        }
+      }
+      tryReadyOrCreate()
+    }
+
+    function tryReadyOrCreate() {
+      if (stopIfRequested()) return
+      const ready = ReadyContainers.take(options)
+      if (!ready) return createAndStartContainer()
+      ReadyContainers.adopt(
+        dockerode,
+        ready,
+        options,
+        warmRun.folders,
+        () => Boolean(starting?.stopped),
+        dockerCall
+      ).then(
+        res => {
+          if (res.stopped) return callback(stoppedWhileStarting())
+          if (res.execEnv?.length) warmRun.execEnv = res.execEnv
+          startedNow = true
+          if (!stopIfRequested()) runInWarmContainer()
+        },
+        err => {
+          logger.warn(
+            { err, containerName: name, readyName: ready.name },
+            'failed to take ready container'
+          )
+          if (!stopIfRequested()) createAndStartContainer()
+        }
+      )
+    }
+
     container.inspect((error, stats) => {
       if (error != null && error.statusCode === 404) {
-        createAndStartContainer()
+        if (warmRun) {
+          tryReadyOrCreate()
+        } else {
+          createAndStartContainer()
+        }
       } else if (error != null) {
         logger.err(
           { containerName: name, error },
           'unable to inspect container to start'
         )
         callback(error)
+      } else if (
+        warmRun &&
+        stats?.Config?.Labels?.[ReadyContainers.LABEL] != null
+      ) {
+        useAdoptedContainer(stats).catch(callback)
       } else if (warmRun && stats?.State?.Running) {
         reuseWarmContainer(stats.State).then(() => {
           if (!stopIfRequested()) {
@@ -736,6 +853,7 @@ const DockerRunner = {
     const exec = await dockerCall(container, 'exec', {
       Cmd: WarmContainers.compileCommand(warmRun.command),
       WorkingDir: warmRun.workingDir,
+      ...(warmRun.execEnv?.length && { Env: warmRun.execEnv }),
       AttachStdout: true,
       AttachStderr: true,
     })
@@ -1445,16 +1563,57 @@ const DockerRunner = {
     })
   },
 
-  // Ends containers that stayed up for the next compile and are not needed any
-  // more. destroyOldContainers removes them later.
-  async stopIdleContainers() {
-    const containers = await dockerCall(dockerode, 'listContainers', {
+  async recoverReadyContainers() {
+    const warm = await dockerCall(dockerode, 'listContainers', {
       filters: {
         status: ['running'],
         label: [`${WarmContainers.LABEL}=${WarmContainers.labelValue()}`],
       },
     })
-    const names = containers.map(({ Names }) => Names[0].slice(1))
+    await ReadyContainers.recover(
+      dockerode,
+      standardReadyOptions,
+      dockerCall,
+      (warm || []).length
+    )
+  },
+
+  fillReadyContainer(isStopped = () => false) {
+    return ReadyContainers.fillOne(
+      dockerode,
+      standardReadyOptions,
+      () => startingContainers.size > 0,
+      isStopped,
+      dockerCall
+    )
+  },
+
+  // Ends containers that stayed up for the next compile and are not needed any
+  // more. destroyOldContainers removes them later.
+  async stopIdleContainers() {
+    const listWarm = async () =>
+      (
+        await dockerCall(dockerode, 'listContainers', {
+          filters: {
+            status: ['running'],
+            label: [`${WarmContainers.LABEL}=${WarmContainers.labelValue()}`],
+          },
+        })
+      ).map(({ Names }) => Names[0].slice(1))
+    let names = await listWarm()
+    if (ReadyContainers.shouldList()) {
+      await ReadyContainers.reconcile(
+        dockerode,
+        names.length,
+        WarmContainers.maxContainers(),
+        dockerCall
+      )
+      // that may have taken a while
+      names = [
+        ...(await listWarm()),
+        ...(await ReadyContainers.adoptedNames(dockerode, dockerCall)),
+      ]
+    }
     for (const name of WarmContainers.selectIdle(names, isInUse)) {
       await new Promise(resolve => {
         LockManager.runWithLock(
@@ -1494,6 +1653,31 @@ const DockerRunner = {
     }, 60 * 1000)
     warmContainerInterval.unref()
 
+    const token = ++readyLoopToken
+    const isStopped = () => token !== readyLoopToken
+    let recovered = false
+    const runReady = async () => {
+      if (isStopped()) return
+      let wait = 10 * 1000
+      try {
+        if (!recovered) {
+          await DockerRunner.recoverReadyContainers()
+          recovered = true
+        }
+        if (ReadyContainers.targetCount() === 0) {
+          wait = 60 * 1000
+        } else {
+          wait = (await DockerRunner.fillReadyContainer(isStopped)) ? 50 : 1000
+        }
+      } catch (err) {
+        logger.warn({ err }, 'ready container step failed')
+      }
+      if (!isStopped())
+        (readyContainerTimeout = setTimeout(runReady, wait)).unref()
+    }
+    readyContainerTimeout = setTimeout(runReady, 10 * 1000)
+    readyContainerTimeout.unref()
+
     // randomise the start time
     const randomDelay = Math.floor(Math.random() * 5 * 60 * 1000)
     containerMonitorTimeout = setTimeout(() => {
@@ -1517,6 +1701,11 @@ const DockerRunner = {
     if (warmContainerInterval) {
       clearInterval(warmContainerInterval)
       warmContainerInterval = undefined
+    }
+    readyLoopToken++
+    if (readyContainerTimeout) {
+      clearTimeout(readyContainerTimeout)
+      readyContainerTimeout = undefined
     }
     if (containerMonitorTimeout) {
       clearTimeout(containerMonitorTimeout)
