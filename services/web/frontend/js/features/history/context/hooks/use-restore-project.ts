@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect } from 'react'
+import { announceRestore } from '../../utils/announce-restore'
 import { useErrorBoundary } from 'react-error-boundary'
 import { restoreProjectToVersion } from '../../services/api'
 import { useLayoutContext } from '@/shared/context/layout-context'
@@ -39,20 +40,20 @@ export const useRestoreProject = () => {
       if (!entity) {
         setRestorationState('restored')
         restoreView()
-        window.dispatchEvent(new CustomEvent('history:restored'))
+        announceRestore()
         return
       }
 
       const result = findInTree(fileTreeData, entity.id)
       if (result) {
         if (entity.type === 'doc') {
-          openDocWithId(entity.id)
-        } else if (entity.type === 'file') {
+          announceRestore(openDocWithId(entity.id))
+        } else {
           openFileWithId(entity.id)
+          announceRestore()
         }
         setRestorationState('restored')
         restoreView()
-        window.dispatchEvent(new CustomEvent('history:restored'))
       }
     }
   }, [
@@ -70,7 +71,7 @@ export const useRestoreProject = () => {
       const timer = window.setTimeout(() => {
         setRestorationState('restored')
         restoreView()
-        window.dispatchEvent(new CustomEvent('history:restored'))
+        announceRestore()
       }, RESTORE_PROJECT_TIMEOUT)
 
       return () => {

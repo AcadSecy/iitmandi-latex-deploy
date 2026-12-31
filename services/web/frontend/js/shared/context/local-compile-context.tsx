@@ -840,14 +840,21 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   )
 
   // the PDF still shows the text from before an older version was restored
+  const [restored, setRestored] = useState(false)
   useEventListener(
     'history:restored',
-    useCallback(() => {
+    useCallback(() => setRestored(true), [])
+  )
+
+  // a compile that is running may have started before that
+  useEffect(() => {
+    if (restored && !compiling) {
+      setRestored(false)
       if (compiledOnce || pdfFile) {
         startCompile({})
       }
-    }, [compiledOnce, pdfFile, startCompile])
-  )
+    }
+  }, [restored, compiling, compiledOnce, pdfFile, startCompile])
 
   // stop a compile manually
   const stopCompile = useCallback(() => {

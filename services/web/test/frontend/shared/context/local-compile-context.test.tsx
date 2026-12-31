@@ -176,6 +176,33 @@ describe('LocalCompileProvider', function () {
     )
   })
 
+  it('waits for a compile that is running when a version was restored', async function () {
+    let answer: (response: object) => void
+    fetchMock.postOnce(
+      COMPILE,
+      new Promise<object>(resolve => {
+        answer = resolve
+      })
+    )
+    fetchMock.post(COMPILE, SUCCESS, { repeat: 1 })
+    let running: Promise<void>
+    act(() => {
+      running = compile.startCompile()
+    })
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('history:restored'))
+    })
+    expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+
+    await act(async () => {
+      answer!(SUCCESS)
+      await running
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(3)
+    )
+  })
+
   describe('when clearing the cached files fails', function () {
     beforeEach(function () {
       fetchMock.delete(CLEAR_CACHE, 500)
