@@ -6,6 +6,8 @@ import getMeta from '@/utils/meta'
 import { EditorProviders } from '../../../helpers/editor-providers'
 import { SettingsModalProvider } from '@/features/ide-settings/context/settings-modal-context'
 import OverallThemeSetting from '@/features/ide-settings/components/appearance-settings/overall-theme-setting'
+import ThemeToggle from '@/features/project-list/components/sidebar/theme-toggle'
+import { UserSettingsProvider } from '@/shared/context/user-settings-context'
 
 import userEvent from '@testing-library/user-event'
 
@@ -108,6 +110,162 @@ describe('<OverallThemeSetting />', function () {
       )
       const select = screen.getByLabelText('Overall theme')
       expect(select).to.exist
+    })
+  })
+
+  describe('editor theme follows overall theme', function () {
+    const threeThemes: OverallThemeMeta[] = [
+      { name: 'Dark', val: '' },
+      { name: 'Light', val: 'light-' },
+      { name: 'System', val: 'system' },
+    ]
+
+    let previousUserSettings: unknown
+
+    beforeEach(function () {
+      previousUserSettings = window.metaAttributesCache.get('ol-userSettings')
+      window.metaAttributesCache.set('ol-overallThemes', threeThemes)
+      window.metaAttributesCache.set('ol-brandVariation', undefined)
+    })
+
+    afterEach(function () {
+      if (previousUserSettings === undefined) {
+        window.metaAttributesCache.delete('ol-userSettings')
+      } else {
+        window.metaAttributesCache.set('ol-userSettings', previousUserSettings)
+      }
+    })
+
+    function postedBodies() {
+      return fetchMock.callHistory
+        .calls('/user/settings')
+        .map(call => JSON.parse(String(call.options.body)))
+    }
+
+    it('switches editorTheme when moving System to Dark, Dark to Light, and Light to Dark', async function () {
+      fetchMock.post('express:/user/settings', { status: 200 })
+
+      render(
+        <EditorProviders
+          userSettings={{
+            overallTheme: 'system',
+            editorTheme: 'textmate',
+            editorLightTheme: 'textmate',
+            editorDarkTheme: 'overleaf_dark',
+          }}
+        >
+          <SettingsModalProvider>
+            <OverallThemeSetting />
+          </SettingsModalProvider>
+        </EditorProviders>
+      )
+
+      const select = screen.getByLabelText('Overall theme')
+
+      await userEvent.selectOptions(select, [''])
+      expect(postedBodies()).to.deep.equal([
+        { overallTheme: '' },
+        { editorTheme: 'overleaf_dark' },
+      ])
+
+      await userEvent.selectOptions(select, ['light-'])
+      expect(postedBodies()).to.deep.equal([
+        { overallTheme: '' },
+        { editorTheme: 'overleaf_dark' },
+        { overallTheme: 'light-' },
+        { editorTheme: 'textmate' },
+      ])
+
+      await userEvent.selectOptions(select, [''])
+      expect(postedBodies()).to.deep.equal([
+        { overallTheme: '' },
+        { editorTheme: 'overleaf_dark' },
+        { overallTheme: 'light-' },
+        { editorTheme: 'textmate' },
+        { overallTheme: '' },
+        { editorTheme: 'overleaf_dark' },
+      ])
+    })
+
+    it('keeps a custom editorTheme when switching between Dark and Light', async function () {
+      fetchMock.post('express:/user/settings', { status: 200 })
+
+      render(
+        <EditorProviders
+          userSettings={{
+            overallTheme: '',
+            editorTheme: 'monokai',
+            editorLightTheme: 'textmate',
+            editorDarkTheme: 'overleaf_dark',
+          }}
+        >
+          <SettingsModalProvider>
+            <OverallThemeSetting />
+          </SettingsModalProvider>
+        </EditorProviders>
+      )
+
+      const select = screen.getByLabelText('Overall theme')
+
+      await userEvent.selectOptions(select, ['light-'])
+      await userEvent.selectOptions(select, [''])
+      expect(postedBodies()).to.deep.equal([
+        { overallTheme: 'light-' },
+        { overallTheme: '' },
+      ])
+    })
+
+    it('never saves editorTheme as undefined when ThemeToggle has partial settings', async function () {
+      fetchMock.post('express:/user/settings', { status: 200 })
+      window.metaAttributesCache.set('ol-userSettings', {
+        overallTheme: 'light-',
+        editorTheme: 'textmate',
+        editorLightTheme: 'textmate',
+      })
+
+      const { unmount } = render(
+        <UserSettingsProvider>
+          <ThemeToggle />
+        </UserSettingsProvider>
+      )
+
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
+      expect(postedBodies()).to.deep.equal([{ overallTheme: '' }])
+      unmount()
+
+      fetchMock.clearHistory()
+      window.metaAttributesCache.set('ol-userSettings', {
+        overallTheme: '',
+        editorTheme: 'overleaf_dark',
+        editorDarkTheme: 'overleaf_dark',
+      })
+
+      const second = render(
+        <UserSettingsProvider>
+          <ThemeToggle />
+        </UserSettingsProvider>
+      )
+
+      await userEvent.click(
+        screen.getByRole('menuitemradio', { name: 'Light' })
+      )
+      expect(postedBodies()).to.deep.equal([{ overallTheme: 'light-' }])
+      second.unmount()
+
+      fetchMock.clearHistory()
+      window.metaAttributesCache.set('ol-userSettings', {
+        overallTheme: 'light-',
+        editorDarkTheme: 'overleaf_dark',
+      })
+
+      render(
+        <UserSettingsProvider>
+          <ThemeToggle />
+        </UserSettingsProvider>
+      )
+
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
+      expect(postedBodies()).to.deep.equal([{ overallTheme: '' }])
     })
   })
 })

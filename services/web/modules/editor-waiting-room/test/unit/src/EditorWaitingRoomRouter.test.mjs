@@ -12,7 +12,7 @@ describe('EditorWaitingRoomRouter', function () {
       '../../../../../app/src/Features/Authorization/AuthorizationMiddleware.mjs',
       () => ({
         default: {
-          ensureUserCanReadProject: 'ensureUserCanReadProject',
+          ensureUserCanOpenProject: 'ensureUserCanOpenProject',
           ensureUserIsSiteAdmin: 'ensureUserIsSiteAdmin',
         },
       })
@@ -34,12 +34,12 @@ describe('EditorWaitingRoomRouter', function () {
     router.apply({ get: add('get'), post: add('post') })
   })
 
-  it('checks project read access before taking a waiting room place', function (ctx) {
+  it('checks project open access before taking a waiting room place', function (ctx) {
     const route = ctx.routes.find(
       r => r.method === 'get' && r.path === '/Project/:Project_id([0-9a-f]{24})'
     )
     expect(route.handlers).to.deep.equal([
-      'ensureUserCanReadProject',
+      'ensureUserCanOpenProject',
       'openEditor',
     ])
   })

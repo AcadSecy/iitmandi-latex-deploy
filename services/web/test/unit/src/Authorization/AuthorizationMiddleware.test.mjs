@@ -47,6 +47,18 @@ describe('AuthorizationMiddleware', function () {
         getComment: sinon.stub().resolves(),
       },
     }
+    ctx.NotificationsHandler = {
+      promises: {
+        getUserNotifications: sinon.stub().resolves([]),
+      },
+    }
+    ctx.logger = {
+      debug: sinon.stub(),
+      info: sinon.stub(),
+      warn: sinon.stub(),
+      err: sinon.stub(),
+      error: sinon.stub(),
+    }
 
     vi.doMock(
       '../../../../app/src/Features/Authorization/AuthorizationManager',
@@ -100,6 +112,17 @@ describe('AuthorizationMiddleware', function () {
       })
     )
 
+    vi.doMock(
+      '../../../../app/src/Features/Notifications/NotificationsHandler.mjs',
+      () => ({
+        default: ctx.NotificationsHandler,
+      })
+    )
+
+    vi.doMock('@overleaf/logger', () => ({
+      default: ctx.logger,
+    }))
+
     ctx.AuthorizationMiddleware = (await import(MODULE_PATH)).default
     ctx.req = {
       params: {
@@ -122,6 +145,162 @@ describe('AuthorizationMiddleware', function () {
 
   describe('ensureCanReadProject', function () {
     testMiddleware('ensureUserCanReadProject', 'canUserReadProject')
+  })
+
+  describe('ensureUserCanOpenProject', function () {
+    beforeEach(function (ctx) {
+      ctx.inviteToken = 'invite-token-secret/with?chars#and space%'
+      ctx.inviteNotification = {
+        templateKey: 'notification_project_invite',
+        messageOpts: {
+          projectId: ctx.project_id,
+          token: ctx.inviteToken,
+        },
+      }
+      ctx.AuthorizationManager.promises.canUserReadProject.resolves(false)
+    })
+
+    describe('with missing project_id', function () {
+      setupMissingProjectId()
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectError()
+    })
+
+    describe('with malformed project id', function () {
+      setupMalformedProjectId()
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectNotFound()
+    })
+
+    describe('when user already has read access', function () {
+      setupPermission('canUserReadProject', true)
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectNext()
+
+      it('does not look up notifications', function (ctx) {
+        expect(ctx.NotificationsHandler.promises.getUserNotifications).not.to
+          .have.been.called
+      })
+    })
+
+    describe('when a signed-in user has a waiting invite for this project', function () {
+      beforeEach(function (ctx) {
+        ctx.NotificationsHandler.promises.getUserNotifications
+          .withArgs(ctx.userId)
+          .resolves([
+            {
+              templateKey: 'notification_project_invite',
+              messageOpts: { projectId: ctx.project_id },
+            },
+            {
+              templateKey: 'notification_group_invitation',
+              messageOpts: {
+                projectId: ctx.project_id,
+                token: 'wrong-template-token',
+              },
+            },
+            ctx.inviteNotification,
+          ])
+      })
+
+      invokeMiddleware('ensureUserCanOpenProject')
+
+      it('redirects to the invite page with the encoded token', function (ctx) {
+        expect(ctx.res.redirect).to.have.been.calledOnceWithExactly(
+          `/project/${ctx.project_id}/invite/token/${encodeURIComponent(ctx.inviteToken)}`
+        )
+        expect(ctx.next).not.to.have.been.called
+        expect(ctx.HttpErrorHandler.forbidden).not.to.have.been.called
+      })
+
+      it('never writes the invite token to the logs', function (ctx) {
+        for (const method of ['debug', 'info', 'warn', 'err', 'error']) {
+          const serialized = JSON.stringify(ctx.logger[method].args)
+          expect(serialized).not.to.include(ctx.inviteToken)
+          expect(serialized).not.to.include(encodeURIComponent(ctx.inviteToken))
+        }
+      })
+    })
+
+    describe('when signed out', function () {
+      setupAnonymousUser()
+
+      beforeEach(function (ctx) {
+        ctx.NotificationsHandler.promises.getUserNotifications.resolves([
+          ctx.inviteNotification,
+        ])
+      })
+
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectForbidden()
+
+      it('does not look up notifications or redirect', function (ctx) {
+        expect(ctx.NotificationsHandler.promises.getUserNotifications).not.to
+          .have.been.called
+        expect(ctx.res.redirect).not.to.have.been.called
+      })
+    })
+
+    describe('with an oauth user and no session', function () {
+      setupOAuthUser()
+
+      beforeEach(function (ctx) {
+        ctx.NotificationsHandler.promises.getUserNotifications.resolves([
+          ctx.inviteNotification,
+        ])
+      })
+
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectForbidden()
+
+      it('does not look up notifications or redirect', function (ctx) {
+        expect(ctx.NotificationsHandler.promises.getUserNotifications).not.to
+          .have.been.called
+        expect(ctx.res.redirect).not.to.have.been.called
+      })
+    })
+
+    describe('when invited to another project', function () {
+      beforeEach(function (ctx) {
+        ctx.NotificationsHandler.promises.getUserNotifications
+          .withArgs(ctx.userId)
+          .resolves([
+            {
+              templateKey: 'notification_project_invite',
+              messageOpts: {
+                projectId: new ObjectId().toString(),
+                token: 'other-project-token',
+              },
+            },
+          ])
+      })
+
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectForbidden()
+    })
+
+    describe('when the notification has no token', function () {
+      beforeEach(function (ctx) {
+        delete ctx.inviteNotification.messageOpts.token
+        ctx.NotificationsHandler.promises.getUserNotifications.resolves([
+          ctx.inviteNotification,
+        ])
+      })
+
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectForbidden()
+    })
+
+    describe('when user has no notifications', function () {
+      beforeEach(function (ctx) {
+        ctx.NotificationsHandler.promises.getUserNotifications
+          .withArgs(ctx.userId)
+          .resolves([])
+      })
+
+      invokeMiddleware('ensureUserCanOpenProject')
+      expectForbidden()
+    })
   })
 
   describe('checkOutputAccess', function () {

@@ -102,7 +102,12 @@ function projectInvite(invite, project, sendingUser, user) {
     key: `project-invite-${invite._id}`,
     async create() {
       const messageOpts = {
-        userName: sendingUser.first_name,
+        // among thousands of students a first name does not say who it is
+        userName:
+          [sendingUser.first_name, sendingUser.last_name]
+            .map(part => part?.trim())
+            .filter(Boolean)
+            .join(' ') || sendingUser.email,
         projectName: project.name,
         projectId: project._id.toString(),
         token: invite.token,

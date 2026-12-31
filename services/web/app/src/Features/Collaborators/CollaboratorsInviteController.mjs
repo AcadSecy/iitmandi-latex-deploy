@@ -419,7 +419,11 @@ async function viewInvite(req, res) {
       invite,
       token,
       project,
-      owner,
+      ownerName:
+        [owner.first_name, owner.last_name]
+          .map(part => part?.trim())
+          .filter(Boolean)
+          .join(' ') || owner.email,
       title: 'Project Invite',
     })
   }

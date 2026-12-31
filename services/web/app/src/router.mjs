@@ -617,7 +617,7 @@ async function initialize(webRouter, privateApiRouter, publicApiRouter) {
       }),
       AsyncLocalStorage.middleware,
       PermissionsController.useCapabilities(),
-      AuthorizationMiddleware.ensureUserCanReadProject,
+      AuthorizationMiddleware.ensureUserCanOpenProject,
       ProjectController.loadEditor
     )
   }
