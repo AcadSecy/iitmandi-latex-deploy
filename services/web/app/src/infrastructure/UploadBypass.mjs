@@ -555,27 +555,11 @@ export async function receiveUploadChunk(req, res, next) {
     }
     const { chunksRoot, chunkDir } = resolved
 
-    let chunkDirExists = true
-    try {
-      await fsPromises.lstat(chunkDir)
-    } catch (err) {
-      if (/** @type {NodeJS.ErrnoException} */ (err)?.code === 'ENOENT') {
-        chunkDirExists = false
-      } else {
-        throw err
-      }
-    }
-    if (!chunkDirExists) {
-      const unfinished = await countUnfinishedUploadsForUser(
-        chunksRoot,
-        userId
-      )
-      if (unfinished >= MAX_UNFINISHED_UPLOADS_PER_USER) {
-        return await fail(429, 'too_many_unfinished_uploads')
-      }
-    }
-
-    await fsPromises.mkdir(chunkDir, { recursive: true, mode: 0o700 })
+    // undefined when the directory was already there
+    const createdDir = await fsPromises.mkdir(chunkDir, {
+      recursive: true,
+      mode: 0o700,
+    })
     const meta = await ensureChunkMeta(chunkDir, userId, total)
     if (!meta) {
       return await fail(400, 'invalid_upload_metadata')
@@ -585,6 +569,16 @@ export async function receiveUploadChunk(req, res, next) {
     }
     if (meta.total !== total) {
       return await fail(400, 'upload_chunk_total_mismatch')
+    }
+    // Counted after this upload is registered, so that uploads started at the
+    // same moment see each other.
+    if (
+      createdDir &&
+      (await countUnfinishedUploadsForUser(chunksRoot, userId)) >
+        MAX_UNFINISHED_UPLOADS_PER_USER
+    ) {
+      await fsPromises.rm(chunkDir, { recursive: true, force: true })
+      return await fail(429, 'too_many_unfinished_uploads')
     }
 
     const chunkFilePath = Path.join(chunkDir, String(index))

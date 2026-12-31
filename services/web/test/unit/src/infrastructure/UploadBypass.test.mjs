@@ -579,6 +579,37 @@ describe('UploadBypass', function () {
       expect(continuingRes.statusCode).toBe(200)
     })
 
+    it('keeps to the limit when uploads start at the same moment', async function () {
+      const responses = await Promise.all(
+        Array.from(
+          { length: UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER * 2 },
+          async (_, i) => {
+            const res = makeRes()
+            await UploadBypass.receiveUploadChunk(
+              makeReq({
+                headers: {
+                  [UPLOAD_CHUNK_ID_HEADER]: crypto.randomUUID(),
+                  [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+                  [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+                },
+                file: makeTempFile(`parallel-${i}`),
+              }),
+              res,
+              vi.fn()
+            )
+            return res
+          }
+        )
+      )
+      const accepted = responses.filter(res => res.statusCode === 200)
+      expect(accepted.length).toBeLessThanOrEqual(
+        UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER
+      )
+      expect(
+        fs.readdirSync(Path.join(uploadDir, 'chunks')).length
+      ).toBe(accepted.length)
+    })
+
     it('rejects empty or oversized chunk files and unauthenticated requests', async function () {
       const emptyFile = makeTempFile('')
       const emptyRes = makeRes()
