@@ -27,6 +27,7 @@ import { getRawReqInput } from './Validation.mjs'
 
 export const CHUNK_STALE_AGE_MS = 60 * 60 * 1000
 export const CHUNK_CLEANUP_INTERVAL_MS = 10 * 60 * 1000
+export const MAX_UNFINISHED_UPLOADS_PER_USER = 10
 
 const CANONICAL_UUID_RX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -222,6 +223,36 @@ async function readChunkMeta(metaPath) {
     }
   }
   return null
+}
+
+/**
+ * @param {string} chunksRoot
+ * @param {string} userId
+ * @returns {Promise<number>}
+ */
+async function countUnfinishedUploadsForUser(chunksRoot, userId) {
+  let entries
+  try {
+    entries = await fsPromises.readdir(chunksRoot, { withFileTypes: true })
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err)?.code === 'ENOENT') {
+      return 0
+    }
+    throw err
+  }
+  let count = 0
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink()) {
+      continue
+    }
+    const meta = await readChunkMeta(
+      Path.join(chunksRoot, entry.name, 'meta.json')
+    )
+    if (meta && meta.userId === userId) {
+      count++
+    }
+  }
+  return count
 }
 
 /**
@@ -492,6 +523,15 @@ export async function receiveUploadChunk(req, res, next) {
       return await fail(400, 'invalid_chunk_metadata')
     }
 
+    if (typeof Settings.maxUploadSize === 'number') {
+      const maxChunks = Math.ceil(
+        Settings.maxUploadSize / UPLOAD_CHUNK_RAW_BYTES
+      )
+      if (total > maxChunks) {
+        return await fail(413, 'file_too_large')
+      }
+    }
+
     let chunkStat
     try {
       chunkStat = await fsPromises.lstat(tempPath)
@@ -513,7 +553,27 @@ export async function receiveUploadChunk(req, res, next) {
     if (!resolved) {
       return await fail(400, 'invalid_upload_id')
     }
-    const { chunkDir } = resolved
+    const { chunksRoot, chunkDir } = resolved
+
+    let chunkDirExists = true
+    try {
+      await fsPromises.lstat(chunkDir)
+    } catch (err) {
+      if (/** @type {NodeJS.ErrnoException} */ (err)?.code === 'ENOENT') {
+        chunkDirExists = false
+      } else {
+        throw err
+      }
+    }
+    if (!chunkDirExists) {
+      const unfinished = await countUnfinishedUploadsForUser(
+        chunksRoot,
+        userId
+      )
+      if (unfinished >= MAX_UNFINISHED_UPLOADS_PER_USER) {
+        return await fail(429, 'too_many_unfinished_uploads')
+      }
+    }
 
     await fsPromises.mkdir(chunkDir, { recursive: true, mode: 0o700 })
     const meta = await ensureChunkMeta(chunkDir, userId, total)

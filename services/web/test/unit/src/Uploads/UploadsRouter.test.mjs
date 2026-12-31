@@ -34,7 +34,7 @@ describe('UploadsRouter', function () {
       default: {
         path: { uploadFolder: uploads },
         multerOptions: {},
-        maxUploadSize: 1024 * 1024,
+        maxUploadSize: 12 * 1024 * 1024,
         enablePandocImports: true,
         allowAnonymousReadAndWriteSharing: false,
       },
