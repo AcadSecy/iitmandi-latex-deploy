@@ -85,7 +85,8 @@ const TrackChangesController = {
       ) {
         return res.sendStatus(400)
       }
-      await DocumentUpdaterHandler.promises.acceptChanges(project_id, doc_id, change_ids)
+      const user_id = SessionManager.getLoggedInUserId(req.session)
+      await DocumentUpdaterHandler.promises.acceptChanges(project_id, doc_id, change_ids, user_id)
       EditorRealTimeController.emitToRoom(project_id, 'accept-changes', doc_id, change_ids)
       res.sendStatus(204)
     } catch (err) {

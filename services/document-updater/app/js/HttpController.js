@@ -510,6 +510,7 @@ const acceptChangesSchema = z.object({
   }),
   body: z.strictObject({
     change_ids: z.array(z.string()).optional(),
+    user_id: zz.objectId().optional(),
   }),
 })
 
@@ -531,7 +532,8 @@ async function acceptChanges(req, res) {
     await DocumentManager.promises.acceptChangesWithLock(
       projectId,
       docId,
-      changeIds
+      changeIds,
+      body.user_id
     )
   timer.done()
   logger.debug(

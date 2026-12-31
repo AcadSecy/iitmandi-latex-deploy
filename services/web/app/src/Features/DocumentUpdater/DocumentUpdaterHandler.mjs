@@ -255,7 +255,7 @@ async function acceptChanges(projectId, docId, changeIds, userId) {
     { projectId, docId },
     fetchJson(`${BASE_URL}/project/${projectId}/doc/${docId}/change/accept`, {
       method: 'POST',
-      json: { change_ids: changeIds },
+      json: { change_ids: changeIds, user_id: userId },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   )

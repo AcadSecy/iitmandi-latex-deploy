@@ -739,6 +739,7 @@ describe('DocumentUpdaterHandler', function () {
         ctx.docUpdaterMock
           .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}/change/accept`, {
             change_ids: [ctx.change_id],
+            user_id: ctx.user_id,
           })
           .reply(200, {
             changeContributors: ctx.change_contributors,
@@ -773,6 +774,7 @@ describe('DocumentUpdaterHandler', function () {
         ctx.docUpdaterMock
           .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}/change/accept`, {
             change_ids: [ctx.change_id],
+            user_id: ctx.user_id,
           })
           .reply(200, { changeContributors: ctx.change_contributors })
         await ctx.handler.promises.acceptChanges(

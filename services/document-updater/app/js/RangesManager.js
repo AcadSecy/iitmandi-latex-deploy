@@ -160,6 +160,7 @@ const RangesManager = {
    */
   getHistoryUpdatesForAcceptedChanges({
     docId,
+    userId,
     acceptedChangeIds,
     changes,
     pathname,
@@ -234,6 +235,8 @@ const RangesManager = {
         op: [op],
         meta: {
           ...change.metadata,
+          // the person who accepts it; the author has an entry of their own
+          ...(userId ? { user_id: userId } : {}),
           ts: Date.now(),
           doc_length: docLength,
           pathname,

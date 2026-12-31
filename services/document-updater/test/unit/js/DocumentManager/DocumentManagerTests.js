@@ -889,6 +889,27 @@ describe('DocumentManager', function () {
       })
     })
 
+    describe('when it is known who accepts the change', function () {
+      it('saves that person as the last one who changed the doc', async function () {
+        await this.DocumentManager.promises.acceptChanges(
+          this.project_id,
+          this.doc_id,
+          [this.change_id],
+          'user-who-accepts'
+        )
+
+        this.RedisManager.promises.updateDocument.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          this.lines,
+          this.version,
+          [],
+          this.updated_ranges,
+          { user_id: 'user-who-accepts' }
+        )
+      })
+    })
+
     describe('successfully with multiple changes', function () {
       beforeEach(async function () {
         this.result = await this.DocumentManager.promises.acceptChanges(
