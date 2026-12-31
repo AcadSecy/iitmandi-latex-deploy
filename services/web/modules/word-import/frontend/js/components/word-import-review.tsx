@@ -40,6 +40,7 @@ export default function WordImportReview({
     () =>
       [
         { label: t('word_import_headings'), count: counts.headings },
+        { label: t('word_import_lists'), count: counts.lists },
         { label: t('word_import_tables'), count: counts.tables },
         { label: t('word_import_pictures'), count: counts.pictures },
         { label: t('word_import_drawings'), count: counts.drawings },
