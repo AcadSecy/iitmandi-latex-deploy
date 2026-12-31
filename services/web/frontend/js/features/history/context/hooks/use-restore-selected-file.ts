@@ -39,6 +39,7 @@ export function useRestoreSelectedFile() {
         setState('complete')
         const { _id: id } = result.entity
         restoreView()
+        window.dispatchEvent(new CustomEvent('history:restored'))
 
         if (restoredFileMetadata.type === 'doc') {
           openDocWithId(id)

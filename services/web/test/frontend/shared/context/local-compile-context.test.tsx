@@ -166,6 +166,16 @@ describe('LocalCompileProvider', function () {
     )
   })
 
+  it('compiles again after an older version was restored', async function () {
+    fetchMock.postOnce(COMPILE, SUCCESS)
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('history:restored'))
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+    )
+  })
+
   describe('when clearing the cached files fails', function () {
     beforeEach(function () {
       fetchMock.delete(CLEAR_CACHE, 500)

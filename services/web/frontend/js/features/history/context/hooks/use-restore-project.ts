@@ -39,6 +39,7 @@ export const useRestoreProject = () => {
       if (!entity) {
         setRestorationState('restored')
         restoreView()
+        window.dispatchEvent(new CustomEvent('history:restored'))
         return
       }
 
@@ -51,6 +52,7 @@ export const useRestoreProject = () => {
         }
         setRestorationState('restored')
         restoreView()
+        window.dispatchEvent(new CustomEvent('history:restored'))
       }
     }
   }, [
@@ -68,6 +70,7 @@ export const useRestoreProject = () => {
       const timer = window.setTimeout(() => {
         setRestorationState('restored')
         restoreView()
+        window.dispatchEvent(new CustomEvent('history:restored'))
       }, RESTORE_PROJECT_TIMEOUT)
 
       return () => {
