@@ -5,7 +5,10 @@ const HistoryManager = require('./HistoryManager')
 const logger = require('@overleaf/logger')
 const Metrics = require('./Metrics')
 const Errors = require('./Errors')
-const { callbackifyAll } = require('@overleaf/promise-utils')
+const {
+  callbackifyAll,
+  promiseMapWithLimit,
+} = require('@overleaf/promise-utils')
 
 async function flushProjectWithLocks(projectId) {
   const timer = new Metrics.Timer('projectManager.flushProjectWithLocks')
@@ -88,6 +91,27 @@ async function getProjectDocsTimestamps(projectId, callback) {
 
   const timestamps = await RedisManager.promises.getDocTimestamps(docIds)
   return timestamps
+}
+
+/**
+ * The last change of each project that has changed docs in memory. The database
+ * gets to know of it only when the docs are flushed, minutes later.
+ */
+async function getLastUpdates(projectIds) {
+  const updates = {}
+  await promiseMapWithLimit(20, projectIds, async projectId => {
+    const docIds = await RedisManager.promises.getDocIdsInProject(projectId)
+    for (const docId of docIds) {
+      const update = await RedisManager.promises.getDocLastUpdate(docId)
+      if (
+        update.lastUpdatedAt &&
+        update.lastUpdatedAt > (updates[projectId]?.lastUpdatedAt ?? 0)
+      ) {
+        updates[projectId] = update
+      }
+    }
+  })
+  return updates
 }
 
 async function getProjectDocsAndFlushIfOld(projectId, projectStateHash) {
@@ -233,6 +257,7 @@ const ProjectManager = {
   flushAndDeleteProjectWithLocks,
   queueFlushAndDeleteProject,
   getProjectDocsTimestamps,
+  getLastUpdates,
   getProjectDocsAndFlushIfOld,
   getProjectRanges,
   clearProjectState,

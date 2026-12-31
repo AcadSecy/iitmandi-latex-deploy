@@ -118,6 +118,9 @@ describe('ProjectListController', function () {
         findAllUsersProjects: sinon.stub(),
       },
     }
+    ctx.DocumentUpdaterHandler = {
+      promises: { getLastUpdates: sinon.stub().resolves({}) },
+    }
     ctx.ProjectHelper = {
       isArchived: sinon.stub(),
       isTrashed: sinon.stub(),
@@ -250,6 +253,11 @@ describe('ProjectListController', function () {
     vi.doMock('../../../../app/src/models/OnboardingDataCollection', () => ({
       OnboardingDataCollection: ctx.OnboardingDataCollectionModel,
     }))
+
+    vi.doMock(
+      '../../../../app/src/Features/DocumentUpdater/DocumentUpdaterHandler',
+      () => ({ default: ctx.DocumentUpdaterHandler })
+    )
 
     vi.doMock('../../../../app/src/Features/Project/ProjectGetter', () => ({
       default: ctx.ProjectGetter,
@@ -1361,6 +1369,95 @@ describe('ProjectListController', function () {
         ctx.ProjectListController.getProjectsJson(ctx.req, ctx.res, ctx.next)
       })
       sinon.assert.notCalled(ctx.next)
+    })
+
+    describe('while text is not saved yet', function () {
+      beforeEach(function (ctx) {
+        ctx.author = new ObjectId()
+        ctx.saved = new Date(Date.now() - 10 * 60 * 1000)
+        ctx.typed = Date.now() - 1000
+        ctx.open = {
+          _id: new ObjectId(),
+          lastUpdated: ctx.saved,
+          lastOpened: new Date(),
+          owner_ref: 'user-1',
+          lastUpdatedBy: 'user-1',
+        }
+        ctx.old = {
+          _id: new ObjectId(),
+          lastUpdated: ctx.saved,
+          lastOpened: new Date(1),
+          owner_ref: 'user-1',
+          lastUpdatedBy: 'user-1',
+        }
+        ctx.allProjects.owned = [ctx.old, ctx.open]
+        ctx.UserGetter.promises.getUsers.resolves([
+          { _id: 'user-1', first_name: 'James' },
+          { _id: ctx.author, first_name: 'Asha' },
+        ])
+        ctx.list = async () => {
+          ctx.req.body = {}
+          return await new Promise((resolve, reject) => {
+            ctx.res.json = data => resolve(data.projects)
+            ctx.ProjectListController.getProjectsJson(ctx.req, ctx.res, reject)
+          })
+        }
+      })
+
+      it('shows when and by whom the text was typed', async function (ctx) {
+        const id = ctx.open._id.toString()
+        ctx.DocumentUpdaterHandler.promises.getLastUpdates.resolves({
+          [id]: {
+            lastUpdatedAt: ctx.typed,
+            lastUpdatedBy: ctx.author.toString(),
+          },
+        })
+
+        const [first, second] = await ctx.list()
+        expect(first.id).to.equal(id)
+        expect(first.lastUpdated).to.equal(new Date(ctx.typed).toISOString())
+        expect(first.lastUpdatedBy.firstName).to.equal('Asha')
+        expect(second.lastUpdated).to.equal(ctx.saved.toISOString())
+        // a project that nobody opened lately has nothing to save
+        sinon.assert.calledOnceWithExactly(
+          ctx.DocumentUpdaterHandler.promises.getLastUpdates,
+          [id]
+        )
+      })
+
+      it('keeps the saved time when that is newer', async function (ctx) {
+        ctx.DocumentUpdaterHandler.promises.getLastUpdates.resolves({
+          [ctx.open._id.toString()]: {
+            lastUpdatedAt: ctx.saved.getTime() - 1000,
+            lastUpdatedBy: ctx.author.toString(),
+          },
+        })
+        const projects = await ctx.list()
+        for (const project of projects) {
+          expect(project.lastUpdated).to.equal(ctx.saved.toISOString())
+          expect(project.lastUpdatedBy.firstName).to.equal('James')
+        }
+      })
+
+      it('names nobody for a change without an account', async function (ctx) {
+        ctx.DocumentUpdaterHandler.promises.getLastUpdates.resolves({
+          [ctx.open._id.toString()]: {
+            lastUpdatedAt: ctx.typed,
+            lastUpdatedBy: 'anonymous-user',
+          },
+        })
+        const [first] = await ctx.list()
+        expect(first.lastUpdatedBy).to.equal(null)
+      })
+
+      it('shows the saved times when the service does not answer', async function (ctx) {
+        ctx.DocumentUpdaterHandler.promises.getLastUpdates.rejects(
+          new Error('timeout')
+        )
+        const projects = await ctx.list()
+        expect(projects).to.have.length(2)
+        expect(projects[0].lastUpdated).to.equal(ctx.saved.toISOString())
+      })
     })
 
     it('handles missing tags when filtering by tag', async function (ctx) {

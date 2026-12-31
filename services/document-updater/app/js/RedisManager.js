@@ -537,6 +537,20 @@ const RedisManager = {
   },
 
   /**
+   * When and by whom a doc in memory was last changed
+   */
+  async getDocLastUpdate(docId) {
+    const [lastUpdatedAt, lastUpdatedBy] = await rclient.mget(
+      keys.lastUpdatedAt({ doc_id: docId }),
+      keys.lastUpdatedBy({ doc_id: docId })
+    )
+    return {
+      lastUpdatedAt: lastUpdatedAt ? parseInt(lastUpdatedAt, 10) : null,
+      lastUpdatedBy: lastUpdatedBy || null,
+    }
+  },
+
+  /**
    * Store the project id in a sorted set ordered by time with a random offset
    * to smooth out spikes
    */
