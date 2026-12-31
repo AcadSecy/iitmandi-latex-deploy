@@ -494,16 +494,14 @@ describe('UploadBypass', function () {
       expect(res.statusCode).toBe(413)
       expect(res.body).toEqual({ success: false, error: 'file_too_large' })
       expect(fs.existsSync(file.path)).toBe(false)
-      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(
+        false
+      )
     })
 
     it('limits unfinished uploads per user without blocking uploads already under way', async function () {
       const uploadIds = []
-      for (
-        let i = 0;
-        i < UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER;
-        i++
-      ) {
+      for (let i = 0; i < UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER; i++) {
         const uploadId = crypto.randomUUID()
         uploadIds.push(uploadId)
         const res = makeRes()
@@ -605,9 +603,9 @@ describe('UploadBypass', function () {
       expect(accepted.length).toBeLessThanOrEqual(
         UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER
       )
-      expect(
-        fs.readdirSync(Path.join(uploadDir, 'chunks')).length
-      ).toBe(accepted.length)
+      expect(fs.readdirSync(Path.join(uploadDir, 'chunks')).length).toBe(
+        accepted.length
+      )
     })
 
     it('rejects empty or oversized chunk files and unauthenticated requests', async function () {
