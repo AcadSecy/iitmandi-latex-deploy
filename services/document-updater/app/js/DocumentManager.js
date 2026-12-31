@@ -350,7 +350,7 @@ const DocumentManager = {
     return result
   },
 
-  async acceptChanges(projectId, docId, changeIds) {
+  async acceptChanges(projectId, docId, changeIds, userId) {
     if (changeIds == null) {
       changeIds = []
     }
@@ -376,6 +376,9 @@ const DocumentManager = {
     const acceptedChanges = (ranges.changes || []).filter(change =>
       changeIds.includes(change.id)
     )
+    if (acceptedChanges.length === 0) {
+      return { changeContributors: [], previews: [] }
+    }
     const changeContributors = acceptedChanges
       .map(change => change?.metadata?.user_id)
       .filter(userId => userId)
@@ -399,12 +402,13 @@ const DocumentManager = {
       version,
       [],
       newRanges,
-      {}
+      userId ? { user_id: userId } : {}
     )
 
     if (historyRangesSupport) {
       const historyUpdates = RangesManager.getHistoryUpdatesForAcceptedChanges({
         docId,
+        userId,
         acceptedChangeIds: changeIds,
         changes: ranges.changes || [],
         lines,
@@ -771,13 +775,14 @@ const DocumentManager = {
     )
   },
 
-  async acceptChangesWithLock(projectId, docId, changeIds) {
+  async acceptChangesWithLock(projectId, docId, changeIds, userId) {
     const UpdateManager = require('./UpdateManager')
     return await UpdateManager.promises.lockUpdatesAndDo(
       DocumentManager.acceptChanges,
       projectId,
       docId,
-      changeIds
+      changeIds,
+      userId
     )
   },
 

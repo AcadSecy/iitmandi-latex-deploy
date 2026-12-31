@@ -776,7 +776,9 @@ class Structure:
                 index += 1
                 continue
             end = self.list_end(blocks, index)
-            out += self.make_lists(blocks[index:end])
+            made = self.make_lists(blocks[index:end])
+            self.report.count('lists', sum(isinstance(b, ListBlock) for b in made))
+            out += made
             index = end
         return out
 

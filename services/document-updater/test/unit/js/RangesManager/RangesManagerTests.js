@@ -907,6 +907,32 @@ describe('RangesManager', function () {
       ])
     })
 
+    it('names the person who accepts the changes', function () {
+      const ranges = {
+        comments: [],
+        changes: makeRanges([
+          { i: 'lorem', p: 0 },
+          { d: 'two', p: 9 },
+        ]),
+      }
+
+      const result = this.RangesManager.getHistoryUpdatesForAcceptedChanges({
+        docId: this.doc_id,
+        userId: 'user-who-accepts',
+        acceptedChangeIds: ranges.changes.map(change => change.id),
+        changes: ranges.changes,
+        pathname: '',
+        projectHistoryId: '',
+        lines: ['loremone  three four five'],
+      })
+
+      expect(result.map(update => update.meta.user_id)).to.deep.equal([
+        'user-who-accepts',
+        'user-who-accepts',
+      ])
+      expect(ranges.changes[0].metadata.user_id).to.equal(TEST_USER_ID)
+    })
+
     it('should create history updates for accepted track deletes', function () {
       // 'one two three four five' <-- text before changes
       const ranges = {

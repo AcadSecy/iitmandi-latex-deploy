@@ -15,6 +15,7 @@ import Errors from '../Errors/Errors.js'
 
 const REQUEST_TIMEOUT_MS = 30 * 1000
 const RESYNC_TIMEOUT_MS = 6 * 60 * 1000
+const LAST_UPDATES_TIMEOUT_MS = 1000
 const BASE_URL = settings.apis.documentupdater.url
 
 async function getProjectLastUpdatedAt(projectId) {
@@ -23,6 +24,22 @@ async function getProjectLastUpdatedAt(projectId) {
     { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
   )
   return body.lastUpdatedAt != null ? new Date(body.lastUpdatedAt) : null
+}
+
+/**
+ * The last change of each of these projects that is not saved yet
+ *
+ * @param {string[]} projectIds
+ * @returns {Promise<Record<string, { lastUpdatedAt: number, lastUpdatedBy: string | null }>>}
+ */
+async function getLastUpdates(projectIds) {
+  const { projects } = await fetchJson(`${BASE_URL}/projects/last_updates`, {
+    method: 'POST',
+    json: { project_ids: projectIds },
+    // for the list of projects, which can do without
+    signal: AbortSignal.timeout(LAST_UPDATES_TIMEOUT_MS),
+  })
+  return projects
 }
 
 async function getProjectRanges(projectId) {
@@ -255,7 +272,8 @@ async function acceptChanges(projectId, docId, changeIds, userId) {
     { projectId, docId },
     fetchJson(`${BASE_URL}/project/${projectId}/doc/${docId}/change/accept`, {
       method: 'POST',
-      json: { change_ids: changeIds },
+      // null for somebody without an account
+      json: { change_ids: changeIds, user_id: userId ?? undefined },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
   )
@@ -591,6 +609,7 @@ const DocumentUpdaterHandler = {
   getComment,
   getDocument,
   getProjectLastUpdatedAt,
+  getLastUpdates,
   getProjectRanges,
   setDocument,
   appendToDocument,

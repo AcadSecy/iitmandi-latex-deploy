@@ -90,6 +90,40 @@ async function getProjectDocsTimestamps(projectId, callback) {
   return timestamps
 }
 
+/**
+ * The last change of each project that has changed docs in memory. The database
+ * gets to know of it only when the docs are flushed, minutes later.
+ */
+async function getLastUpdates(projectIds) {
+  const updates = {}
+  if (projectIds.length === 0) {
+    return updates
+  }
+  const docLists = await RedisManager.promises.getDocIdsInProjects(projectIds)
+  const allDocIds = [...new Set(docLists.flat())]
+  if (allDocIds.length === 0) {
+    return updates
+  }
+  const allUpdates = await RedisManager.promises.getDocsLastUpdates(allDocIds)
+  const updatesByDocId = new Map()
+  for (let i = 0; i < allDocIds.length; i++) {
+    updatesByDocId.set(allDocIds[i], allUpdates[i])
+  }
+  for (let i = 0; i < projectIds.length; i++) {
+    const projectId = projectIds[i]
+    for (const docId of docLists[i]) {
+      const update = updatesByDocId.get(docId)
+      if (
+        update?.lastUpdatedAt &&
+        update.lastUpdatedAt > (updates[projectId]?.lastUpdatedAt ?? 0)
+      ) {
+        updates[projectId] = update
+      }
+    }
+  }
+  return updates
+}
+
 async function getProjectDocsAndFlushIfOld(projectId, projectStateHash) {
   const timer = new Metrics.Timer('projectManager.getProjectDocsAndFlushIfOld')
 
@@ -233,6 +267,7 @@ const ProjectManager = {
   flushAndDeleteProjectWithLocks,
   queueFlushAndDeleteProject,
   getProjectDocsTimestamps,
+  getLastUpdates,
   getProjectDocsAndFlushIfOld,
   getProjectRanges,
   clearProjectState,

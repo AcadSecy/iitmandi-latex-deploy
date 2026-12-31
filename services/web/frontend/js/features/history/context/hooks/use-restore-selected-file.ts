@@ -7,6 +7,7 @@ import { useErrorBoundary } from 'react-error-boundary'
 import { useFileTreeData } from '@/shared/context/file-tree-data-context'
 import { findInTree } from '@/features/file-tree/util/find-in-tree'
 import { useCallback, useEffect, useState } from 'react'
+import { announceRestore } from '../../utils/announce-restore'
 import { RestoreFileResponse } from '../../services/types/restore-file'
 import { useEditorManagerContext } from '@/features/ide-react/context/editor-manager-context'
 
@@ -41,9 +42,10 @@ export function useRestoreSelectedFile() {
         restoreView()
 
         if (restoredFileMetadata.type === 'doc') {
-          openDocWithId(id)
+          announceRestore(openDocWithId(id))
         } else {
           openFileWithId(id)
+          announceRestore()
         }
       }
     }

@@ -170,6 +170,13 @@ class Content(Case):
         self.assertEqual(tex.count('[start=2]'), 1)
         self.assertIn('\\begin{enumerate}\n      \\item Read it again.', tex)
 
+    def test_lists_are_counted_and_a_list_in_a_list_is_part_of_it(self):
+        project = self.project(item('Open the cabinet.', 1), item('Check the seal.', 1, 1),
+                               p('Then go outside.'), p('Wait there.'), item('Rope'), item('Lamp'),
+                               parts={'numbering': numbering(NUMBERS)})
+        self.assertEqual(project.report.summary()['counts']['lists'], 2)
+        self.assertNotIn('lists', self.project(p('No list.')).report.summary()['counts'])
+
     def test_two_lists_of_one_definition_go_on_counting(self):
         # Word keeps the next number with the definition, not with the list
         numbers = numbering(NUMBERS).replace(

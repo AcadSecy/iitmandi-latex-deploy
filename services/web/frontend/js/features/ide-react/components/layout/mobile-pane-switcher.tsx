@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import classNames from 'classnames'
 import { useTranslation } from 'react-i18next'
 import MaterialIcon from '@/shared/components/material-icon'
@@ -24,6 +24,7 @@ export default function MobilePaneSwitcher({
     hasChanges,
     isNetworkStalled,
     logEntries,
+    pdfFile,
     setShowLogs,
     startCompile,
     stopCompile,
@@ -36,6 +37,27 @@ export default function MobilePaneSwitcher({
       setDismissedKey(null)
     }
   }, [compiling])
+
+  // The Code tab stays open after a compile, so mark the PDF tab when there is a
+  // new PDF. A line of its own would push the text that somebody types on under
+  // the keyboard of the phone.
+  // It is an old one while the result of the compile has not been read yet.
+  const [readyPdf, setReadyPdf] = useState<unknown>(null)
+  const seenPdf = useRef(pdfFile)
+
+  useEffect(() => {
+    if (pdfFile === seenPdf.current) {
+      return
+    }
+    seenPdf.current = pdfFile
+    setReadyPdf(pdfFile && !pdfFile.partial ? pdfFile : null)
+  }, [pdfFile])
+
+  useEffect(() => {
+    if (compiling || pane === 'pdf') {
+      setReadyPdf(null)
+    }
+  }, [compiling, pane])
 
   const errorCount = logEntries?.errors?.length ?? 0
   const compileFailed = Boolean(
@@ -50,6 +72,9 @@ export default function MobilePaneSwitcher({
     !compiling &&
     Boolean(failureKey) &&
     dismissedKey !== failureKey
+  // logEntries is empty until the log of this compile has been read
+  const pdfReady = !compiling && Boolean(readyPdf && logEntries) && !failureKey
+  const showPdfReady = pane === 'code' && pdfReady
 
   const handleViewLogs = () => {
     setShowLogs(true)
@@ -70,6 +95,9 @@ export default function MobilePaneSwitcher({
               key={value}
               type="button"
               aria-pressed={pane === value}
+              className={classNames({
+                'mobile-pane-tab-ready': value === 'pdf' && showPdfReady,
+              })}
               onClick={() => onSelect(value)}
             >
               {value === 'files' ? t('files', 'Files') : t(value)}
@@ -85,43 +113,31 @@ export default function MobilePaneSwitcher({
             </button>
           )}
         </div>
-        {pane === 'code' && (
-          <>
-            {compiling && (
-              <span
-                className="visually-hidden"
-                role="status"
-                aria-live="polite"
-              >
-                {t('compiling')}
-              </span>
-            )}
-            {compiling ? (
-              <OLButton
-                variant="secondary"
-                className="mobile-pane-compile-button mobile-pane-stop-button"
-                aria-label={t('stop_compile')}
-                onClick={() => stopCompile()}
-              >
-                <OLSpinner size="sm" />
-                <span>{t('stop')}</span>
-              </OLButton>
-            ) : (
-              <OLButton
-                variant="primary"
-                className={classNames('mobile-pane-compile-button', {
-                  'btn-striped-animated': hasChanges,
-                  'compile-button-network-stalled': isNetworkStalled,
-                })}
-                disabled={isNetworkStalled}
-                aria-label={t('recompile')}
-                onClick={() => startCompile()}
-              >
-                {t('recompile')}
-              </OLButton>
-            )}
-          </>
-        )}
+        {pane === 'code' &&
+          (compiling ? (
+            <OLButton
+              variant="secondary"
+              className="mobile-pane-compile-button mobile-pane-stop-button"
+              aria-label={t('stop_compile')}
+              onClick={() => stopCompile()}
+            >
+              <OLSpinner size="sm" />
+              <span>{t('stop')}</span>
+            </OLButton>
+          ) : (
+            <OLButton
+              variant="primary"
+              className={classNames('mobile-pane-compile-button', {
+                'btn-striped-animated': hasChanges,
+                'compile-button-network-stalled': isNetworkStalled,
+              })}
+              disabled={isNetworkStalled}
+              aria-label={t('recompile')}
+              onClick={() => startCompile()}
+            >
+              {t('recompile')}
+            </OLButton>
+          ))}
       </div>
       {showFailureAlert && (
         <div className="mobile-pane-compile-alert" role="alert">
@@ -148,6 +164,13 @@ export default function MobilePaneSwitcher({
           </button>
         </div>
       )}
+      {/* always there, so that screen readers notice when it is filled */}
+      <div role="status">
+        {compiling && <span className="visually-hidden">{t('compiling')}</span>}
+        {pane !== 'pdf' && pdfReady && (
+          <span className="visually-hidden">{t('pdf_is_ready')}</span>
+        )}
+      </div>
     </div>
   )
 }

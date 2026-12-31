@@ -137,6 +137,7 @@ app.get(
   '/project/:project_id/last_updated_at',
   HttpController.getProjectLastUpdatedAt
 )
+app.post('/projects/last_updates', HttpController.getLastUpdates)
 app.post('/project/:project_id/clearState', HttpController.clearProjectState)
 app.post('/project/:project_id/doc/:doc_id', HttpController.setDoc)
 app.post('/project/:project_id/doc/:doc_id/append', HttpController.appendToDoc)

@@ -13,6 +13,7 @@ import {
 import usePersistedState from '../hooks/use-persisted-state'
 import { COMPILER_NAMES } from '@/shared/utils/compiler-names'
 import useAbortController from '../hooks/use-abort-controller'
+import useEventListener from '../hooks/use-event-listener'
 import DocumentCompiler from '../../features/pdf-preview/util/compiler'
 import {
   send,
@@ -837,6 +838,23 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
     },
     [compiler, setCompiledOnce]
   )
+
+  // the PDF still shows the text from before an older version was restored
+  const [restored, setRestored] = useState(false)
+  useEventListener(
+    'history:restored',
+    useCallback(() => setRestored(true), [])
+  )
+
+  // a compile that is running may have started before that
+  useEffect(() => {
+    if (restored && !compiling) {
+      setRestored(false)
+      if (compiledOnce || pdfFile || data) {
+        startCompile({})
+      }
+    }
+  }, [restored, compiling, compiledOnce, pdfFile, data, startCompile])
 
   // stop a compile manually
   const stopCompile = useCallback(() => {

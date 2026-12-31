@@ -889,6 +889,27 @@ describe('DocumentManager', function () {
       })
     })
 
+    describe('when it is known who accepts the change', function () {
+      it('saves that person as the last one who changed the doc', async function () {
+        await this.DocumentManager.promises.acceptChanges(
+          this.project_id,
+          this.doc_id,
+          [this.change_id],
+          'user-who-accepts'
+        )
+
+        this.RedisManager.promises.updateDocument.should.have.been.calledWith(
+          this.project_id,
+          this.doc_id,
+          this.lines,
+          this.version,
+          [],
+          this.updated_ranges,
+          { user_id: 'user-who-accepts' }
+        )
+      })
+    })
+
     describe('successfully with multiple changes', function () {
       beforeEach(async function () {
         this.result = await this.DocumentManager.promises.acceptChanges(
@@ -950,6 +971,20 @@ describe('DocumentManager', function () {
 
       it('should return the previews from the helper', function () {
         expect(this.result.previews).to.equal(this.mockPreviews)
+      })
+    })
+
+    describe('when no changes match', function () {
+      it('does not update the doc or its last modified time', async function () {
+        const result = await this.DocumentManager.promises.acceptChanges(
+          this.project_id,
+          this.doc_id,
+          ['already-accepted-id'],
+          'user-who-accepts'
+        )
+
+        expect(result).to.deep.equal({ changeContributors: [], previews: [] })
+        this.RedisManager.promises.updateDocument.called.should.equal(false)
       })
     })
 

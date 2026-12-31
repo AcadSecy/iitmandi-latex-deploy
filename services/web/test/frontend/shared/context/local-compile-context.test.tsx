@@ -166,6 +166,43 @@ describe('LocalCompileProvider', function () {
     )
   })
 
+  it('compiles again after an older version was restored', async function () {
+    fetchMock.postOnce(COMPILE, SUCCESS)
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('history:restored'))
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+    )
+  })
+
+  it('waits for a compile that is running when a version was restored', async function () {
+    let answer: (response: object) => void
+    fetchMock.postOnce(
+      COMPILE,
+      new Promise<object>(resolve => {
+        answer = resolve
+      })
+    )
+    fetchMock.post(COMPILE, SUCCESS, { repeat: 1 })
+    let running: Promise<void>
+    act(() => {
+      running = compile.startCompile()
+    })
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('history:restored'))
+    })
+    expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+
+    await act(async () => {
+      answer!(SUCCESS)
+      await running
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(3)
+    )
+  })
+
   describe('when clearing the cached files fails', function () {
     beforeEach(function () {
       fetchMock.delete(CLEAR_CACHE, 500)
@@ -394,5 +431,62 @@ describe('LocalCompileProvider', function () {
       compile.setError('rendering-error')
     })
     await waitFor(() => expect(compile.showLogs).to.equal(true))
+  })
+})
+
+describe('LocalCompileProvider restore after failed auto-compile', function () {
+  afterEach(function () {
+    sinon.restore()
+    fetchMock.removeRoutes().clearHistory()
+    localStorage.clear()
+  })
+
+  it('compiles again after restore when compileOnOpen is off and the first auto-compile failed without a PDF', async function () {
+    this.timeout(10000)
+    sinon.stub(AbortSignal, 'any').callsFake(signals => signals[0])
+    fetchMock.post(COMPILE, {
+      status: 'stopped-on-first-error',
+      buildId: BUILD,
+      outputFiles: [],
+    })
+    fetchMock.get(OUTPUT_FILE, () => new Response(LOG))
+
+    let localCompile!: CompileContext
+    function LocalConsumer() {
+      localCompile = useLocalCompileContext()
+      return null
+    }
+
+    render(
+      contexts.reduceRight<ReactNode>(
+        (children, [{ Provider }, value]) => (
+          <Provider value={value}>{children}</Provider>
+        ),
+        <ModalsContextProvider>
+          <LocalCompileProvider>
+            <LocalConsumer />
+          </LocalCompileProvider>
+        </ModalsContextProvider>
+      ) as any
+    )
+
+    act(() => {
+      localCompile.setAutoCompile(true)
+      localCompile.setChangedAt(Date.now())
+    })
+    await waitFor(
+      () => expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(1),
+      { timeout: 6000 }
+    )
+    await waitFor(() => expect(localCompile.compiling).to.equal(false))
+    expect(localCompile.pdfFile).to.equal(undefined)
+    expect(localCompile.stoppedOnFirstError).to.equal(true)
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('history:restored'))
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+    )
   })
 })

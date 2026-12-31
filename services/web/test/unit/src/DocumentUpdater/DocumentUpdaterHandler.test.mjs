@@ -739,6 +739,7 @@ describe('DocumentUpdaterHandler', function () {
         ctx.docUpdaterMock
           .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}/change/accept`, {
             change_ids: [ctx.change_id],
+            user_id: ctx.user_id,
           })
           .reply(200, {
             changeContributors: ctx.change_contributors,
@@ -773,6 +774,7 @@ describe('DocumentUpdaterHandler', function () {
         ctx.docUpdaterMock
           .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}/change/accept`, {
             change_ids: [ctx.change_id],
+            user_id: ctx.user_id,
           })
           .reply(200, { changeContributors: ctx.change_contributors })
         await ctx.handler.promises.acceptChanges(
@@ -843,6 +845,21 @@ describe('DocumentUpdaterHandler', function () {
           ])
         ).to.be.rejected
       })
+    })
+
+    it('leaves out the person when that is somebody without an account', async function (ctx) {
+      ctx.docUpdaterMock
+        .post(`/project/${ctx.project_id}/doc/${ctx.doc_id}/change/accept`, {
+          change_ids: [ctx.change_id],
+        })
+        .reply(200, { changeContributors: [], previews: [] })
+      await ctx.handler.promises.acceptChanges(
+        ctx.project_id,
+        ctx.doc_id,
+        [ctx.change_id],
+        null
+      )
+      expect(ctx.docUpdaterMock.isDone()).to.be.true
     })
 
     describe('when the document updater returns a failure error code', function () {

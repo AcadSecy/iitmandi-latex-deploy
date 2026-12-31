@@ -1,11 +1,13 @@
 // @ts-check
 import _ from 'lodash'
+import mongodb from 'mongodb-legacy'
 import moment from 'moment'
 
 import Metrics from '@overleaf/metrics'
 import Settings from '@overleaf/settings'
 import ProjectHelper from './ProjectHelper.mjs'
 import ProjectGetter from './ProjectGetter.mjs'
+import DocumentUpdaterHandler from '../DocumentUpdater/DocumentUpdaterHandler.mjs'
 import PrivilegeLevels from '../Authorization/PrivilegeLevels.mjs'
 import SessionManager from '../Authentication/SessionManager.mjs'
 import Sources from '../Authorization/Sources.mjs'
@@ -34,6 +36,12 @@ import AnalyticsManager from '../Analytics/AnalyticsManager.mjs'
 import { OnboardingDataCollection } from '../../models/OnboardingDataCollection.mjs'
 import UserSettingsHelper from './UserSettingsHelper.mjs'
 import { parseReq, z, zz } from '../../infrastructure/Validation.mjs'
+
+const { ObjectId } = mongodb
+
+// Only a project that was opened lately can have text that is not saved yet
+const UNSAVED_UPDATES_PERIOD_MS = 2 * 24 * 60 * 60 * 1000
+const MAX_UNSAVED_UPDATES = 200
 
 const getProjectsJsonSchema = z.object({
   body: z.strictObject({
@@ -742,11 +750,12 @@ async function _getProjects(
   const results = await Promise.all([
     ProjectGetter.promises.findAllUsersProjects(
       userId,
-      'name lastUpdated lastUpdatedBy publicAccesLevel archived trashed owner_ref tokens'
+      'name lastUpdated lastUpdatedBy lastOpened publicAccesLevel archived trashed owner_ref tokens'
     ),
     TagsHandler.promises.getAllTags(userId),
   ])
   const [allProjects, tags] = results
+  await _addUnsavedUpdates(allProjects)
   const formattedProjects = _formatProjects(allProjects, userId)
   const filteredProjects = _applyFilters(
     formattedProjects,
@@ -760,6 +769,48 @@ async function _getProjects(
   return {
     totalSize: filteredProjects.length,
     projects,
+  }
+}
+
+/**
+ * Text that was just typed is saved after some minutes, or once everybody has
+ * left the editor, and only then does the database say when and by whom the
+ * project was changed. Ask the service that holds the text until then.
+ *
+ * @param {AllUsersProjects} allProjects
+ * @private
+ */
+async function _addUnsavedUpdates(allProjects) {
+  const openedAfter = Date.now() - UNSAVED_UPDATES_PERIOD_MS
+  /** @type {any[]} */
+  const recent = Object.values(allProjects)
+    .flat()
+    .filter(project => project?.lastOpened?.getTime() > openedAfter)
+    .sort((a, b) => b.lastOpened - a.lastOpened)
+    .slice(0, MAX_UNSAVED_UPDATES)
+  if (recent.length === 0) {
+    return
+  }
+
+  let updates
+  try {
+    updates = await DocumentUpdaterHandler.promises.getLastUpdates([
+      ...new Set(recent.map(project => project._id.toString())),
+    ])
+  } catch (err) {
+    logger.warn({ err }, 'failed to get the latest changes of projects')
+    return
+  }
+
+  for (const project of recent) {
+    const update = updates[project._id.toString()]
+    if (update && update.lastUpdatedAt > (project.lastUpdated ?? 0)) {
+      project.lastUpdated = new Date(update.lastUpdatedAt)
+      // a change can come from somebody without an account
+      project.lastUpdatedBy = ObjectId.isValid(update.lastUpdatedBy ?? '')
+        ? update.lastUpdatedBy
+        : null
+    }
   }
 }
 

@@ -220,6 +220,19 @@ async function getProjectLastUpdatedAt(req, res) {
   res.json({ lastUpdatedAt: timestamps.pop() })
 }
 
+const getLastUpdatesSchema = z.object({
+  body: z.strictObject({
+    project_ids: z.array(zz.objectId()).max(1000),
+  }),
+})
+
+async function getLastUpdates(req, res) {
+  const { body } = parseReq(req, getLastUpdatesSchema)
+  res.json({
+    projects: await ProjectManager.promises.getLastUpdates(body.project_ids),
+  })
+}
+
 async function getProjectRanges(req, res) {
   const projectId = parseReq(req, projectOnlySchema, { logOnly: true }).params
     .project_id
@@ -510,6 +523,7 @@ const acceptChangesSchema = z.object({
   }),
   body: z.strictObject({
     change_ids: z.array(z.string()).optional(),
+    user_id: zz.objectId().optional(),
   }),
 })
 
@@ -531,7 +545,8 @@ async function acceptChanges(req, res) {
     await DocumentManager.promises.acceptChangesWithLock(
       projectId,
       docId,
-      changeIds
+      changeIds,
+      body.user_id
     )
   timer.done()
   logger.debug(
@@ -871,6 +886,7 @@ module.exports = {
   peekDoc: expressify(peekDoc),
   getProjectDocsAndFlushIfOld: expressify(getProjectDocsAndFlushIfOld),
   getProjectLastUpdatedAt: expressify(getProjectLastUpdatedAt),
+  getLastUpdates: expressify(getLastUpdates),
   getProjectRanges: expressify(getProjectRanges),
   clearProjectState: expressify(clearProjectState),
   appendToDoc: expressify(appendToDoc),

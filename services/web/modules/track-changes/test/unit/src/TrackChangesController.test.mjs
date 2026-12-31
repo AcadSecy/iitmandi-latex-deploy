@@ -40,7 +40,11 @@ describe('TrackChangesController', function () {
       const res = new MockResponse(vi)
       const next = vi.fn()
       await controller[action](
-        { params: { project_id: 'p', doc_id: 'd' }, body },
+        {
+          params: { project_id: 'p', doc_id: 'd' },
+          body,
+          session: { userId: 'user-who-accepts' },
+        },
         res,
         next
       )
@@ -130,6 +134,7 @@ describe('TrackChangesController', function () {
       {
         params: { project_id: 'p', doc_id: 'd' },
         body: { change_ids: ['c1'] },
+        session: {},
       },
       res,
       next
@@ -142,7 +147,12 @@ describe('TrackChangesController', function () {
     expect(await ctx.post('acceptChanges', { change_ids: ['c1'] })).to.equal(
       204
     )
-    expect(ctx.acceptChanges).toHaveBeenCalledWith('p', 'd', ['c1'])
+    expect(ctx.acceptChanges).toHaveBeenCalledWith(
+      'p',
+      'd',
+      ['c1'],
+      'user-who-accepts'
+    )
     expect(ctx.emitToRoom).toHaveBeenCalledWith('p', 'accept-changes', 'd', [
       'c1',
     ])
