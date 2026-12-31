@@ -19,6 +19,12 @@ export function getClickedText(
   }
 
   const range = selection.getRangeAt(0)
+  if (
+    !textLayer.contains(range.startContainer) ||
+    !textLayer.contains(range.endContainer)
+  ) {
+    return undefined
+  }
   let before = ''
   let after = ''
 

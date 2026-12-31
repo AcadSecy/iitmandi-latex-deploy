@@ -433,3 +433,60 @@ describe('LocalCompileProvider', function () {
     await waitFor(() => expect(compile.showLogs).to.equal(true))
   })
 })
+
+describe('LocalCompileProvider restore after failed auto-compile', function () {
+  afterEach(function () {
+    sinon.restore()
+    fetchMock.removeRoutes().clearHistory()
+    localStorage.clear()
+  })
+
+  it('compiles again after restore when compileOnOpen is off and the first auto-compile failed without a PDF', async function () {
+    this.timeout(10000)
+    sinon.stub(AbortSignal, 'any').callsFake(signals => signals[0])
+    fetchMock.post(COMPILE, {
+      status: 'stopped-on-first-error',
+      buildId: BUILD,
+      outputFiles: [],
+    })
+    fetchMock.get(OUTPUT_FILE, () => new Response(LOG))
+
+    let localCompile!: CompileContext
+    function LocalConsumer() {
+      localCompile = useLocalCompileContext()
+      return null
+    }
+
+    render(
+      contexts.reduceRight<ReactNode>(
+        (children, [{ Provider }, value]) => (
+          <Provider value={value}>{children}</Provider>
+        ),
+        <ModalsContextProvider>
+          <LocalCompileProvider>
+            <LocalConsumer />
+          </LocalCompileProvider>
+        </ModalsContextProvider>
+      ) as any
+    )
+
+    act(() => {
+      localCompile.setAutoCompile(true)
+      localCompile.setChangedAt(Date.now())
+    })
+    await waitFor(
+      () => expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(1),
+      { timeout: 6000 }
+    )
+    await waitFor(() => expect(localCompile.compiling).to.equal(false))
+    expect(localCompile.pdfFile).to.equal(undefined)
+    expect(localCompile.stoppedOnFirstError).to.equal(true)
+
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('history:restored'))
+    })
+    await waitFor(() =>
+      expect(fetchMock.callHistory.calls(COMPILE)).to.have.length(2)
+    )
+  })
+})

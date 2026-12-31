@@ -73,11 +73,8 @@ export default function MobilePaneSwitcher({
     Boolean(failureKey) &&
     dismissedKey !== failureKey
   // logEntries is empty until the log of this compile has been read
-  const showPdfReady =
-    pane === 'code' &&
-    !compiling &&
-    Boolean(readyPdf && logEntries) &&
-    !failureKey
+  const pdfReady = !compiling && Boolean(readyPdf && logEntries) && !failureKey
+  const showPdfReady = pane === 'code' && pdfReady
 
   const handleViewLogs = () => {
     setShowLogs(true)
@@ -169,10 +166,8 @@ export default function MobilePaneSwitcher({
       )}
       {/* always there, so that screen readers notice when it is filled */}
       <div role="status">
-        {pane === 'code' && compiling && (
-          <span className="visually-hidden">{t('compiling')}</span>
-        )}
-        {showPdfReady && (
+        {compiling && <span className="visually-hidden">{t('compiling')}</span>}
+        {pane !== 'pdf' && pdfReady && (
           <span className="visually-hidden">{t('pdf_is_ready')}</span>
         )}
       </div>

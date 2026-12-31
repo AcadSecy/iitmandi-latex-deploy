@@ -974,6 +974,20 @@ describe('DocumentManager', function () {
       })
     })
 
+    describe('when no changes match', function () {
+      it('does not update the doc or its last modified time', async function () {
+        const result = await this.DocumentManager.promises.acceptChanges(
+          this.project_id,
+          this.doc_id,
+          ['already-accepted-id'],
+          'user-who-accepts'
+        )
+
+        expect(result).to.deep.equal({ changeContributors: [], previews: [] })
+        this.RedisManager.promises.updateDocument.called.should.equal(false)
+      })
+    })
+
     describe('when the doc is not found', function () {
       beforeEach(async function () {
         this.DocumentManager.promises.getDoc = sinon

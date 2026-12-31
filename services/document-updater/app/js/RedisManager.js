@@ -25,6 +25,7 @@ const logHashReadErrors = Settings.documentupdater?.logHashErrors?.read
 
 const MEGABYTES = 1024 * 1024
 const MAX_RANGES_SIZE = 3 * MEGABYTES
+const LAST_UPDATE_BATCH_SIZE = 500
 
 const keys = Settings.redis.documentupdater.key_schema
 
@@ -525,6 +526,23 @@ const RedisManager = {
   },
 
   /**
+   * Doc IDs in memory for each project, in the same order as `projectIds`.
+   */
+  async getDocIdsInProjects(projectIds) {
+    const pipeline = rclient.pipeline()
+    for (const projectId of projectIds) {
+      pipeline.smembers(keys.docsInProject({ project_id: projectId }))
+    }
+    const results = await pipeline.exec()
+    return results.map(([err, docIds]) => {
+      if (err) {
+        throw err
+      }
+      return docIds || []
+    })
+  },
+
+  /**
    * Get lastupdatedat timestamps for an array of docIds
    */
   async getDocTimestamps(docIds) {
@@ -537,17 +555,28 @@ const RedisManager = {
   },
 
   /**
-   * When and by whom a doc in memory was last changed
+   * When and by whom docs in memory were last changed, in the same order as
+   * `docIds`.
    */
-  async getDocLastUpdate(docId) {
-    const [lastUpdatedAt, lastUpdatedBy] = await rclient.mget(
-      keys.lastUpdatedAt({ doc_id: docId }),
-      keys.lastUpdatedBy({ doc_id: docId })
-    )
-    return {
-      lastUpdatedAt: lastUpdatedAt ? parseInt(lastUpdatedAt, 10) : null,
-      lastUpdatedBy: lastUpdatedBy || null,
+  async getDocsLastUpdates(docIds) {
+    const updates = []
+    for (let i = 0; i < docIds.length; i += LAST_UPDATE_BATCH_SIZE) {
+      const batch = docIds.slice(i, i + LAST_UPDATE_BATCH_SIZE)
+      const batchKeys = batch.flatMap(docId => [
+        keys.lastUpdatedAt({ doc_id: docId }),
+        keys.lastUpdatedBy({ doc_id: docId }),
+      ])
+      const values = await rclient.mget(...batchKeys)
+      for (let j = 0; j < batch.length; j++) {
+        const lastUpdatedAt = values[j * 2]
+        const lastUpdatedBy = values[j * 2 + 1]
+        updates.push({
+          lastUpdatedAt: lastUpdatedAt ? parseInt(lastUpdatedAt, 10) : null,
+          lastUpdatedBy: lastUpdatedBy || null,
+        })
+      }
     }
+    return updates
   },
 
   /**

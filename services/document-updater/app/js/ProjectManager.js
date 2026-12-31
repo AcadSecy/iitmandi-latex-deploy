@@ -5,10 +5,7 @@ const HistoryManager = require('./HistoryManager')
 const logger = require('@overleaf/logger')
 const Metrics = require('./Metrics')
 const Errors = require('./Errors')
-const {
-  callbackifyAll,
-  promiseMapWithLimit,
-} = require('@overleaf/promise-utils')
+const { callbackifyAll } = require('@overleaf/promise-utils')
 
 async function flushProjectWithLocks(projectId) {
   const timer = new Metrics.Timer('projectManager.flushProjectWithLocks')
@@ -99,18 +96,31 @@ async function getProjectDocsTimestamps(projectId, callback) {
  */
 async function getLastUpdates(projectIds) {
   const updates = {}
-  await promiseMapWithLimit(20, projectIds, async projectId => {
-    const docIds = await RedisManager.promises.getDocIdsInProject(projectId)
-    for (const docId of docIds) {
-      const update = await RedisManager.promises.getDocLastUpdate(docId)
+  if (projectIds.length === 0) {
+    return updates
+  }
+  const docLists = await RedisManager.promises.getDocIdsInProjects(projectIds)
+  const allDocIds = [...new Set(docLists.flat())]
+  if (allDocIds.length === 0) {
+    return updates
+  }
+  const allUpdates = await RedisManager.promises.getDocsLastUpdates(allDocIds)
+  const updatesByDocId = new Map()
+  for (let i = 0; i < allDocIds.length; i++) {
+    updatesByDocId.set(allDocIds[i], allUpdates[i])
+  }
+  for (let i = 0; i < projectIds.length; i++) {
+    const projectId = projectIds[i]
+    for (const docId of docLists[i]) {
+      const update = updatesByDocId.get(docId)
       if (
-        update.lastUpdatedAt &&
+        update?.lastUpdatedAt &&
         update.lastUpdatedAt > (updates[projectId]?.lastUpdatedAt ?? 0)
       ) {
         updates[projectId] = update
       }
     }
-  })
+  }
   return updates
 }
 

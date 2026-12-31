@@ -6,6 +6,11 @@ const MAX_DISTANCE = 20
 const CONTEXT_WORDS = 4
 
 const WORD = /[\p{L}\p{M}\p{N}]+/gu
+// A hyphenated line break in the PDF splits one word into two halves
+const HYPHEN_BREAK_BEFORE = /[\p{L}\p{M}\p{N}][-\u2010\u00ad][ \t]*\n$/u
+const HYPHEN_BREAK_AFTER = /^[-\u2010\u00ad][ \t]*\n[\p{L}\p{M}\p{N}]/u
+const HYPHEN_BREAK_TEXT = /[\p{L}\p{M}\p{N}][-\u2010\u00ad]$/u
+const LINE_BREAK_WORD = /^\n[\p{L}\p{M}\p{N}]/u
 
 type Word = { text: string; from: number; to: number }
 
@@ -62,6 +67,13 @@ export function findClickedText(
   lineNumber: number,
   { text, before, after }: ClickedText
 ): { from: number; to: number } | null {
+  if (
+    HYPHEN_BREAK_BEFORE.test(before) ||
+    HYPHEN_BREAK_AFTER.test(after) ||
+    (HYPHEN_BREAK_TEXT.test(text) && LINE_BREAK_WORD.test(after))
+  ) {
+    return null
+  }
   const wanted = wordsOf(text)
   if (wanted.length === 0) {
     return null

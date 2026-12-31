@@ -88,4 +88,37 @@ describe('findClickedText', function () {
     // on another line, with nothing around it that fits
     expect(find(['one two', 'three'], 2, 'two', 'x ', ' y')).to.equal(null)
   })
+
+  it('ignores a word broken across a line ending with a hyphen', function () {
+    expect(
+      find(
+        ['The view is clear and the review is short.'],
+        1,
+        'view',
+        'The view is clear and the re-\n',
+        ' is short.'
+      )
+    ).to.equal(null)
+    expect(
+      find(
+        ['The re is clear and the review is short.'],
+        1,
+        're',
+        'The re is clear and the ',
+        '-\nview is short.'
+      )
+    ).to.equal(null)
+    expect(
+      find(
+        ['The re is clear and the review is short.'],
+        1,
+        're-',
+        'The re is clear and the ',
+        '\nview is short.'
+      )
+    ).to.equal(null)
+    expect(
+      find(['a well-known fact'], 1, 'well', 'a ', '-known fact')
+    ).to.deep.equal([1, 2, 'well'])
+  })
 })

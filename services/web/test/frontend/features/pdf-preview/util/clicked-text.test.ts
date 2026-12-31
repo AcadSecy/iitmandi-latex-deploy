@@ -55,4 +55,31 @@ describe('getClickedText', function () {
     expect(select(textOf(0), 3, textOf(0), 4)).to.equal(undefined)
     expect(getClickedText(textLayer, null)).to.equal(undefined)
   })
+
+  it('ignores a selection outside the text layer or in another document', function () {
+    const outside = document.createElement('div')
+    outside.textContent = 'toolbar button'
+    const iframe = document.createElement('iframe')
+    document.body.append(outside, iframe)
+
+    try {
+      expect(select(outside.firstChild!, 0, outside.firstChild!, 7)).to.equal(
+        undefined
+      )
+
+      const iframeDoc = iframe.contentDocument!
+      iframeDoc.body.textContent = 'iframe word'
+      const iframeSelection = iframeDoc.getSelection()!
+      iframeSelection.setBaseAndExtent(
+        iframeDoc.body.firstChild!,
+        0,
+        iframeDoc.body.firstChild!,
+        6
+      )
+      expect(getClickedText(textLayer, iframeSelection)).to.equal(undefined)
+    } finally {
+      outside.remove()
+      iframe.remove()
+    }
+  })
 })

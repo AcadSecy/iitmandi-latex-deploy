@@ -376,6 +376,9 @@ const DocumentManager = {
     const acceptedChanges = (ranges.changes || []).filter(change =>
       changeIds.includes(change.id)
     )
+    if (acceptedChanges.length === 0) {
+      return { changeContributors: [], previews: [] }
+    }
     const changeContributors = acceptedChanges
       .map(change => change?.metadata?.user_id)
       .filter(userId => userId)

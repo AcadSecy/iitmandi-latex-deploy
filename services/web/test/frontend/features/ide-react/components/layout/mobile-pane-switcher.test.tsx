@@ -275,6 +275,41 @@ describe('<MobilePaneSwitcher />', function () {
       update('code', { pdfFile: { build: '3', partial: 'terminated' } })
       expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
     })
+
+    it('keeps the ready and compiling status messages across Code and Files switches', function () {
+      const update = mount()
+      const pdfFile = { build: '2' }
+      update('code', { pdfFile })
+      expect(screen.getByRole('status').textContent).to.include(
+        'Your PDF is ready.'
+      )
+
+      update('files', { pdfFile })
+      expect(screen.getByRole('status').textContent).to.include(
+        'Your PDF is ready.'
+      )
+      expect(
+        screen.getByRole('button', { name: 'PDF' }).className
+      ).to.not.include('mobile-pane-tab-ready')
+
+      update('code', { pdfFile })
+      expect(screen.getByRole('status').textContent).to.include(
+        'Your PDF is ready.'
+      )
+      expect(screen.getByRole('button', { name: 'PDF' }).className).to.include(
+        'mobile-pane-tab-ready'
+      )
+
+      update('pdf', { pdfFile })
+      expect(screen.getByRole('status').textContent).to.not.include(
+        'Your PDF is ready.'
+      )
+
+      update('code', { pdfFile, compiling: true })
+      expect(screen.getByRole('status').textContent).to.include('Compiling')
+      update('files', { pdfFile, compiling: true })
+      expect(screen.getByRole('status').textContent).to.include('Compiling')
+    })
   })
 
   it('hides the compile button on the Files and PDF tabs', function () {

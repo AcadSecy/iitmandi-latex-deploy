@@ -850,11 +850,11 @@ export const LocalCompileProvider: FC<React.PropsWithChildren> = ({
   useEffect(() => {
     if (restored && !compiling) {
       setRestored(false)
-      if (compiledOnce || pdfFile) {
+      if (compiledOnce || pdfFile || data) {
         startCompile({})
       }
     }
-  }, [restored, compiling, compiledOnce, pdfFile, startCompile])
+  }, [restored, compiling, compiledOnce, pdfFile, data, startCompile])
 
   // stop a compile manually
   const stopCompile = useCallback(() => {

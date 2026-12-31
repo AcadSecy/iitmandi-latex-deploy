@@ -152,6 +152,7 @@ const RangesManager = {
    *
    * @param {object} args
    * @param {string} args.docId
+   * @param {string} [args.userId] - the person who accepts them
    * @param {string[]} args.acceptedChangeIds
    * @param {TrackedChange[]} args.changes
    * @param {string} args.pathname

@@ -1132,4 +1132,83 @@ describe('RedisManager', function () {
       })
     })
   })
+
+  describe('getDocIdsInProjects', function () {
+    it('batches smembers in one pipeline on standalone Redis', async function () {
+      const pipeline = {
+        commands: [],
+        smembers(key) {
+          this.commands.push(key)
+        },
+        exec: sinon.stub().resolves([
+          [null, ['d1', 'd2']],
+          [null, []],
+        ]),
+      }
+      this.rclient.pipeline = sinon.stub().returns(pipeline)
+
+      const result = await this.RedisManager.promises.getDocIdsInProjects([
+        'p1',
+        'p2',
+      ])
+
+      expect(result).to.deep.equal([['d1', 'd2'], []])
+      expect(this.rclient.pipeline.callCount).to.equal(1)
+      expect(pipeline.commands).to.deep.equal(['DocsIn:p1', 'DocsIn:p2'])
+    })
+
+    it('rejects if a pipelined smembers fails', async function () {
+      const pipeline = {
+        smembers() {},
+        exec: sinon.stub().resolves([[new Error('redis error'), null]]),
+      }
+      this.rclient.pipeline = sinon.stub().returns(pipeline)
+
+      await expect(
+        this.RedisManager.promises.getDocIdsInProjects(['p1'])
+      ).to.be.rejectedWith('redis error')
+    })
+  })
+
+  describe('getDocsLastUpdates', function () {
+    it('batches mget into chunks of 500 docs on standalone Redis', async function () {
+      const docIds = Array.from({ length: 1001 }, (_, i) => `d${i}`)
+      this.rclient.mget = sinon.stub().callsFake(async (...keys) => {
+        return keys.map((key, index) => (index % 2 === 0 ? '1000' : `u-${key}`))
+      })
+
+      const result = await this.RedisManager.promises.getDocsLastUpdates(docIds)
+
+      expect(result).to.have.length(1001)
+      expect(result[0]).to.deep.equal({
+        lastUpdatedAt: 1000,
+        lastUpdatedBy: 'u-lastUpdatedBy:d0',
+      })
+      expect(result[1000]).to.deep.equal({
+        lastUpdatedAt: 1000,
+        lastUpdatedBy: 'u-lastUpdatedBy:d1000',
+      })
+      expect(this.rclient.mget.callCount).to.equal(3)
+      expect(this.rclient.mget.firstCall.args).to.have.length(1000)
+      expect(this.rclient.mget.lastCall.args).to.have.length(2)
+    })
+
+    it('parses missing values as nulls', async function () {
+      this.rclient.mget = sinon
+        .stub()
+        .resolves([null, null, '2500', '', '3000', 'user-1'])
+
+      const result = await this.RedisManager.promises.getDocsLastUpdates([
+        'd1',
+        'd2',
+        'd3',
+      ])
+
+      expect(result).to.deep.equal([
+        { lastUpdatedAt: null, lastUpdatedBy: null },
+        { lastUpdatedAt: 2500, lastUpdatedBy: null },
+        { lastUpdatedAt: 3000, lastUpdatedBy: 'user-1' },
+      ])
+    })
+  })
 })
