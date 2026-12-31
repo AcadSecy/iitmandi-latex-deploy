@@ -196,7 +196,7 @@ block content
 					h2.h3#existing-work Bring in existing work
 					if settings.enableWordImport
 						p
-							| A Word document can become a LaTeX project that you can edit:
+							| A Word document (.docx or .docm) or a template (.dotx or .dotm) can become a LaTeX project that you can edit#{maxUploadMB ? ' if it is no larger than ' + maxUploadMB + ' MB' : ''}:
 						ol
 							li Click <strong>New project</strong>, then <strong>Word document</strong> (on your first visit, <strong>Create a new project</strong>, then <strong>Import Word document</strong>).
 							li Choose the file and click <strong>Convert</strong>. If it is an old .doc file, open it in Word and save it as .docx first.
@@ -636,6 +636,8 @@ block content
 								|
 								| in the same panel reads a formula from a photo or scan of your notes. The whole picture is sent to this server and read as soon as you choose it, so crop it first if it shows anything private. To read only one formula, drag a box around it: then that part is sent. To read all of the picture again, tap it. This server does not keep the picture.
 							li
+								| A photo can be a JPEG or PNG. The panel shrinks it to at most 1,000,000 pixels and each side to at most 3000 pixels before sending it.
+							li
 								| The recognised LaTeX can be wrong, about one formula in four, especially for similar-looking symbols. Symbols it is not sure of are marked, with other possible readings below, but a wrong symbol is not always marked. Compare the preview with what you wrote and correct the LaTeX field before inserting. If the preview cannot show the formula, Insert stays off until you fix it.
 							li
 								| It reads mathematics only, not ordinary sentences in any language.
@@ -654,7 +656,7 @@ block content
 						ol
 							li Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>PDF to Word</strong>.
 							li Choose a PDF, PNG or JPEG file of up to #{Math.round((pdfToWord.maxBytes / (1024 * 1024)) * 10) / 10} MB and #{pdfToWord.maxPages} pages, and click <strong>Convert</strong>. Save a PDF with a password as a copy without it first.
-							li Click <strong>Download Word file</strong>. The same window lists the places to compare with the original.
+							li Click <strong>Download Word file</strong>. The same window lists any places to compare with the original, or says nothing stood out.
 							li Compare the Word file with the original before you send it or submit it, above all names, numbers and formulas.
 						ul
 							li
