@@ -457,6 +457,8 @@ export function* getWordsFromLine(
     )
   }
 
+  const skipNonLatin = /^en(?:[-_]|$)/i.test(lang)
+
   for (const span of getNormalTextSpansFromLine(view, line)) {
     if (segmenter) {
       for (const value of segmenter.segment(span.text)) {
@@ -464,6 +466,14 @@ export function* getWordsFromLine(
           const word = value.segment
           const from = span.from + value.index
           if (isSkipped(from, from + word.length)) continue
+          // When checking English, skip words made only of non-Latin letters
+          // (leaving numbers and mixed-script words as before).
+          if (
+            skipNonLatin &&
+            /\p{L}/u.test(word) &&
+            !/\p{Script=Latin}/u.test(word)
+          )
+            continue
           yield new Word({
             text: word,
             from,
@@ -481,7 +491,11 @@ export function* getWordsFromLine(
           word = word.slice(1)
           from++
         }
-        if (!/\p{L}/u.test(word) || isSkipped(from, from + word.length))
+        if (
+          !/\p{L}/u.test(word) ||
+          (skipNonLatin && !/\p{Script=Latin}/u.test(word)) ||
+          isSkipped(from, from + word.length)
+        )
           continue
         yield new Word({
           text: word,

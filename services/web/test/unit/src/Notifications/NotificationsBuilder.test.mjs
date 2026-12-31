@@ -70,6 +70,95 @@ describe('NotificationsBuilder', function () {
     })
   })
 
+  describe('projectInvite', function () {
+    const projectId = '507f1f77bcf86cd799439012'
+    const invite = {
+      _id: '507f1f77bcf86cd799439013',
+      token: 'invite-token-123',
+      expires: new Date('2027-01-01T00:00:00Z'),
+    }
+    const project = {
+      _id: { toString: () => projectId },
+      name: 'Paper',
+    }
+    const recipient = { _id: userId }
+
+    it('uses the full name of the sending user', async function (ctx) {
+      await ctx.controller.promises
+        .projectInvite(
+          invite,
+          project,
+          {
+            first_name: 'Ada',
+            last_name: 'Lovelace',
+            email: 'ada@example.com',
+          },
+          recipient
+        )
+        .create()
+
+      expect(ctx.handler.promises.createNotification).to.have.been.calledWith(
+        userId,
+        `project-invite-${invite._id}`,
+        'notification_project_invite',
+        {
+          userName: 'Ada Lovelace',
+          projectName: 'Paper',
+          projectId,
+          token: invite.token,
+        },
+        invite.expires
+      )
+    })
+
+    it('uses first name alone when last name is missing or blank', async function (ctx) {
+      await ctx.controller.promises
+        .projectInvite(
+          invite,
+          project,
+          { first_name: ' Ada ', last_name: '   ', email: 'ada@example.com' },
+          recipient
+        )
+        .create()
+
+      expect(
+        ctx.handler.promises.createNotification.firstCall.args[3].userName
+      ).to.equal('Ada')
+    })
+
+    it('uses last name alone when first name is missing or blank', async function (ctx) {
+      await ctx.controller.promises
+        .projectInvite(
+          invite,
+          project,
+          { first_name: '', last_name: ' Lovelace ', email: 'ada@example.com' },
+          recipient
+        )
+        .create()
+
+      expect(
+        ctx.handler.promises.createNotification.firstCall.args[3].userName
+      ).to.equal('Lovelace')
+    })
+
+    it('falls back to email when both names are missing or blank', async function (ctx) {
+      for (const sendingUser of [
+        { email: 'ada@example.com' },
+        { first_name: '', last_name: '', email: 'ada@example.com' },
+        { first_name: '   ', last_name: '  ', email: 'ada@example.com' },
+      ]) {
+        ctx.handler.promises.createNotification.resetHistory()
+        await ctx.controller.promises
+          .projectInvite(invite, project, sendingUser, recipient)
+          .create()
+
+        expect(
+          ctx.handler.promises.createNotification.firstCall.args[3].userName
+        ).to.equal('ada@example.com')
+      }
+    })
+  })
+
   describe('groupInvitation', function () {
     const subscriptionId = '123123bcabca'
     beforeEach(function (ctx) {

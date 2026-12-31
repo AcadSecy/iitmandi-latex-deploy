@@ -361,4 +361,46 @@ describe('HumanReadableLogs', function () {
       expect(elapsed).to.be.below(1000)
     })
   })
+
+  describe('Interruption after Stop or time limit', function () {
+    it('says where LaTeX was when it was stopped, not as an error', function () {
+      const log = [
+        'This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026)',
+        '(./main.tex',
+        '! Undefined control sequence.',
+        'l.4 \\badbefore',
+        '',
+        '! Interruption.',
+        '<to be read again>',
+        '                   \\advance',
+        'l.12 \\spin=0 \\loop\\advance\\spin by 1',
+        '',
+        './main.tex:18: Interruption.',
+        'l.18 \\repeat',
+        '',
+        '! Undefined control sequence.',
+        'l.22 \\badafter',
+        '',
+        'LaTeX Warning: Interruption is mentioned in a warning.',
+        ')',
+      ].join('\n')
+
+      const result = HumanReadableLogs.parse(log, { ignoreDuplicates: true })
+
+      expect(result.errors.map(e => [e.line, e.message])).to.deep.equal([
+        [4, 'Undefined control sequence.'],
+        [22, 'Undefined control sequence.'],
+      ])
+      expect(
+        result.all.filter(e => e.level === 'error').map(e => e.line)
+      ).to.deep.equal([4, 22])
+      expect(result.warnings).to.have.length(1)
+      expect(
+        result.typesetting.map(({ line, message }) => [Number(line), message])
+      ).to.deep.equal([
+        [12, 'LaTeX was here when it was stopped.'],
+        [18, 'LaTeX was here when it was stopped.'],
+      ])
+    })
+  })
 })

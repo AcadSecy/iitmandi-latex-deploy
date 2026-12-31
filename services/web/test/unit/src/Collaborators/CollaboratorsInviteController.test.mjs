@@ -995,7 +995,7 @@ describe('CollaboratorsInviteController', function () {
           expect(ctx.res.render).toHaveBeenCalledTimes(1)
           expect(ctx.res.render).toHaveBeenCalledWith(
             'project/invite/show-legacy',
-            expect.anything()
+            expect.objectContaining({ ownerName: 'John Doe' })
           )
         })
 

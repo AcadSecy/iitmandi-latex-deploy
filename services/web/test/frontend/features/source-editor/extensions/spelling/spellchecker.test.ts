@@ -117,6 +117,40 @@ describe('SpellChecker', function () {
           view.destroy()
         }
       })
+
+      it(`skips non-Latin words when checking English with ${mode}`, function () {
+        const view = new EditorView({
+          doc: 'hello café नमस्ते தமிழ் বাংলা Ελληνικά Привет 中文 fooनमस्ते नमस्तेfoo 123 ₹100 — ...',
+          extensions,
+        })
+        try {
+          const line = view.state.doc.line(1)
+          const expected =
+            mode === 'Intl.Segmenter'
+              ? ['hello', 'café', 'fooनमस्ते', 'नमस्तेfoo', '123', '100']
+              : ['hello', 'café', 'fooनमस्ते', 'नमस्तेfoo']
+
+          for (const englishLang of ['en', 'en_US', 'en_GB', 'en-US']) {
+            const words = Array.from(
+              getWordsFromLine(view, line, englishLang, segmenter),
+              word => word.text
+            )
+            expect(words, englishLang).to.deep.equal(expected)
+          }
+
+          const hindiWords = Array.from(
+            getWordsFromLine(view, line, 'hi_IN', segmenter),
+            word => word.text
+          )
+          expect(hindiWords).to.include('नमस्ते')
+          expect(hindiWords).to.include('தமிழ்')
+          expect(hindiWords).to.include('Ελληνικά')
+          expect(hindiWords).to.include('Привет')
+          expect(hindiWords).to.include('中文')
+        } finally {
+          view.destroy()
+        }
+      })
     }
   })
 

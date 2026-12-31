@@ -10,6 +10,7 @@ import { expressify } from '@overleaf/promise-utils'
 import AdminAuthorizationHelper from '../Helpers/AdminAuthorizationHelper.mjs'
 import UrlHelper from '../Helpers/UrlHelper.mjs'
 import ChatApiHandler from '../Chat/ChatApiHandler.mjs'
+import NotificationsHandler from '../Notifications/NotificationsHandler.mjs'
 import {
   getRawReqInput,
   parseReq,
@@ -93,7 +94,7 @@ async function blockRestrictedUserFromProject(req, res, next) {
   next()
 }
 
-async function ensureUserCanReadProject(req, res, next) {
+async function _canReadProject(req) {
   const projectId = _getProjectId(req)
   const userId = _getUserId(req)
   const token = TokenAccessHandler.getRequestToken(req, projectId)
@@ -102,11 +103,45 @@ async function ensureUserCanReadProject(req, res, next) {
     projectId,
     token
   )
-  if (canRead) {
-    logger.debug({ userId, projectId }, 'allowing user read access to project')
+  logger.debug(
+    { userId, projectId },
+    `${canRead ? 'allowing' : 'denying'} user read access to project`
+  )
+  return canRead
+}
+
+async function ensureUserCanReadProject(req, res, next) {
+  if (await _canReadProject(req)) {
     return next()
   }
-  logger.debug({ userId, projectId }, 'denying user read access to project')
+  HttpErrorHandler.forbidden(req, res)
+}
+
+/**
+ * For the page of the editor. Somebody who was invited often gets the address
+ * of the project from a colleague and opens it before accepting: they are led
+ * to the invitation that waits for them.
+ */
+async function ensureUserCanOpenProject(req, res, next) {
+  if (await _canReadProject(req)) {
+    return next()
+  }
+  const userId = SessionManager.getLoggedInUserId(req.session)
+  if (userId) {
+    const projectId = _getProjectId(req)
+    const notifications =
+      await NotificationsHandler.promises.getUserNotifications(userId)
+    const invite = notifications.find(
+      ({ templateKey, messageOpts }) =>
+        templateKey === 'notification_project_invite' &&
+        messageOpts?.projectId === projectId &&
+        messageOpts.token
+    )
+    if (invite) {
+      const token = encodeURIComponent(invite.messageOpts.token)
+      return res.redirect(`/project/${projectId}/invite/token/${token}`)
+    }
+  }
   HttpErrorHandler.forbidden(req, res)
 }
 
@@ -361,6 +396,7 @@ export default {
   ),
   blockRestrictedUserFromProject: expressify(blockRestrictedUserFromProject),
   ensureUserCanReadProject: expressify(ensureUserCanReadProject),
+  ensureUserCanOpenProject: expressify(ensureUserCanOpenProject),
   checkOutputAccess: expressify(checkOutputAccess),
   ensureUserCanWriteProjectSettings: expressify(
     ensureUserCanWriteProjectSettings

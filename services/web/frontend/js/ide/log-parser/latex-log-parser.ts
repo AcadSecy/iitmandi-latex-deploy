@@ -172,6 +172,16 @@ export default class LatexParser {
         if (lineNo && this.currentError.line === null) {
           this.currentError.line = parseInt(lineNo[1], 10)
         }
+        // TeX writes this only when it is stopped from outside (Stop or the time
+        // limit), which has a message of its own. The line is still worth
+        // knowing: it is where an endless loop hangs.
+        if (
+          this.currentError.level === 'error' &&
+          /^Interruption\.?$/.test(this.currentError.message.trim())
+        ) {
+          this.currentError.level = 'typesetting'
+          this.currentError.message = 'LaTeX was here when it was stopped.'
+        }
         this.data.push(this.currentError)
         this.state = STATE.NORMAL
       }
