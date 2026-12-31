@@ -132,14 +132,14 @@ export function containerOptions(options, compileName) {
 }
 
 // The folders of a project that its container sees
-function folders(compileName, directory) {
+export function folders({ compileName, directory }) {
   return Settings.path?.sandboxedCompilesHostDirOutput
     ? [directory, Path.join(Settings.path.outputDir, compileName)]
     : [directory]
 }
 
 // Tells a folder from another one made later under the same name
-async function folderId(folder) {
+export async function folderId(folder) {
   try {
     const { ino, birthtimeNs } = await fs.stat(folder, { bigint: true })
     return `${ino}-${birthtimeNs}`
@@ -155,7 +155,7 @@ const started = new Map()
 // Call before starting a container. Docker would make a missing folder itself,
 // for root only.
 export async function prepareStart(name, { compileName, directory, image }) {
-  const seen = folders(compileName, directory)
+  const seen = folders({ compileName, directory })
   await Promise.all(seen.map(folder => fs.mkdir(folder, { recursive: true })))
   const ids = await Promise.all(seen.map(folderId))
   return () => {

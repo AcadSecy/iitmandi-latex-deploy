@@ -28,6 +28,7 @@ import { callbackifyMultiResult } from '@overleaf/promise-utils'
 import * as HistoryResourceWriter from './HistoryResourceWriter.js'
 import Png2Pdf from './Png2Pdf.js'
 import EngineDetector from './EngineDetector.js'
+import { isReadyName } from './ReadyContainers.js'
 
 const { downloadLatestCompileCache, downloadOutputDotSynctexFromCompileCache } =
   CLSICacheHandler
@@ -662,6 +663,7 @@ async function clearExpiredProjects(maxCacheAgeMs) {
   const now = Date.now()
   const dirs = await _findAllDirs()
   for (const dir of dirs) {
+    if (isReadyName(Path.basename(dir))) continue
     let stats
     try {
       stats = await fsPromises.stat(dir)

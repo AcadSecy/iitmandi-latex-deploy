@@ -34,13 +34,15 @@ LIVE_OVERRIDE = '''services:
     volumes:
       - ./origin-http.conf:/etc/nginx/conf.d/origin-http.conf:ro
     environment:
-      EDITOR_SESSION_LIMIT: "100"
-      EDITOR_SESSION_MAX: "200"
+      EDITOR_SESSION_LIMIT: "600"
+      EDITOR_SESSION_MAX: "600"
       STORAGE_QUOTA_MB: "500"
       STORAGE_MAX_MB: "5000"
       STORAGE_DISK_RESERVE_PERCENT: "15"
-      COMPILE_QUEUE_SLOTS: "8"
+      COMPILE_QUEUE_SLOTS: "32"
       COMPILE_QUEUE_MAX_PAUSED: "2"
+      COMPILE_WARM_CONTAINERS: "1000"
+      COMPILE_READY_CONTAINERS: "600"
 '''
 
 
@@ -148,9 +150,10 @@ class ProfileComparison(unittest.TestCase):
             'SANDBOXED_COMPILES_HOST_DIR_COMPILES': f'{self.data}/app/data/compiles',
             'SANDBOXED_COMPILES_HOST_DIR_OUTPUT': f'{self.data}/app/data/output',
             'CONVERSION_PILOT_IMAGE': IMAGE,
-            'EDITOR_SESSION_LIMIT': '100', 'EDITOR_SESSION_MAX': '200', 'STORAGE_QUOTA_MB': '500',
-            'STORAGE_MAX_MB': '5000', 'STORAGE_DISK_RESERVE_PERCENT': '15', 'COMPILE_QUEUE_SLOTS': '8',
-            'COMPILE_QUEUE_MAX_PAUSED': '2'})
+            'EDITOR_SESSION_LIMIT': '600', 'EDITOR_SESSION_MAX': '600', 'STORAGE_QUOTA_MB': '500',
+            'STORAGE_MAX_MB': '5000', 'STORAGE_DISK_RESERVE_PERCENT': '15', 'COMPILE_QUEUE_SLOTS': '32',
+            'COMPILE_QUEUE_MAX_PAUSED': '2', 'COMPILE_WARM_CONTAINERS': '1000',
+            'COMPILE_READY_CONTAINERS': '600'})
         self.env = env
         files = f'{self.compose}/docker-compose.yml,{self.compose}/{cp.OVERRIDE}'
         self.app = {
@@ -319,7 +322,7 @@ class ProfileComparison(unittest.TestCase):
 
     def test_capacity_change_in_the_repository_is_not_followed_by_the_installed_override(self):
         capacity = self.versioned / 'operations/capacity.override.yml'
-        capacity.write_text(capacity.read_text().replace('EDITOR_SESSION_LIMIT: "100"', 'EDITOR_SESSION_LIMIT: "150"'))
+        capacity.write_text(capacity.read_text().replace('EDITOR_SESSION_LIMIT: "600"', 'EDITOR_SESSION_LIMIT: "650"'))
         _, report = self.report()
         override = {r['key']: r for r in report['override']}
         self.assertEqual(override['services.sharelatex.environment.EDITOR_SESSION_LIMIT']['status'], 'differs')

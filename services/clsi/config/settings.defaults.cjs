@@ -204,6 +204,13 @@ if ((process.env.DOCKER_RUNNER || process.env.SANDBOXED_COMPILES) === 'true') {
         parseInt(process.env.COMPILE_WARM_CONTAINER_IDLE_MINUTES || '15', 10) *
         60 *
         1000,
+      // Empty compile containers made in advance (app/js/ReadyContainers.js)
+      // so that new projects do not wait for Docker to create and start one.
+      // 0 makes containers when compiles ask for them, as before.
+      readyContainers: parseInt(
+        process.env.COMPILE_READY_CONTAINERS || '0',
+        10
+      ),
     },
     optimiseInDocker: true,
     expireProjectAfterIdleMs: 24 * 60 * 60 * 1000,

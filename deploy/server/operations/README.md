@@ -33,10 +33,11 @@ The local capacity override survives deployments because the deployer replaces
 only `docker-compose.yml`, `server.env`, the replica-set init script and (when
 present) `git-access.yml`. Install
 capacity.override.yml as `/srv/iitmandi-latex/compose/docker-compose.override.yml`.
-It sets 100 normal / 200 elastic editor sessions, eight active compile slots,
-500 MB base / 5,000 MB flexible per-owner storage, and 15% disk reserve. It does
-not create accounts or change the login allowlist. No capacity promise for 200
-browsers follows from a sandbox compile benchmark.
+It sets 600 editor sessions, 32 active compile slots, up to 1,000 compile
+containers that stay up, 600 of them made in advance, 500 MB base / 5,000 MB
+flexible per-owner storage, and 15% disk reserve. It does not create accounts or
+change the login allowlist. The load test behind these numbers is in
+[docs/load-test.md](../../../docs/load-test.md).
 
 Install these Python files in `/srv/iitmandi-latex/operations` (directory mode
 0700), then run `python3 install-cron.py` as the deploy user. Host cron must use
@@ -197,7 +198,7 @@ Redis or remove its data. Results and how to repeat the drill:
 `load-check.py` runs eight disposable no-network / 1 CPU / 1.5 GiB / 256 PID
 sandboxes, compiling a 36-page XeLaTeX document in each. No real project is
 modified. This does not measure authenticated HTTP, browser sessions, or the
-application queue under 200 users.
+application queue under 600 users.
 
 ## Post-deployment smoke record
 

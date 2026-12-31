@@ -18,6 +18,7 @@ import Path from 'node:path'
 import fs from 'node:fs'
 import * as HistoryResourceWriter from './HistoryResourceWriter.js'
 import { LAST_ACCESS } from './LastProjectAccess.js'
+import { isReadyName } from './ReadyContainers.js'
 
 let ProjectPersistenceManager
 const oneDay = 24 * 60 * 60 * 1000
@@ -154,6 +155,7 @@ export default ProjectPersistenceManager = {
             Settings.path.compilesDir,
             projectAndUserId
           )
+          if (isReadyName(projectAndUserId)) return cb()
           if (!/^[a-f0-9]{24}(-[a-f0-9]{24})?$/.test(projectAndUserId)) {
             // Submissions etc. Schedule for cleanup in 5-10min with jitter.
             const delay = (5 + 5 * Math.random()) * 60_000

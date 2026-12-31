@@ -14,6 +14,7 @@ import {
   TimedOutError,
   NoXrefTableError,
 } from './Errors.js'
+import { isReadyName } from './ReadyContainers.js'
 let OutputCacheManager
 
 const OLDEST_BUILD_DIR = new Map()
@@ -46,6 +47,7 @@ async function fillCache() {
   const handle = await fs.promises.opendir(Settings.path.outputDir)
   try {
     for await (const { name: projectIdAndUserId } of handle) {
+      if (isReadyName(projectIdAndUserId)) continue
       OLDEST_BUILD_DIR.set(
         Path.join(Settings.path.outputDir, projectIdAndUserId),
         // Queue them for cleanup in the next hour.

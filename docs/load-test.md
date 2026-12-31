@@ -1,5 +1,29 @@
 # Load tests (#22)
 
+## 600 people within five minutes, 1 January 2027
+
+A morning on which everybody comes at once. On a throwaway copy of the live
+build with 8 processors and 8 GB for the app. 24 groups of 25 people, each group
+from its own address, came within the time given; each person made a new
+project, typed 6 characters every 2 seconds and compiled about once a minute.
+
+| | 600 in 10 minutes | 600 in 5 minutes | 600 in 5 minutes |
+| --- | --- | --- | --- |
+| containers made in advance | none | 300 | 600 |
+| compile slots | 16 | 16 | 32 |
+| compile time with the wait, median | 94 s | 67 s | 3.1 s |
+| the slowest one in twenty of the slowest group | 192 s | 196 s | 5.9 s |
+| compiles without an answer when the test ended | 214 of 1,786 | 239 of 1,257 | 0 of 2,046 |
+| edit applied, median | 4 ms | 4 ms | 4 ms |
+
+The server can make about 0.7 containers a second while people compile, and 1.5
+when it is quiet. When more new people come than that, all slots are taken by
+compiles that wait for Docker, and those whose container is up wait behind them.
+With `COMPILE_READY_CONTAINERS` the containers are there before the people:
+600 take seven minutes to make. The load of the server (48 processors) was 24 at
+most, and 18 GB of memory stayed available.
+
+
 ## 300 people, 30 December 2026
 
 On a throwaway copy of the live build `1fa526dfbd` with 8 processors and 8 GB
@@ -33,7 +57,7 @@ before.
 ## 50 and 100 people, 25 December 2026
 
 Measured on 25 December 2026 on the Institute server. The test ran on a
-throwaway copy of the live build `56823a6420`, with the live limits: 8
+throwaway copy of the live build `56823a6420`, with the live limits of that day: 8
 processors and 8 GB for the app, 8 compile slots, 100 editor places at once
 and 200 at most, and each compile in its own container. The load came from the
 server itself with `tools/load-test`. Each person typed 6 characters every 2
@@ -53,7 +77,7 @@ seconds and compiled about once a minute.
 
 The 100 people came from four addresses, because the app allows 20 logins a
 minute from one address. The ranges above are over these four groups of 25.
-Nobody was sent to the waiting room; its limit is 100 at once.
+Nobody was sent to the waiting room; its limit was 100 at once.
 
 Earlier, on 23 December 2026, build `e65a0be839`, 50 people for 5 minutes:
 307 compiles, 0 errors, and 3 compiles waited 2.5 s.

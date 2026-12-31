@@ -153,7 +153,7 @@ The app has 8 GiB/8 CPUs (default `LATEX_APP_CPUS=8`; lower it in
 `compose/.env` on a smaller host), MongoDB 4 GiB with a 2 GiB cache, and four
 parallel compiles (`COMPILE_QUEUE_SLOTS` in `server.env`). The Institute server also
 runs the capacity override in `operations/capacity.override.yml`, installed as
-`compose/docker-compose.override.yml`, which raises that to eight; see the
+`compose/docker-compose.override.yml`, which raises that to 32; see the
 [operations README](operations/README.md). Redis retains AOF persistence and
 has no eviction or memory cap.
 MongoDB, Redis and LDAP publish no host ports. Each compile has no network
