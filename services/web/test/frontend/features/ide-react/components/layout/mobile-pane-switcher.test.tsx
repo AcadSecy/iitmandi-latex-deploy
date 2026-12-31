@@ -207,6 +207,79 @@ describe('<MobilePaneSwitcher />', function () {
     expect(screen.getByRole('alert')).to.exist
   })
 
+  describe('when a compile has made a PDF', function () {
+    const baseContext = {
+      compiling: false,
+      logEntries: { errors: [], warnings: [] },
+      setShowLogs: sinon.stub(),
+      startCompile: sinon.stub(),
+      stopCompile: sinon.stub(),
+      stoppedOnFirstError: false,
+      pdfFile: { build: '1' },
+    }
+
+    function mount(onSelect = sinon.stub()) {
+      const switcher = (pane: 'files' | 'code' | 'pdf', context: object) => (
+        <DetachCompileContext.Provider
+          value={{ ...baseContext, ...context } as any}
+        >
+          <MobilePaneSwitcher pane={pane} onSelect={onSelect} />
+        </DetachCompileContext.Provider>
+      )
+      const { rerender } = render(switcher('code', {}))
+      return (pane: 'files' | 'code' | 'pdf', context: object = {}) =>
+        rerender(switcher(pane, context))
+    }
+
+    it('says so in the Code tab, once its log is read, and leads to it', function () {
+      const onSelect = sinon.stub()
+      const update = mount(onSelect)
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+
+      update('code', { compiling: true })
+      const pdfFile = { build: '2' }
+      update('code', { pdfFile, logEntries: undefined })
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+
+      update('code', { pdfFile })
+      expect(screen.getByRole('status').textContent).to.include(
+        'Your PDF is ready.'
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'View PDF' }))
+      expect(onSelect.calledOnceWith('pdf')).to.equal(true)
+
+      update('pdf', { pdfFile })
+      update('code', { pdfFile })
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+    })
+
+    it('can be closed, and goes away with the next compile', function () {
+      const update = mount()
+      const pdfFile = { build: '2' }
+      update('code', { pdfFile })
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+
+      update('code', { pdfFile: { build: '3' } })
+      screen.getByText('Your PDF is ready.')
+      update('code', { pdfFile: { build: '3' }, compiling: true })
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+    })
+
+    it('says nothing when there are errors or the PDF has only some pages', function () {
+      const update = mount()
+      update('code', {
+        pdfFile: { build: '2' },
+        logEntries: { errors: [{ message: 'x' }], warnings: [] },
+      })
+      screen.getByRole('alert')
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+
+      update('code', { pdfFile: { build: '3', partial: 'terminated' } })
+      expect(screen.queryByText('Your PDF is ready.')).to.equal(null)
+    })
+  })
+
   it('hides the compile button on the Files and PDF tabs', function () {
     const { unmount } = renderSwitcher('files')
     expect(screen.queryByRole('button', { name: 'Recompile' })).to.equal(null)

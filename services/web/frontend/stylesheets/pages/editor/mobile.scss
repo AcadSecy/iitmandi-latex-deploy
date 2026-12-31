@@ -103,6 +103,14 @@
         }
       }
 
+      .mobile-pane-pdf-ready {
+        background: var(--notification-bg-success, var(--green-10));
+
+        .material-symbols {
+          color: var(--notification-icon-success, var(--green-50));
+        }
+      }
+
       .mobile-pane-compile-alert-text {
         flex: 1 1 auto;
         min-width: 0;
