@@ -482,17 +482,54 @@ class Parser {
 const CHAT_MARKS =
   /【[^】\n]{1,60}】|\ue200[^\ue201]{0,200}\ue201|[\ue000-\uf8ff]/g
 
+/** Notes and addresses that nothing in the text points to, as paragraphs */
+function leftOver(
+  parser: Parser,
+  { links, footnotes, used }: References
+): Block[] {
+  const blocks: Block[] = []
+  const add = (name: string, children: Inline[]) =>
+    blocks.push({
+      type: 'paragraph',
+      children: [{ type: 'text', text: `[${name}] ` }, ...children],
+    })
+  for (const [name, href] of links) {
+    // [//]: # (words) is how people hide a remark
+    if (used.has(name) || href === '#') continue
+    add(name, [
+      { type: 'link', href, children: [{ type: 'text', text: href }] },
+    ])
+  }
+  for (const [name, body] of footnotes) {
+    if (!used.has(`^${name}`) && body.trim()) add(name, parser.inline(body))
+  }
+  return blocks
+}
+
 export function parseMarkdown(source: string): {
   blocks: Block[]
   cut: number
+  /** Lines such as "author: Asha" between two --- at the top */
+  settings: string[]
 } {
   let text = source.replace(/\r\n?/g, '\n')
   const cut = text.match(CHAT_MARKS)?.length ?? 0
   text = text.replace(CHAT_MARKS, '')
   // settings at the top of a note
-  text = text.replace(/^---\n(?:[\w-]+:.*\n|\s+.*\n|- .*\n)+---\n/, '')
+  const settings: string[] = []
+  text = text.replace(
+    /^---\n((?:[\w-]+:.*\n|\s+.*\n|- .*\n)+)---\n/,
+    (_, lines: string) => {
+      settings.push(...lines.split('\n').filter(line => line.trim()))
+      return ''
+    }
+  )
 
-  const references: References = { links: new Map(), footnotes: new Map() }
+  const references: References = {
+    links: new Map(),
+    footnotes: new Map(),
+    used: new Set(),
+  }
   const lines: string[] = []
   let fence: string | null = null
   let isComment = false
@@ -531,5 +568,7 @@ export function parseMarkdown(source: string): {
     }
     lines.push(line)
   }
-  return { blocks: new Parser(references).blocks(lines), cut }
+  const parser = new Parser(references)
+  const blocks = parser.blocks(lines)
+  return { blocks: [...blocks, ...leftOver(parser, references)], cut, settings }
 }

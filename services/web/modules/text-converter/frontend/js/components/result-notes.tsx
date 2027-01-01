@@ -24,6 +24,7 @@ const TEXTS: Record<NoteKind, string> = {
   numbers: 'text_conv_note_numbers',
   rule: 'text_conv_note_rule',
   cut: 'text_conv_note_cut',
+  settings: 'text_conv_note_settings',
 }
 const ORDER = Object.keys(TEXTS) as NoteKind[]
 /** What can make the result wrong, or stop the compile */

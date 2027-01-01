@@ -59,6 +59,8 @@ export const missingPackages = (preamble: string, needs: PreambleNeeds) =>
     )
     .map(({ name }) => name)
 
+const blank = (line: string) => line.trim() === ''
+
 /** The whole change that puts the result at the cursor */
 export function resultInsertion(
   doc: string,
@@ -67,11 +69,33 @@ export function resultInsertion(
   needs: PreambleNeeds,
   withHindi: boolean
 ) {
-  return blockInsertion(
+  const result = blockInsertion(
     doc,
     cursor,
     latex,
     preambleFor(doc, needs, withHindi),
     true
   )
+  if (!latex.includes('\n\n')) return result
+  // several paragraphs do not run into the ones before and behind them
+  const change = result.changes[result.changes.length - 1]
+  const lineBefore = doc.slice(0, change.from).split('\n')
+  const isInLine = !blank(lineBefore[lineBefore.length - 1])
+  const before = lineBefore[lineBefore.length - (isInLine ? 1 : 2)] ?? ''
+  const after = doc
+    .slice(change.from)
+    .replace(/^[^\S\n]*\n/, text => (change.insert.endsWith('\n') ? text : ''))
+    .split('\n')[0]
+  const isText = (line: string) =>
+    !blank(line) &&
+    !/^\s*(?:%|\\(?:begin|end|item|chapter|(?:sub)*section)\b)/.test(line)
+  const gapBefore = isText(before) && isText(latex) ? '\n' : ''
+  const gapAfter = isText(after) ? '\n' : ''
+  return {
+    changes: [
+      ...result.changes.slice(0, -1),
+      { ...change, insert: gapBefore + change.insert + gapAfter },
+    ],
+    cursor: result.cursor + gapBefore.length,
+  }
 }

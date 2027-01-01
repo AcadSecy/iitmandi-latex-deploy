@@ -8,6 +8,8 @@ export type PdfChanges = {
   pageLines: string[]
   /** Whether formulas are in it, which a PDF gives away without their form */
   hasMath: boolean
+  /** Whether headings had numbers, which LaTeX counts by itself */
+  hasNumbers: boolean
 }
 
 const LIGATURES: Record<string, string> = {
@@ -129,7 +131,12 @@ export function parsePdfText(
   source: string,
   keepPageLines = false
 ): { blocks: Block[]; changes: PdfChanges } {
-  const changes: PdfChanges = { joined: [], pageLines: [], hasMath: false }
+  const changes: PdfChanges = {
+    joined: [],
+    pageLines: [],
+    hasMath: false,
+    hasNumbers: false,
+  }
   const lines = source
     .replace(/\r\n?/g, '\n')
     .replace(/\f/g, '\n\n')
@@ -227,6 +234,7 @@ export function parsePdfText(
       nextLine
     ) {
       finish()
+      changes.hasNumbers = true
       blocks.push({
         type: 'heading',
         level: heading[1].split('.').length,

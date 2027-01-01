@@ -20,6 +20,7 @@ export type NoteKind =
   | 'page-lines'
   | 'pdf-math'
   | 'cut'
+  | 'settings'
 
 export type Note = { kind: NoteKind; items: string[]; count: number }
 

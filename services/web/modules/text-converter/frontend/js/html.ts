@@ -218,7 +218,15 @@ class HtmlReader {
 
   private list(element: Element, depth: number): Block[] {
     const items: Item[] = []
-    for (const child of element.children) {
+    for (const node of element.childNodes) {
+      if (node.nodeType === 3) {
+        const children = trimInline(this.textNode(node.textContent ?? ''))
+        if (children.length > 0)
+          items.push({ blocks: [{ type: 'paragraph', children }] })
+        continue
+      }
+      if (node.nodeType !== 1) continue
+      const child = node as Element
       if (isHidden(child)) continue
       if (/^(?:UL|OL)$/i.test(child.tagName)) {
         // a list right inside a list belongs to the item before
@@ -287,13 +295,17 @@ class HtmlReader {
         c += width
       }
     })
+    const caption = [...element.children].find(
+      child => /^CAPTION$/i.test(child.tagName) && !isHidden(child)
+    )
+    const title = caption ? this.blocks(caption, depth + 1) : []
     const width = Math.max(0, ...grid.map(row => row.length))
     const filled = grid.filter(row => row.some(cell => cell && cell.length > 0))
-    if (width === 0 || filled.length === 0) return []
+    if (width === 0 || filled.length === 0) return title
     // a table of one cell is only a frame around something
     if (width === 1 && rows.length === 1) {
       const cell = rows[0].children[0]
-      return cell ? this.blocks(cell, depth + 1) : []
+      return cell ? [...title, ...this.blocks(cell, depth + 1)] : title
     }
     if (isMerged) this.notes.add('merged')
     const full = filled.map(row =>
@@ -305,6 +317,7 @@ class HtmlReader {
         cell => cell.length > 0 && cell.every(node => node.type === 'strong')
       )
     return [
+      ...title,
       {
         type: 'table',
         align: Array.from({ length: width }, (_, n) => align[n] ?? 'l'),
@@ -552,7 +565,9 @@ function cellInline(blocks: Block[]): Inline[] {
     else if (block.type === 'code')
       parts.push([{ type: 'code', text: block.text }])
     else if (block.type === 'table') {
-      for (const row of block.rows)
+      for (const row of block.header
+        ? [block.header, ...block.rows]
+        : block.rows)
         parts.push(
           row.flatMap(cell => [...cell, { type: 'text' as const, text: ' ' }])
         )

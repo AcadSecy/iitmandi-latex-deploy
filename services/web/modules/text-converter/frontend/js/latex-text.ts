@@ -277,6 +277,8 @@ function escapeRun(text: string, context: TextContext): string {
         result = `${result.slice(0, -1)}${command}{${result.slice(-1)}}`
       } else if (SCRIPT_NAMES.some(([, pattern]) => pattern.test(last))) {
         result += char
+      } else {
+        notes.add('letters', last + char)
       }
     } else if (PICTURE.test(char)) {
       const isFlag = /\p{Regional_Indicator}/u

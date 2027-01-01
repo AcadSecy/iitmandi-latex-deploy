@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import {
   convert,
   ConvertOptions,
+  isTooLong,
   Kind,
   readTarget,
   recognise,
@@ -485,6 +486,57 @@ describe('Formatted text', function () {
     )
     expect(latex).to.contain('t & T\\textsuperscript{2} \\\\\n    \\midrule')
     expectSound(latex)
+  })
+})
+
+describe('Nothing gets lost without a word', function () {
+  it('keeps addresses and footnotes that the text does not use', function () {
+    const result = run(
+      'See [the site][1].\n\n[1]: https://a.org/x\n[2]: https://b.org/y\n[//]: # (remark)\n\n[^n]: Never *used* note'
+    )
+    expect(result.latex).to.equal(
+      'See \\href{https://a.org/x}{the site}.\n\n[2] \\url{https://b.org/y}\n\n[n] Never \\emph{used} note'
+    )
+    expect(latex('Word[^n].\n\n[^n]: Note')).to.equal('Word\\footnote{Note}.')
+  })
+
+  it('says that settings were left out', function () {
+    const result = run('---\ntitle: Report\nauthor: Asha\n---\nText')
+    expect(result.latex).to.equal('Text')
+    expect(result.note('settings')).to.deep.equal([
+      'title: Report',
+      'author: Asha',
+    ])
+  })
+
+  it('keeps the caption of a table and the head of one inside', function () {
+    const text = latex(
+      '<table><caption>About it</caption><tr><th>A</th><th>B</th></tr><tr><td>1</td><td><table><tr><th>in</th><th>head</th></tr><tr><td>x</td><td>y</td></tr></table></td></tr></table>',
+      'rich'
+    )
+    expect(text).to.match(/^About it\n\n\\begin\{center\}/)
+    expect(text).to.contain('in head')
+  })
+
+  it('keeps words that stand between the items of a list', function () {
+    expect(latex('<ul>loose<li>a</li></ul>', 'rich')).to.equal(
+      '\\begin{itemize}\n  \\item loose\n  \\item a\n\\end{itemize}'
+    )
+  })
+
+  it('reads behind large pictures of a page', function () {
+    const html = `<p>start</p><img src="data:image/png;base64,${'A'.repeat(3_500_000)}"><p>end</p>`
+    expect(latex(html, 'rich')).to.match(/start[^]*end$/)
+    expect(isTooLong({ text: '', html })).to.equal(false)
+  })
+
+  it('tells of marks and numbers that are gone', function () {
+    expect(run('kr\u0325ta').note('letters')).to.deep.equal(['r\u0325'])
+    expect(
+      run('1 Introduction\nWords here.\n\n2 Methods\nMore words.', 'pdf').note(
+        'numbers'
+      )
+    ).to.deep.equal([])
   })
 })
 

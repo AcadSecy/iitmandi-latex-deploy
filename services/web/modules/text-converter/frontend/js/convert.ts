@@ -17,6 +17,17 @@ export type Pasted = { text: string; html: string | null }
 /** More than this is a book, and the page would get slow */
 export const MAX_LENGTH = 400_000
 
+/** Pictures inside a page are long, and only their place matters here */
+const withoutPictures = (html: string) =>
+  html.replace(/(data:[a-z]+\/[\w+.-]+;base64,)[\w+/=%]+/gi, '$1')
+
+/** Whether the end of what was pasted is left out */
+export const isTooLong = ({ text, html }: Pasted) =>
+  text.length > MAX_LENGTH ||
+  (html !== null &&
+    html.length > MAX_LENGTH * 8 &&
+    withoutPictures(html).length > MAX_LENGTH * 8)
+
 /** How much speaks for Markdown in a text */
 function markdownScore(text: string) {
   const count = (pattern: RegExp) =>
@@ -185,17 +196,22 @@ export function convert(
   const source = pasted.text.slice(0, MAX_LENGTH)
   let blocks: Block[]
   if (kind === 'rich' && pasted.html !== null) {
-    blocks = parseHtml(pasted.html.slice(0, MAX_LENGTH * 8), notes)
+    blocks = parseHtml(
+      withoutPictures(pasted.html).slice(0, MAX_LENGTH * 8),
+      notes
+    )
   } else if (kind === 'pdf') {
     const read = parsePdfText(source, options.keepPageLines)
     blocks = read.blocks
     for (const word of read.changes.joined) notes.add('joined', word)
     for (const line of read.changes.pageLines) notes.add('page-lines', line)
     if (read.changes.hasMath) notes.add('pdf-math')
+    if (read.changes.hasNumbers) notes.add('numbers')
   } else if (kind === 'markdown') {
     const read = parseMarkdown(source)
     blocks = read.blocks
     for (let i = 0; i < read.cut; i++) notes.add('cut')
+    for (const line of read.settings) notes.add('settings', line.trim())
   } else {
     blocks = parsePlain(source)
   }

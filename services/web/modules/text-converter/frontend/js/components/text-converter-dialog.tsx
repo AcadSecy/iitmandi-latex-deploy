@@ -31,7 +31,7 @@ import type { MainFile } from '../../../../hindi-typing/frontend/js/printing'
 import {
   convert,
   Kind,
-  MAX_LENGTH,
+  isTooLong,
   Pasted,
   readTarget,
   recognise,
@@ -160,6 +160,7 @@ export default function TextConverterDialog({
     top,
     withHindi,
   ])
+  const isLong = useMemo(() => isTooLong(current), [current])
   const hasText = current.text.trim() !== '' || current.html !== null
   const latex = result?.latex ?? ''
   const missing = useMemo(
@@ -386,7 +387,7 @@ export default function TextConverterDialog({
             </OLButton>
           </p>
         )}
-        {current.text.length > MAX_LENGTH && (
+        {isLong && (
           <p className="text-converter-message">{t('text_conv_too_long')}</p>
         )}
         {missing.length > 0 && (

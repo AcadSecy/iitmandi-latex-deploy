@@ -36,6 +36,28 @@ describe('The change that inserts a result', function () {
     )
   })
 
+  it('keeps several paragraphs apart from the text around them', function () {
+    const put = (body: string, latex: string) => {
+      const before = `\\begin{document}\n${body}\n\\end{document}\n`
+      const at = before.indexOf('|')
+      const clean = before.replace('|', '')
+      const { changes, cursor } = resultInsertion(clean, at, latex, {}, false)
+      const after = apply(clean, changes)
+      expect(after.slice(0, cursor).endsWith(latex)).to.equal(true)
+      return after
+        .replace('\\begin{document}\n', '')
+        .replace('\n\\end{document}\n', '')
+    }
+    const two = 'one\n\ntwo'
+    expect(put('|Text', two)).to.equal(`${two}\n\nText`)
+    expect(put('a|\nb', two)).to.equal(`a\n\n${two}\n\nb`)
+    expect(put('a|b', two)).to.equal(`a\n\n${two}\n\nb`)
+    expect(put('a\n|\nb', two)).to.equal(`a\n\n${two}\n\nb`)
+    expect(put('a\n\n|\n\nb', two)).to.equal(`a\n\n${two}\n\n\nb`)
+    expect(put('a|', '\\section{A}\n\nb')).to.equal('a\n\\section{A}\n\nb')
+    expect(put('a|\nb', 'one')).to.equal('a\none\nb')
+  })
+
   it('stays before cleveref', function () {
     const before = doc('\\usepackage{cleveref}\n')
     expect(apply(before, preambleFor(before, NEEDS, false))).to.equal(

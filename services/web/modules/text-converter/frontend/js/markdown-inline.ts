@@ -3,6 +3,8 @@ import type { Inline } from './model'
 export type References = {
   links: Map<string, string>
   footnotes: Map<string, string>
+  /** The names of both that the text uses */
+  used: Set<string>
 }
 
 const ENTITIES: Record<string, string> = {
@@ -324,6 +326,7 @@ export function parseInline(
       const note = /^\[\^([^\]\s]+)\](?!:)/.exec(text.slice(i))
       if (note) {
         const body = references.footnotes.get(note[1])
+        references.used.add(`^${note[1]}`)
         push({
           type: 'footnote',
           children: body === undefined || depth > 3 ? [] : inner(body),
@@ -343,6 +346,7 @@ export function parseInline(
         const target = linkTarget(text, end + 1, references)
         const short = references.links.get(label.toLowerCase().trim())
         if (target || short !== undefined) {
+          if (!target) references.used.add(label.toLowerCase().trim())
           push({
             type: 'link',
             href: target ? target.href : short!,
@@ -535,7 +539,7 @@ export function parseInline(
   return emphasis(nodes, delimiters)
 }
 
-function linkTarget(text: string, at: number, { links }: References) {
+function linkTarget(text: string, at: number, { links, used }: References) {
   if (text[at] === '(') {
     const end = closingBracket(text, at, '(', ')')
     if (end === -1) return null
@@ -546,8 +550,10 @@ function linkTarget(text: string, at: number, { links }: References) {
     return { href: decodeEntities(match[1] ?? match[2]), end: end + 1 }
   }
   const named = /^\[([^\]]+)\]/.exec(text.slice(at))
-  const href = named && links.get(named[1].toLowerCase().trim())
-  return href ? { href, end: at + named[0].length } : null
+  const name = named?.[1].toLowerCase().trim() ?? ''
+  const href = links.get(name)
+  if (href) used.add(name)
+  return named && href ? { href, end: at + named[0].length } : null
 }
 
 /** Turns matching runs of * _ ~ = into bold, italic and the like */
