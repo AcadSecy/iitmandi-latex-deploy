@@ -1,0 +1,222 @@
+.todo-list-add {
+  display: grid;
+  padding: var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background: var(--bg-secondary-themed);
+  gap: var(--spacing-03);
+  grid-template-columns: 6.5rem 10rem minmax(0, 1fr) auto;
+
+  > p {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    grid-column: 1 / -1;
+  }
+}
+
+.todo-list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-03) var(--spacing-05);
+
+  .form-control-wrapper {
+    flex: 1 1 14rem;
+  }
+
+  .project-reader-chips {
+    flex-basis: 100%;
+  }
+
+  .form-check {
+    min-height: 32px;
+    margin: 0;
+  }
+}
+
+.todo-list-count {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-04);
+
+  strong {
+    font-size: var(--font-size-05);
+    font-weight: 600;
+  }
+
+  span {
+    color: var(--content-positive-themed);
+  }
+}
+
+.todo-list-group > h3 {
+  padding-bottom: var(--spacing-02);
+  border-bottom: 1px solid var(--border-divider-themed);
+  color: var(--content-secondary-themed) !important;
+  font-size: var(--font-size-01) !important;
+  overflow-wrap: anywhere;
+}
+
+.todo-list-row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--border-radius-base);
+  gap: var(--spacing-02);
+
+  & + & {
+    border-top: 1px solid var(--border-divider-themed);
+  }
+
+  &[data-asks] {
+    background: var(--bg-secondary-themed);
+  }
+}
+
+.todo-list-tick {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  place-items: center;
+
+  > span {
+    display: grid;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--content-secondary-themed);
+    border-radius: 50%;
+    color: transparent;
+    place-items: center;
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+
+  &:hover > span,
+  &[aria-expanded='true'] > span {
+    border-color: var(--bg-accent-01);
+    background: var(--bg-accent-01);
+    color: var(--content-primary-dark);
+  }
+}
+
+.todo-list-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 16px;
+  border-radius: 50%;
+  background: var(--border-primary-themed);
+}
+
+.todo-list-what {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+
+  > p:first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--spacing-01) var(--spacing-03);
+  }
+
+  + .project-reader-place {
+    margin-top: 4px;
+  }
+}
+
+.todo-list-word,
+.todo-list-person {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--spacing-03);
+  border: 1px solid transparent;
+  border-radius: var(--border-radius-full);
+  background: var(--bg-tertiary-themed);
+  font-size: var(--font-size-01);
+  gap: var(--spacing-01);
+  line-height: 18px;
+}
+
+.todo-list-word {
+  color: var(--content-secondary-themed);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+
+  &[data-word='FIXME'],
+  &[data-word='XXX'] {
+    border-color: currentcolor;
+    background: none;
+    color: var(--content-warning-themed);
+  }
+
+  &[data-word='NOTE'] {
+    border-color: currentcolor;
+    background: none;
+    color: var(--content-info-themed);
+  }
+}
+
+.todo-list-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  &[data-empty] {
+    color: var(--content-secondary-themed);
+    font-style: italic;
+  }
+}
+
+.todo-list-hint {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+}
+
+.todo-list-ask {
+  display: grid;
+  margin-top: var(--spacing-03);
+  gap: var(--spacing-03);
+
+  pre {
+    border: 1px solid var(--border-divider-themed);
+    text-decoration: line-through;
+  }
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-03);
+  }
+}
+
+@media (width <= 575px) {
+  .todo-list-add {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+
+    .todo-list-add-text {
+      grid-column: 1 / -1;
+    }
+
+    .btn {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .todo-list-row {
+    flex-wrap: wrap;
+
+    .project-reader-place {
+      margin: -8px 0 4px 42px;
+    }
+
+    .todo-list-what {
+      flex-basis: calc(100% - 48px);
+    }
+  }
+}
