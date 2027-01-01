@@ -1,0 +1,300 @@
+.writing-guide {
+  position: fixed;
+  // above the panes and their menus of files, below every dialog
+  z-index: 200;
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  border: 0 solid var(--border-divider-themed);
+  background: var(--bg-primary-themed);
+  box-shadow: 0 0 24px rgb(0 0 0 / 16%);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  &[data-place='pdf'] {
+    border-right-width: 1px;
+  }
+
+  &[data-place='side'] {
+    border-left-width: 1px;
+    box-shadow: none;
+  }
+
+  &[data-place='bottom'] {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: min(46vh, 26rem);
+    border-top-width: 1px;
+    box-shadow: none;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+    line-height: var(--line-height-02);
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
+  }
+
+  .form-control,
+  .form-select {
+    min-height: 32px;
+  }
+}
+
+[data-writing-guide='side'] .ide-redesign-main {
+  padding-right: var(--writing-guide-size);
+}
+
+[data-writing-guide='bottom'] .ide-redesign-main {
+  padding-bottom: var(--writing-guide-size);
+}
+
+.writing-guide-head {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-04) var(--spacing-04) 0 var(--spacing-06);
+  gap: var(--spacing-02);
+
+  h2 {
+    flex: 1;
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+    line-height: var(--line-height-03);
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  .form-select {
+    width: auto;
+  }
+}
+
+.writing-guide-tool {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: none;
+  color: var(--content-secondary-themed);
+  place-items: center;
+
+  &:hover:not(:disabled) {
+    background: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+.writing-guide-parts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  padding: var(--spacing-04) var(--spacing-06);
+  gap: var(--spacing-02);
+
+  button {
+    display: flex;
+    min-height: 32px;
+    align-items: center;
+    padding: 0 var(--spacing-04);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: 16px;
+    background: none;
+    color: var(--content-primary-themed);
+    gap: var(--spacing-01);
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+
+    svg {
+      color: var(--link-ui-themed);
+    }
+  }
+
+  [aria-current] {
+    border-color: var(--bg-accent-01);
+    background: color-mix(in srgb, var(--bg-accent-01) 12%, transparent);
+    box-shadow: inset 0 0 0 1px var(--bg-accent-01);
+    font-weight: 600;
+  }
+
+  // one line to swipe through leaves more room for the words
+  [data-place='bottom'] & {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: var(--spacing-03) var(--spacing-06);
+    scrollbar-width: none;
+
+    button {
+      flex: none;
+    }
+  }
+}
+
+.writing-guide-tabs {
+  display: flex;
+  flex: none;
+  padding: 0 var(--spacing-06);
+  border-bottom: 1px solid var(--border-divider-themed);
+  gap: var(--spacing-06);
+
+  button {
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -1px;
+    background: none;
+    color: var(--content-secondary-themed);
+
+    &[aria-selected='true'] {
+      border-bottom-color: var(--bg-accent-01);
+      color: var(--content-primary-themed);
+      font-weight: 600;
+    }
+  }
+}
+
+.writing-guide-body {
+  display: flex;
+  overflow: hidden auto;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: var(--spacing-06);
+  gap: var(--spacing-04);
+
+  > * {
+    flex: none;
+  }
+}
+
+.writing-guide-what {
+  font-size: var(--font-size-03);
+  line-height: 1.5;
+}
+
+.writing-guide-about {
+  padding: var(--spacing-04) var(--spacing-05);
+  border-left: 3px solid var(--bg-accent-01);
+  background: var(--bg-secondary-themed);
+
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+}
+
+.writing-guide-ask {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0 0 var(--spacing-03);
+  counter-reset: ask;
+  gap: var(--spacing-03);
+  list-style: none;
+
+  li {
+    position: relative;
+    padding-left: 2.1rem;
+    counter-increment: ask;
+
+    &::before {
+      position: absolute;
+      top: -1px;
+      left: 0;
+      display: grid;
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--bg-accent-01) 15%, transparent);
+      content: counter(ask);
+      font-size: var(--font-size-01);
+      font-weight: 600;
+      place-items: center;
+    }
+  }
+}
+
+.writing-guide-mistakes {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  gap: var(--spacing-03);
+  list-style: none;
+
+  li {
+    display: flex;
+    gap: var(--spacing-04);
+  }
+
+  svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--content-warning-themed);
+  }
+}
+
+.writing-guide-quiet {
+  color: var(--content-secondary-themed);
+}
+
+.writing-guide-label {
+  margin: var(--spacing-02) 0 var(--spacing-03) !important;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  font-weight: 600;
+}
+
+.writing-guide-group {
+  ul {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    margin: var(--spacing-02) calc(-1 * var(--spacing-03)) 0;
+    list-style: none;
+  }
+
+  button {
+    width: 100%;
+    min-height: 32px;
+    padding: var(--spacing-02) var(--spacing-03);
+    border: 0;
+    border-radius: var(--border-radius-base);
+    background: none;
+    color: var(--link-ui-themed);
+    text-align: left;
+
+    &:hover:not(:disabled) {
+      background: var(--bg-secondary-themed);
+    }
+
+    &:disabled {
+      color: var(--content-secondary-themed);
+    }
+  }
+}
