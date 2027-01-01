@@ -1,0 +1,1232 @@
+.latex-practice {
+  --latex-practice-green: var(--content-positive-themed);
+  --latex-practice-blue: var(--bg-info-01);
+  --latex-practice-yellow: var(--content-warning-dark);
+  --latex-practice-red: var(--bg-danger-01);
+
+  .modal-header {
+    gap: var(--spacing-04);
+    padding: var(--spacing-05) var(--spacing-07);
+  }
+
+  .modal-header .modal-title {
+    flex: 1;
+    margin: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .modal-content {
+    position: relative;
+    overflow: hidden;
+  }
+
+  button:focus-visible,
+  summary:focus-visible,
+  pre:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 2px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: var(--font-size-04);
+    line-height: var(--line-height-03);
+    color: var(--content-primary-themed);
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  code {
+    font-size: var(--font-size-02);
+    color: var(--content-primary-themed);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.latex-practice-body {
+  min-height: 540px;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  color: var(--content-primary-themed);
+  background-color: var(--bg-primary-themed);
+  padding: var(--spacing-07);
+}
+
+.latex-practice-back,
+.latex-practice-level,
+.latex-practice-mode,
+.latex-practice-key,
+.latex-practice-badges-button {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.latex-practice-back {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-inline-start: calc(-1 * var(--spacing-04));
+  border-radius: var(--border-radius-full);
+  color: var(--content-primary-themed);
+
+  &:hover {
+    background-color: var(--bg-tertiary-themed);
+  }
+}
+
+.latex-practice-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-02);
+  padding: var(--spacing-02) var(--spacing-05);
+  border-radius: var(--border-radius-full);
+  font-weight: bold;
+  color: var(--content-primary-themed);
+  background-color: color-mix(
+    in srgb,
+    var(--latex-practice-yellow) 18%,
+    transparent
+  );
+
+  svg {
+    color: var(--latex-practice-yellow);
+  }
+}
+
+.latex-practice-math {
+  display: block;
+  max-width: 100%;
+
+  mjx-container {
+    margin: 0 !important;
+    line-height: 0;
+  }
+
+  // the picture knows its proportions, so a wide formula shrinks to the panel
+  svg {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+// Start page
+
+.latex-practice-home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-07);
+}
+
+.latex-practice-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-04);
+  padding: var(--spacing-08) var(--spacing-06) var(--spacing-06);
+  border-radius: var(--border-radius-large);
+  text-align: center;
+  background-color: var(--bg-secondary-themed);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--content-secondary-themed) 28%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+
+  > code {
+    padding: var(--spacing-01) var(--spacing-05);
+    border-radius: var(--border-radius-full);
+    background-color: var(--bg-primary-themed);
+    border: 1px solid var(--border-divider-themed);
+    color: var(--content-secondary-themed);
+  }
+
+  p {
+    margin: var(--spacing-02) 0 0;
+    padding: 0 var(--spacing-04);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+  }
+}
+
+.latex-practice-hero-math {
+  font-size: 2.1rem;
+  min-height: 1.3em;
+}
+
+.latex-practice-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--spacing-05);
+}
+
+.latex-practice-mode {
+  --mode-colour: var(--latex-practice-green);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+  padding: var(--spacing-06);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background-color: var(--bg-primary-themed);
+  transition:
+    transform 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+
+  &:hover {
+    border-color: var(--mode-colour);
+    box-shadow: 0 6px 18px
+      color-mix(in srgb, var(--mode-colour) 22%, transparent);
+    transform: translateY(-2px);
+  }
+
+  strong {
+    font-size: var(--font-size-04);
+  }
+}
+
+.latex-practice-mode-daily {
+  --mode-colour: var(--latex-practice-blue);
+}
+
+.latex-practice-mode-sprint {
+  --mode-colour: var(--latex-practice-yellow);
+}
+
+.latex-practice-mode-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: var(--border-radius-large);
+  color: var(--mode-colour);
+  background-color: color-mix(in srgb, var(--mode-colour) 16%, transparent);
+}
+
+.latex-practice-mode-text {
+  flex: 1;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+}
+
+.latex-practice-mode-state {
+  font-size: var(--font-size-02);
+  font-weight: 600;
+}
+
+.latex-practice-total {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-05);
+  font-size: var(--font-size-02);
+}
+
+.latex-practice-total-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--border-radius-full);
+  background-color: var(--bg-tertiary-themed);
+
+  > span {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    background-color: var(--latex-practice-green);
+    transition: transform 0.4s;
+  }
+}
+
+.latex-practice-badges-button {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-05);
+  min-height: 44px;
+  padding: var(--spacing-04) var(--spacing-05);
+  border-radius: var(--border-radius-large);
+  font-size: var(--font-size-02);
+  background-color: var(--bg-secondary-themed);
+
+  &:hover {
+    background-color: var(--bg-tertiary-themed);
+  }
+
+  > span:first-child {
+    white-space: nowrap;
+  }
+}
+
+.latex-practice-badge-row {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-02);
+  height: 28px;
+  overflow: hidden;
+  justify-content: flex-end;
+
+  .latex-practice-medal {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+// Badges
+
+.latex-practice-medal {
+  --medal-colour: var(--latex-practice-green);
+
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--border-radius-full);
+  color: var(--medal-colour);
+  background-color: color-mix(in srgb, var(--medal-colour) 18%, transparent);
+  box-shadow: inset 0 0 0 2px
+    color-mix(in srgb, var(--medal-colour) 45%, transparent);
+}
+
+.latex-practice-medal-blue {
+  --medal-colour: var(--latex-practice-blue);
+}
+
+.latex-practice-medal-yellow {
+  --medal-colour: var(--latex-practice-yellow);
+}
+
+.latex-practice-medal-red {
+  --medal-colour: var(--latex-practice-red);
+}
+
+.latex-practice-medal-open {
+  color: var(--content-disabled-themed);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-divider-themed);
+}
+
+.latex-practice-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: var(--spacing-05);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.latex-practice-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-02);
+  padding: var(--spacing-06) var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  text-align: center;
+  font-size: var(--font-size-01);
+  line-height: var(--line-height-01);
+  color: var(--content-secondary-themed);
+
+  strong {
+    margin-top: var(--spacing-02);
+    font-size: var(--font-size-02);
+    line-height: var(--line-height-02);
+  }
+}
+
+.latex-practice-badge-won {
+  background-color: var(--bg-secondary-themed);
+
+  strong {
+    color: var(--content-primary-themed);
+  }
+}
+
+.latex-practice-new-badge {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 12px;
+  inset-inline: 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-05);
+  padding: var(--spacing-04) var(--spacing-08) var(--spacing-04)
+    var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-full);
+  color: var(--content-primary-themed);
+  background-color: var(--bg-primary-themed);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 30%);
+  animation: latex-practice-drop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.latex-practice-new-badge-label {
+  font-size: var(--font-size-01);
+  color: var(--content-secondary-themed);
+}
+
+.latex-practice-confetti {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+// The path of levels
+
+.latex-practice-path {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.latex-practice-chapter {
+  position: relative;
+  padding: 0 0 var(--spacing-08) 52px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 32px 0;
+    inset-inline-start: 15px;
+    width: 2px;
+    background-color: var(--border-divider-themed);
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+
+    &::before {
+      display: none;
+    }
+  }
+
+  h3 {
+    padding: var(--spacing-02) 0 var(--spacing-04);
+  }
+}
+
+.latex-practice-step {
+  position: absolute;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--border-radius-full);
+  font-weight: bold;
+  font-size: var(--font-size-02);
+  color: var(--content-secondary-themed);
+  background-color: var(--bg-primary-themed);
+  box-shadow: inset 0 0 0 2px var(--border-divider-themed);
+}
+
+.latex-practice-chapter-done {
+  &::before,
+  .latex-practice-step {
+    background-color: var(--latex-practice-green);
+  }
+
+  .latex-practice-step {
+    color: var(--bg-primary-themed);
+    box-shadow: none;
+  }
+}
+
+.latex-practice-levels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-04);
+}
+
+.latex-practice-level {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-02);
+  padding: var(--spacing-05) var(--spacing-05) var(--spacing-06);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background-color: var(--bg-secondary-themed);
+
+  &:hover {
+    border-color: var(--latex-practice-green);
+  }
+}
+
+.latex-practice-level-next {
+  border-color: var(--latex-practice-green);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--latex-practice-green) 22%, transparent);
+}
+
+.latex-practice-level-name {
+  font-weight: 600;
+}
+
+.latex-practice-level-state {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  line-height: var(--line-height-01);
+}
+
+.latex-practice-level-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  transform-origin: left;
+  background-color: var(--latex-practice-green);
+}
+
+.latex-practice-stars {
+  display: inline-flex;
+  gap: var(--spacing-01);
+  color: var(--content-disabled-themed);
+}
+
+.latex-practice-star-won {
+  color: var(--latex-practice-yellow);
+}
+
+// What a level is about
+
+.latex-practice-lesson {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-06);
+  max-width: 640px;
+  margin: 0 auto;
+
+  > p {
+    align-self: flex-start;
+    margin: 0;
+    font-weight: 600;
+  }
+
+  ul {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-05);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-large);
+    overflow: hidden;
+  }
+}
+
+.latex-practice-lesson-example {
+  display: grid;
+  place-items: center;
+  min-height: 86px;
+  padding: var(--spacing-04);
+  font-size: 1.4rem;
+  background-color: var(--bg-secondary-themed);
+}
+
+.latex-practice-lesson-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--spacing-02);
+  padding: var(--spacing-05) var(--spacing-06);
+
+  > span {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    line-height: var(--line-height-02);
+  }
+}
+
+// One formula
+
+.latex-practice-play {
+  display: flex;
+  flex-direction: column;
+  min-height: 500px;
+  gap: var(--spacing-05);
+}
+
+.latex-practice-dots {
+  display: flex;
+  justify-content: center;
+  gap: var(--spacing-03);
+}
+
+.latex-practice-dot {
+  width: 34px;
+  height: 6px;
+  border-radius: var(--border-radius-full);
+  background-color: var(--bg-tertiary-themed);
+  transition: background-color 0.3s;
+}
+
+.latex-practice-dot-now {
+  background-color: var(--content-secondary-themed);
+}
+
+.latex-practice-dot-done {
+  background-color: var(--latex-practice-green);
+}
+
+.latex-practice-dot-skipped {
+  background-color: var(--latex-practice-yellow);
+}
+
+.latex-practice-play .latex-practice-name {
+  text-align: center;
+}
+
+.latex-practice-panels {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-06);
+}
+
+.latex-practice-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 190px;
+  border: 2px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background-color: var(--bg-secondary-themed);
+  transition: border-color 0.25s;
+}
+
+.latex-practice-panel-own {
+  border-style: dashed;
+  background-color: var(--bg-primary-themed);
+}
+
+.latex-practice-panel-label {
+  padding: var(--spacing-04) var(--spacing-05) 0;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  line-height: var(--line-height-01);
+}
+
+.latex-practice-panel-math {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: var(--spacing-04) var(--spacing-06) var(--spacing-06);
+  font-size: 1.75rem;
+  overflow: hidden;
+}
+
+.latex-practice-unfinished {
+  opacity: 0.6;
+}
+
+.latex-practice-relation {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-full);
+  color: var(--content-secondary-themed);
+  background-color: var(--bg-primary-themed);
+}
+
+.latex-practice-play-solved {
+  .latex-practice-panel {
+    border-style: solid;
+    border-color: var(--latex-practice-green);
+  }
+
+  .latex-practice-relation {
+    color: var(--bg-primary-themed);
+    border-color: var(--latex-practice-green);
+    background-color: var(--latex-practice-green);
+    animation: latex-practice-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
+}
+
+.latex-practice-typing {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--border-radius-base);
+}
+
+.latex-practice-typing .latex-practice-input {
+  // smaller letters make a phone zoom in
+  font-size: var(--font-size-03);
+  line-height: var(--line-height-03);
+  font-family: var(--font-mono, monospace);
+  resize: none;
+  color: var(--content-primary-themed);
+  background-color: var(--bg-primary-themed);
+}
+
+.latex-practice-meter {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  transform-origin: left;
+  background-color: var(--latex-practice-green);
+  transition: transform 0.25s;
+  pointer-events: none;
+}
+
+.latex-practice-keys {
+  display: none;
+  gap: var(--spacing-02);
+}
+
+.latex-practice-key {
+  flex: 1 1 auto;
+  min-width: 34px;
+  height: 40px;
+  padding: 0 var(--spacing-02);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  font-family: var(--font-mono, monospace);
+  text-align: center;
+  touch-action: manipulation;
+  background-color: var(--bg-secondary-themed);
+
+  &:active {
+    background-color: var(--bg-tertiary-themed);
+  }
+}
+
+.latex-practice-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+}
+
+.latex-practice-message {
+  flex: 1;
+  min-height: var(--line-height-02);
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+}
+
+.latex-practice-play-solved .latex-practice-message {
+  font-weight: bold;
+  color: var(--content-positive-themed);
+}
+
+.latex-practice-result,
+.latex-practice-hint {
+  padding: var(--spacing-05) var(--spacing-06);
+  border-radius: var(--border-radius-large);
+  animation: latex-practice-rise 0.25s ease-out;
+}
+
+.latex-practice-result {
+  display: flex;
+  gap: var(--spacing-05);
+  background-color: color-mix(
+    in srgb,
+    var(--latex-practice-green) 14%,
+    transparent
+  );
+
+  code {
+    font-size: var(--font-size-03);
+  }
+
+  p {
+    margin: var(--spacing-02) 0 0;
+    font-size: var(--font-size-02);
+    line-height: var(--line-height-02);
+  }
+}
+
+.latex-practice-result-icon {
+  flex-shrink: 0;
+  margin-top: var(--spacing-01);
+  color: var(--content-positive-themed);
+}
+
+.latex-practice-hint {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  background-color: color-mix(
+    in srgb,
+    var(--latex-practice-blue) 12%,
+    transparent
+  );
+}
+
+.latex-practice-hint-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.4fr);
+  gap: var(--spacing-02) var(--spacing-06);
+  align-items: center;
+}
+
+.latex-practice-hint-example {
+  max-width: 180px;
+}
+
+.latex-practice-hint-note {
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+}
+
+.latex-practice-answer {
+  padding-top: var(--spacing-04);
+  border-top: 1px solid var(--border-divider-themed);
+}
+
+// Sprint
+
+.latex-practice-hud {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-05);
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.latex-practice-time {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-02);
+  min-width: 68px;
+  font-size: var(--font-size-04);
+  font-variant-numeric: tabular-nums;
+}
+
+.latex-practice-time-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--border-radius-full);
+  background-color: var(--bg-tertiary-themed);
+
+  > span {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    background-color: var(--latex-practice-blue);
+    transition: transform 0.2s linear;
+  }
+}
+
+.latex-practice-time-short {
+  color: var(--content-danger-themed);
+
+  + .latex-practice-time-bar > span {
+    background-color: var(--latex-practice-red);
+  }
+}
+
+.latex-practice-combo {
+  padding: var(--spacing-01) var(--spacing-04);
+  border-radius: var(--border-radius-full);
+  background-color: color-mix(
+    in srgb,
+    var(--latex-practice-yellow) 22%,
+    transparent
+  );
+  animation: latex-practice-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.latex-practice-points {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+.latex-practice-gained {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 100%;
+  color: var(--content-positive-themed);
+  opacity: 0;
+  animation: latex-practice-gain 1.1s ease-out;
+}
+
+// The end of a level, a sprint or the day
+
+.latex-practice-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-06);
+  min-height: 480px;
+  max-width: 520px;
+  margin: 0 auto;
+  text-align: center;
+
+  > h3 {
+    font-size: var(--font-size-06);
+    line-height: var(--line-height-05);
+  }
+
+  > p {
+    margin: 0;
+    color: var(--content-secondary-themed);
+  }
+
+  > .latex-practice-stars {
+    gap: var(--spacing-04);
+
+    svg {
+      animation: latex-practice-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1)
+        backwards;
+
+      &:nth-of-type(2) {
+        animation-delay: 0.15s;
+      }
+
+      &:nth-of-type(3) {
+        animation-delay: 0.3s;
+      }
+    }
+  }
+}
+
+.latex-practice-end-icon {
+  color: var(--latex-practice-green);
+}
+
+.latex-practice-icon-sprint {
+  color: var(--latex-practice-yellow);
+}
+
+.latex-practice-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--spacing-05);
+}
+
+.latex-practice-score {
+  font-size: var(--font-size-11);
+  line-height: 1;
+  font-weight: bold;
+  color: var(--content-primary-themed);
+  animation: latex-practice-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.latex-practice-rules {
+  margin: 0;
+  padding-inline-start: var(--spacing-07);
+  text-align: start;
+
+  li + li {
+    margin-top: var(--spacing-03);
+  }
+}
+
+.latex-practice-share {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-05);
+  width: 100%;
+
+  pre {
+    width: 100%;
+    margin: 0;
+    padding: var(--spacing-06);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-large);
+    font-family: inherit;
+    font-size: var(--font-size-03);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--content-primary-themed);
+    background-color: var(--bg-secondary-themed);
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.latex-practice-skipped {
+  width: 100%;
+  text-align: start;
+
+  summary {
+    min-height: 32px;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-direction: column;
+    padding: var(--spacing-04) 0;
+    border-top: 1px solid var(--border-divider-themed);
+
+    > span {
+      color: var(--content-secondary-themed);
+      font-size: var(--font-size-02);
+    }
+  }
+}
+
+// On a phone the game takes the whole part of the page above the keyboard
+
+@media (width <= 767.98px), (height <= 499.98px) and (pointer: coarse) {
+  .latex-practice {
+    overflow: hidden;
+
+    .modal-dialog {
+      max-width: none;
+      height: var(--latex-practice-height, 100dvh);
+      margin: var(--latex-practice-top, 0) 0 0;
+    }
+
+    .modal-content {
+      height: 100%;
+      border: 0;
+      border-radius: 0;
+
+      > .focus-trap-container {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        min-height: 0;
+      }
+    }
+
+    .modal-header {
+      padding: var(--spacing-02) var(--spacing-05);
+    }
+  }
+
+  .latex-practice-body {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    padding: var(--spacing-05);
+    container: latex-practice / size;
+  }
+
+  .latex-practice-message {
+    font-size: var(--font-size-01);
+    line-height: var(--line-height-01);
+  }
+
+  .latex-practice-modes {
+    grid-template-columns: 1fr;
+  }
+
+  .latex-practice-mode {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--spacing-01) var(--spacing-05);
+    padding: var(--spacing-05);
+
+    > :not(.latex-practice-mode-icon) {
+      grid-column: 2;
+    }
+  }
+
+  .latex-practice-mode-icon {
+    grid-row: 1 / span 3;
+  }
+
+  .latex-practice-hero {
+    padding: var(--spacing-06) var(--spacing-04);
+  }
+
+  .latex-practice-hero-math {
+    font-size: 1.6rem;
+  }
+
+  .latex-practice-lesson li {
+    grid-template-columns: 116px 1fr;
+  }
+
+  .latex-practice-lesson-example {
+    font-size: 1.15rem;
+  }
+
+  .latex-practice-lesson-text {
+    padding: var(--spacing-04) var(--spacing-05);
+  }
+
+  .latex-practice-badges {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .latex-practice-play {
+    min-height: 100%;
+    gap: var(--spacing-04);
+  }
+
+  .latex-practice-panels {
+    flex: 1 0 auto;
+    grid-template-columns: 1fr;
+    grid-auto-rows: 1fr;
+    gap: var(--spacing-03);
+  }
+
+  .latex-practice-panel {
+    min-height: 84px;
+  }
+
+  .latex-practice-panel-label {
+    position: absolute;
+    padding: var(--spacing-02) var(--spacing-04);
+  }
+
+  .latex-practice-panel-math {
+    padding: var(--spacing-04) var(--spacing-05);
+    font-size: 1.2rem;
+  }
+
+  .latex-practice-relation {
+    width: 30px;
+    height: 30px;
+    margin: auto var(--spacing-04) auto auto;
+  }
+
+  // stays in sight when a hint is longer than the room above the keyboard
+  .latex-practice-actions {
+    position: sticky;
+    z-index: 1;
+    bottom: calc(-1 * var(--spacing-05));
+    margin: 0 calc(-1 * var(--spacing-05)) calc(-1 * var(--spacing-05));
+    padding: var(--spacing-03) var(--spacing-05) var(--spacing-05);
+    background-color: var(--bg-primary-themed);
+  }
+
+  .latex-practice-hint-command {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .latex-practice-hint-note {
+    grid-column: 1 / -1;
+  }
+
+  .latex-practice-dot {
+    width: 24px;
+  }
+
+  .latex-practice-end {
+    min-height: 100%;
+  }
+}
+
+// With the keyboard open a hint takes the place of the name, so that both
+// formulas, the box and the keys stay in sight
+@container latex-practice (height < 520px) {
+  .latex-practice-play-helped {
+    .latex-practice-dots,
+    .latex-practice-name {
+      display: none;
+    }
+
+    .latex-practice-panel {
+      min-height: 66px;
+    }
+
+    .latex-practice-panel-math {
+      padding-block: var(--spacing-02);
+      font-size: 1rem;
+    }
+
+    .latex-practice-hint {
+      max-height: 100px;
+      overflow-y: auto;
+      padding: var(--spacing-04) var(--spacing-05);
+    }
+  }
+}
+
+@media (width <= 767.98px), (pointer: coarse) {
+  .latex-practice-keys {
+    display: flex;
+  }
+}
+
+@keyframes latex-practice-pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+
+@keyframes latex-practice-rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+@keyframes latex-practice-drop {
+  from {
+    transform: translateY(-120%);
+  }
+}
+
+@keyframes latex-practice-gain {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .latex-practice *,
+  .latex-practice *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
