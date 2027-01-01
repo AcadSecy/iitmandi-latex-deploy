@@ -1,0 +1,145 @@
+// The player is a panel of the editor below the text. Its parts wrap by the
+// width of the editor, not of the window.
+.read-aloud-panel {
+  container: read-aloud / inline-size;
+}
+
+.read-aloud {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+  padding: var(--spacing-03) var(--spacing-04);
+  border-top: 1px solid var(--border-divider-themed);
+  background: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+}
+
+.read-aloud-buttons {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--spacing-02);
+}
+
+.read-aloud-place {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.read-aloud-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-full);
+  background: transparent;
+  color: inherit;
+
+  &:hover:not([aria-disabled='true']) {
+    background: var(--bg-secondary-themed);
+  }
+
+  &[aria-disabled='true'] {
+    color: var(--content-disabled-themed);
+    cursor: default;
+  }
+
+  .read-aloud-play &,
+  .read-aloud-play &:hover {
+    width: 40px;
+    height: 40px;
+    background: var(--bg-accent-01);
+    color: var(--content-primary-dark);
+  }
+}
+
+.read-aloud-position {
+  flex-shrink: 0;
+  color: var(--content-secondary-themed);
+  font-variant-numeric: tabular-nums;
+}
+
+.read-aloud-problem {
+  color: var(--content-danger-themed);
+}
+
+.read-aloud-choices {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  gap: var(--spacing-03);
+  min-width: 0;
+
+  .form-select {
+    min-height: 32px;
+    font-size: var(--font-size-02);
+  }
+
+  .read-aloud-speed {
+    flex: 0 0 auto;
+    width: 5.5rem;
+  }
+
+  .read-aloud-voice {
+    flex: 0 1 14rem;
+    min-width: 6rem;
+    text-overflow: ellipsis;
+  }
+}
+
+.read-aloud-icon {
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: var(--spacing-02);
+  color: var(--content-secondary-themed);
+}
+
+.read-aloud-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--spacing-02) 0;
+
+  p {
+    max-width: 44rem;
+    margin: var(--spacing-02) 0 0;
+    color: var(--content-secondary-themed);
+  }
+}
+
+.read-aloud-close {
+  align-self: flex-start;
+}
+
+@container read-aloud (width < 32rem) {
+  .read-aloud:has(.read-aloud-choices) {
+    flex-wrap: wrap;
+
+    .read-aloud-close {
+      order: 1;
+      margin-left: auto;
+    }
+
+    .read-aloud-choices {
+      order: 2;
+      flex-basis: 100%;
+    }
+
+    .read-aloud-voice {
+      flex: 1 1 auto;
+    }
+  }
+}
+
+// The sentence being read, in the text
+.ol-cm-read-aloud {
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--bg-accent-01) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bg-accent-01) 22%, transparent);
+}
