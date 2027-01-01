@@ -260,13 +260,13 @@ async function countUnfinishedPartsForUser(chunksRoot, userId) {
 }
 
 /**
- * Atomically creates `metaPath` on the first chunk or reads the existing
- * record created by an earlier chunk.
+ * Atomically creates `metaPath` on the first chunk (`created`) or reads the
+ * existing record created by an earlier chunk.
  *
  * @param {string} chunkDir
  * @param {string} userId
  * @param {number} total
- * @returns {Promise<{ userId: string, total: number } | null>}
+ * @returns {Promise<{ userId: string, total: number, created?: boolean } | null>}
  */
 async function ensureChunkMeta(chunkDir, userId, total) {
   const metaPath = Path.join(chunkDir, 'meta.json')
@@ -276,7 +276,7 @@ async function ensureChunkMeta(chunkDir, userId, total) {
     await fsPromises.writeFile(tempMetaPath, payload, { mode: 0o600 })
     try {
       await fsPromises.link(tempMetaPath, metaPath)
-      return { userId, total }
+      return { userId, total, created: true }
     } catch (linkErr) {
       const code = /** @type {NodeJS.ErrnoException} */ (linkErr)?.code
       if (code === 'EEXIST') {
@@ -288,7 +288,7 @@ async function ensureChunkMeta(chunkDir, userId, total) {
             flag: 'wx',
             mode: 0o600,
           })
-          return { userId, total }
+          return { userId, total, created: true }
         } catch (wxErr) {
           if (/** @type {NodeJS.ErrnoException} */ (wxErr)?.code === 'EEXIST') {
             return await readChunkMeta(metaPath)
@@ -559,11 +559,7 @@ export async function receiveUploadChunk(req, res, next) {
     }
     const { chunksRoot, chunkDir } = resolved
 
-    // undefined when the directory was already there
-    const createdDir = await fsPromises.mkdir(chunkDir, {
-      recursive: true,
-      mode: 0o700,
-    })
+    await fsPromises.mkdir(chunkDir, { recursive: true, mode: 0o700 })
     const meta = await ensureChunkMeta(chunkDir, userId, total)
     if (!meta) {
       return await fail(400, 'invalid_upload_metadata')
@@ -577,7 +573,7 @@ export async function receiveUploadChunk(req, res, next) {
     // Counted after this upload is registered, so that uploads started at the
     // same moment see each other.
     if (
-      createdDir &&
+      meta.created &&
       (await countUnfinishedPartsForUser(chunksRoot, userId)) >
         MAX_UNFINISHED_PARTS_PER_USER
     ) {

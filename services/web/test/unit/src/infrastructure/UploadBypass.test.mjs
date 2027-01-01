@@ -632,6 +632,45 @@ describe('UploadBypass', function () {
       )
     })
 
+    it('does not get round the limit with two first parts at once or a folder left behind', async function () {
+      const chunksRoot = Path.join(uploadDir, 'chunks')
+      const allowed = UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / 8
+      for (let i = 0; i < allowed; i++) {
+        const dir = Path.join(chunksRoot, crypto.randomUUID())
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(
+          Path.join(dir, 'meta.json'),
+          JSON.stringify({ userId: 'user-1', total: 8 })
+        )
+      }
+      const send = async (uploadId, index) => {
+        const res = makeRes()
+        const next = vi.fn()
+        await UploadBypass.receiveUploadChunk(
+          makeReq({
+            headers: {
+              [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+              [UPLOAD_CHUNK_INDEX_HEADER]: index,
+              [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+            },
+            file: makeTempFile('part'),
+          }),
+          res,
+          next
+        )
+        return next.mock.calls.length > 0 || res.statusCode === 429
+      }
+      const twice = crypto.randomUUID()
+      expect(await Promise.all([send(twice, '0'), send(twice, '1')])).toContain(
+        true
+      )
+      expect(fs.existsSync(Path.join(chunksRoot, twice))).toBe(false)
+      const leftBehind = crypto.randomUUID()
+      fs.mkdirSync(Path.join(chunksRoot, leftBehind))
+      expect(await send(leftBehind, '0')).toBe(true)
+      expect(fs.readdirSync(chunksRoot).length).toBe(allowed)
+    })
+
     it('rejects empty or oversized chunk files and unauthenticated requests', async function () {
       const emptyFile = makeTempFile('')
       const emptyRes = makeRes()
