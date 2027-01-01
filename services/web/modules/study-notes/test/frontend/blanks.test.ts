@@ -176,6 +176,32 @@ describe('course notes: notes with blanks', function () {
     )
   })
 
+  it('makes a file of a chapter in the appendix too', function () {
+    const notes = notesOf(
+      '\\section{One}\n\\emph{first}\n\\appendix\n\\section{Two}\n\\emph{second}\n\\bibliography{x}'
+    )
+    const [, two] = partsOf(notes)
+    expect(notes.body.slice(two.from, two.to)).to.equal(
+      '\\section{Two}\n\\emph{second}\n'
+    )
+  })
+
+  it('keeps the & of a matrix in braces while TeX chooses', function () {
+    const notes = notesOf(
+      '\\begin{align} A &= \\begin{pmatrix} 1 & 2 \\end{pmatrix} \\end{align}'
+    )
+    const file = blanksFile(notes, findBlanks(notes), null, WORDS)
+    // an & between \\if and \\fi would end the cell of the align
+    expect(file).to.include('\\expandafter\\@secondoftwo\\fi{#2}{%')
+    expect(file).not.to.match(/\\if\w+ ?#2/)
+  })
+
+  it('does not read a [ in an answer as the sign of its item', function () {
+    expect(make(notesOf('\\textbf{[0, 1] is closed} here.'))).to.include(
+      '  \\item {}[0, 1] is closed'
+    )
+  })
+
   it('sets the answers of slides on a slide', function () {
     const notes = notesOf(
       '\\begin{frame}{A}\\alert<2>{entropy}\\end{frame}',

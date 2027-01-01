@@ -170,18 +170,18 @@ export function partsOf({ body }: WholeNotes): Part[] {
     .map(({ at, title }, index) => ({
       title,
       from: at,
-      to: tops[index + 1]?.at ?? endOfText(scan),
+      to: tops[index + 1]?.at ?? endOfText(scan, at),
     }))
     .filter(({ from, to }) => environmentsMatch(scan.slice(from, to)))
 }
 
-/** Where the references or the appendix begin, or the end */
-function endOfText(scan: string) {
+/** Where the references or the appendix begin after a place, or the end */
+function endOfText(scan: string, from = 0) {
   const match =
     /\\(?:appendix|backmatter|bibliography(?:style)?|printbibliography|printindex)(?![a-zA-Z])|\\begin\s*\{thebibliography\}/.exec(
-      scan
+      scan.slice(from)
     )
-  return match ? match.index : scan.length
+  return match ? from + match.index : scan.length
 }
 
 function environmentsMatch(scan: string) {
@@ -686,7 +686,8 @@ export function blanksFile(
   const answers = inPart.map(({ answer, isMath }) =>
     isMath
       ? `  \\item $${answer.replace(/\s*\n\s*/g, ' ')}$`
-      : `  \\item ${answer.replace(/\s*\n\s*/g, ' ')}`
+      : // a [ would be read as the sign of the item
+        `  \\item ${answer[0] === '[' ? '{}' : ''}${answer.replace(/\s*\n\s*/g, ' ')}`
   )
   const list = ['\\begin{enumerate}', ...answers, '\\end{enumerate}']
   const answerPart =
@@ -723,13 +724,18 @@ export function blanksFile(
     `\\newif\\if${shows}`,
     `% ${words.show} \\${shows}true`,
     `\\${shows}false`,
-    `\\DeclareRobustCommand{\\${blank}}[2]{\\if${shows}#2\\else`,
+    // the answer stays in braces while TeX chooses, or the & of a matrix in it
+    // would end the cell of the align around it
+    '\\makeatletter',
+    `\\DeclareRobustCommand{\\${blank}}[2]{\\if${shows}\\expandafter\\@firstoftwo`,
+    '  \\else\\expandafter\\@secondoftwo\\fi{#2}{%',
     '  {\\ifmmode\\sbox0{$\\displaystyle #2$}\\else\\sbox0{#2}\\fi',
     '   \\dimen0=1.3\\wd0 \\advance\\dimen0 by 1.5em',
     '   \\ifdim\\dimen0>.7\\linewidth \\dimen0=.7\\linewidth\\fi',
     '   \\rule{0pt}{\\dimexpr\\ht0+1ex\\relax}%',
     '   \\rule[-.3ex]{\\dimen0}{.4pt}}%',
-    '  \\ensuremath{{}^{\\scriptscriptstyle #1}}\\fi}',
+    '  \\ensuremath{{}^{\\scriptscriptstyle #1}}}}',
+    '\\makeatother',
     '',
     '\\begin{document}',
     '\\emergencystretch=3em % long lines to fill in do not stick out',
