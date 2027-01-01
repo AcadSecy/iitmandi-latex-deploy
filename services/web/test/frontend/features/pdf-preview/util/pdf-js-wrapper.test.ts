@@ -77,6 +77,8 @@ describe('PDFJSWrapper document lifecycle', function () {
           PDFLinkService: FakePDFLinkService,
           LinkTarget: { BLANK: 2 },
           SpreadMode: { NONE: 0, EVEN: 2 },
+          PDFFindController: class {},
+          FindState: { FOUND: 0, NOT_FOUND: 1, WRAPPED: 2, PENDING: 3 },
         }
       }
       return originalLoad.call(this, request, parent, isMain)
@@ -104,6 +106,20 @@ describe('PDFJSWrapper document lifecycle', function () {
     container.appendChild(viewerEl)
     return new PDFJSWrapper(container)
   }
+
+  it('has no search when the server switches the tool off', function () {
+    expect(makeWrapper().search).not.to.equal(null)
+    const before = window.metaAttributesCache.get('ol-ExposedSettings')
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      ...before,
+      editorToolsOff: ['pdf-search'],
+    } as any)
+    try {
+      expect(makeWrapper().search).to.equal(null)
+    } finally {
+      window.metaAttributesCache.set('ol-ExposedSettings', before)
+    }
+  })
 
   it('destroys the previous document when it is replaced', async function () {
     const doc1 = makeFakeDoc(400)

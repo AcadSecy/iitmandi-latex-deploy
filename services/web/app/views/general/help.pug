@@ -4,6 +4,14 @@ block vars
 	- metadata = {title: 'Help'}
 	- isWebsiteRedesign = true
 
+block append css
+	each file in entrypointStyles('modules/landing-page/pages/help-page')
+		link(rel='stylesheet' href=file)
+
+block append foot-scripts
+	each file in entrypointScripts('modules/landing-page/pages/help-page')
+		script(type='text/javascript' nonce=scriptNonce src=file defer=deferScripts)
+
 block content
 	- const hasStorageQuota = settings.storageQuota && settings.storageQuota.defaultMB > 0
 	- const compileTimeoutSeconds = settings.defaultFeatures && settings.defaultFeatures.compileTimeout
@@ -50,6 +58,8 @@ block content
 			li: a(href='#first-project') Start in 5 minutes
 			li: a(href='#what-you-can-do') What you can do
 			li: a(href='#templates') Start from a template
+			if isToolOn('my-details')
+				li.help-contents-sub: a(href='#my-details') Your name in every template
 			li.help-contents-sub: a(href='#hindi') Hindi in a template
 			li.help-contents-sub: a(href='#arabic-urdu') Arabic and Urdu
 			li: a(href='#existing-work') Bring in existing work
@@ -67,12 +77,14 @@ block content
 			li.help-contents-sub: a(href='#plots') Plots
 			li.help-contents-sub: a(href='#diagrams') Commutative diagrams
 			li.help-contents-sub: a(href='#paste') Tables from Excel, pictures
+			if isToolOn('table-fit')
+				li.help-contents-sub: a(href='#table-fit') Make a table fit
 			li.help-contents-sub: a(href='#citations') Citations and cross references
 			li.help-contents-sub: a(href='#snippets') My snippets
 			li.help-contents-sub: a(href='#python') Run Python
 			if isToolOn('editor-toolbox')
 				li: a(href='#toolbox') Toolbox: find every tool
-			if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools'].some(isToolOn)
+			if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools', 'figure-grid', 'line-fit', 'equation-picture'].some(isToolOn)
 				li: a(href='#draw-and-calculate') Draw and calculate
 			if isToolOn('flowchart-maker')
 				li.help-contents-sub: a(href='#flowcharts') Flowcharts
@@ -84,6 +96,12 @@ block content
 				li.help-contents-sub: a(href='#matrices') Matrices and truth tables
 			if isToolOn('qr-code')
 				li.help-contents-sub: a(href='#qr-codes') QR codes
+			if isToolOn('figure-grid')
+				li.help-contents-sub: a(href='#figure-grid') Pictures side by side
+			if isToolOn('line-fit')
+				li.help-contents-sub: a(href='#line-fit') Line fit for lab readings
+			if isToolOn('equation-picture')
+				li.help-contents-sub: a(href='#equation-picture') Equation as a picture
 			if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
 				li: a(href='#study') Revise and practise
 			if isToolOn('revision-cards')
@@ -98,9 +116,21 @@ block content
 			li.help-contents-sub: a(href='#tidy') Tidy up
 			li.help-contents-sub: a(href='#word-count') Count words
 			li.help-contents-sub: a(href='#spelling') Spelling
+			if ['submit-check', 'section-words', 'writing-hints', 'read-aloud'].some(isToolOn)
+				li: a(href='#finish') Finish your report
+			if isToolOn('submit-check')
+				li.help-contents-sub: a(href='#submit-check') Ready to submit
+			if isToolOn('section-words')
+				li.help-contents-sub: a(href='#section-words') Words by section, and a goal
+			if isToolOn('writing-hints')
+				li.help-contents-sub: a(href='#writing-hints') Writing hints
+			if isToolOn('read-aloud')
+				li.help-contents-sub: a(href='#read-aloud') Read aloud
 			li: a(href='#pdf') The PDF
 			li.help-contents-sub: a(href='#pdf-view') View the PDF
 			li.help-contents-sub: a(href='#presenting') Give a talk
+			if isToolOn('slides-maker')
+				li.help-contents-sub: a(href='#slides-from-report') Slides from a report
 			li.help-contents-sub: a(href='#downloads') Download
 			li: a(href='#compile-errors') Fixing compile errors
 			li.help-contents-sub: a(href='#project-checks') Check the whole project
@@ -140,6 +170,12 @@ block content
 				nav.help-contents.help-contents-side(aria-labelledby='help-contents-title')
 					p#help-contents-title On this page
 					+helpContents
+				.help-source
+					button.btn.btn-link.btn-inline-link#source-toggle(
+						type='button'
+						aria-expanded='false'
+						aria-controls='source'
+					) Show the source
 				.help-article
 					h1 Help
 					p
@@ -181,6 +217,12 @@ block content
 						if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'matrix-tools'].every(isToolOn)
 							li
 								| <strong>Draw and calculate:</strong> #[a(href='#flowcharts') flowcharts], #[a(href='#circuits') circuits], #[a(href='#gantt-charts') work plans], and #[a(href='#matrices') matrices and truth tables] with every step.
+						if ['figure-grid', 'table-fit', 'line-fit'].every(isToolOn)
+							li
+								| <strong>For reports:</strong> #[a(href='#figure-grid') pictures side by side], #[a(href='#table-fit') tables that fit the page], and #[a(href='#line-fit') a line fit with error bars] from your lab readings.
+						if ['submit-check', 'section-words', 'writing-hints', 'slides-maker'].every(isToolOn)
+							li
+								| <strong>Finish:</strong> see #[a(href='#submit-check') what to look at before you submit], #[a(href='#section-words') the words in each section], #[a(href='#writing-hints') writing hints], and get #[a(href='#slides-from-report') slides from your report].
 						if ['revision-cards', 'project-map', 'latex-practice'].every(isToolOn)
 							li
 								| <strong>Revise and practise:</strong> turn notes into #[a(href='#revision-cards') revision cards and a formula sheet], see the #[a(href='#project-map') map of your project], and play #[a(href='#latex-practice') LaTeX practice].
@@ -233,6 +275,10 @@ block content
 					p
 						| These templates are drafts: the Institute has not yet approved any of them as an official format. The thesis, project report and resume templates follow the best sources available, not an official circular. Check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
 
+					if isToolOn('my-details')
+						h3.h4#my-details Your name and roll number in every template
+						p
+							| <strong>My details</strong>#{isToolOn('editor-toolbox') ? ', in the Toolbox,' : ' (press Ctrl+P and type its name)'} keeps your name, roll number, programme, supervisor and course. It shows every place where the template still has a sample name. Tick what you want and click <strong>Fill in</strong>. Press Ctrl+Z to take it back. Your details stay in this browser only. On a shared computer, click <strong>Clear</strong> when you are done.
 					h3.h4#hindi Hindi in a template
 					p
 						| The templates are in English and do not load Hindi fonts. To add a Hindi heading or paragraph, put these lines after <code>\documentclass</code>:
@@ -410,6 +456,13 @@ block content
 						li
 							| <strong>Insert › Figure</strong> takes a picture from your computer, from the project or from another project of yours. <strong>Insert › Table</strong> starts an empty table.
 
+					if isToolOn('table-fit')
+						h3.h4#table-fit Make a table fit
+						ul
+							li
+								| Is a table wider than the page, or longer? Put the cursor in it and choose <strong>Format › Make a table fit</strong>. You see how wide it is and the ways to make it fit: smaller type, text that breaks into lines, a turned page, or a table over several pages. The way that suits it best is marked.
+							li
+								| Compare the code before and after, and click <strong>Change the table</strong>. Press Ctrl+Z to take it back.
 					h3.h4#citations Citations and cross references
 					ul
 						li
@@ -436,9 +489,12 @@ block content
 								| Click a tool to open it. Press its star to keep it at the top.
 							li
 								| On a phone, open the menu with the small arrow at the top and choose <strong>Toolbox</strong>.
+							if isToolOn('help-search')
+								li
+									| <strong>Search the guide</strong>, also in the Toolbox, shows the answers of this page beside your document.
 						+helpFigure('toolbox', 358, 560, 'Toolbox panel with a search box and tiles for drawing, maths and study tools.', 'The Toolbox on the left of the editor.')
 
-					if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools'].some(isToolOn)
+					if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools', 'figure-grid', 'line-fit', 'equation-picture'].some(isToolOn)
 						h2.h3#draw-and-calculate Draw and calculate
 						p
 							| You find these tools #{isToolOn('editor-toolbox') ? 'in the Toolbox and ' : ''}under <strong>Insert › Draw and calculate</strong>. Each writes ordinary LaTeX where the cursor is.
@@ -489,6 +545,26 @@ block content
 						p
 							| For a poster or a slide: type a link, an email address or a short text, and choose the size. If the tool warns that the squares are too small, make the code larger or the text shorter. Scan the printed page with your own phone before you share it.
 
+					if isToolOn('figure-grid')
+						h3.h4#figure-grid Pictures side by side
+						p
+							| Click two to six pictures of the project and put them in order. Give each one a caption, and one caption for all. Choose a layout: the page beside it shows how the figure will print. Refer to one picture with its own label, as in Figure 2(a).
+
+					if isToolOn('line-fit')
+						h3.h4#line-fit Line fit for lab readings
+						ul
+							li
+								| Paste your readings from Excel or Google Sheets, type them, or choose a .csv file of the project. Say which column is x, which is y and which is the error. Put units in the headings, as in <code>Time (s)</code>.
+							li
+								| You get the plot with error bars, the slope and the intercept with their uncertainties, and R². The tool can fit a straight line, a line through the origin, a power law or an exponential. It marks readings far from the line and never removes one.
+							li
+								| <strong>Insert</strong> puts the figure in your report. You can add a sentence or a table with the results.
+						+helpFigure('line-fit', 1000, 653, 'Line fit window with a table of readings, a plot with error bars and the best line, and the slope and intercept with uncertainties.', 'Lab readings with the best line.')
+
+					if isToolOn('equation-picture')
+						h3.h4#equation-picture Equation as a picture
+						p
+							| Put the cursor in a formula and open <strong>Equation as a picture</strong>#{isToolOn('editor-toolbox') ? ' in the Toolbox' : ': press Ctrl+P and type its name'}. Choose the size, the colour and the background, then copy the picture into a slide or a chat, or download it as PNG or SVG. Your document stays as it is.
 					if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
 						h2.h3#study Revise and practise
 						p
@@ -551,6 +627,8 @@ block content
 					h3.h4#word-count Count words
 					p
 						| <strong>File › Word count</strong> counts the words in the text, the headings, the captions and the footnotes. To count only a part, such as the abstract, select it first.
+						if isToolOn('section-words')
+							|  For each chapter on its own, see #[a(href='#section-words') Words by section].
 
 					h3.h4#spelling Spelling
 					ul
@@ -559,10 +637,43 @@ block content
 						li
 							| Choose the language under <strong>Settings › Spelling and language</strong>. <strong>Edit</strong> next to <strong>Dictionary</strong> shows the words you added. They count in all your projects.
 
+					if ['submit-check', 'section-words', 'writing-hints', 'read-aloud'].some(isToolOn)
+						h2.h3#finish Finish your report
+						p
+							| These tools look through the whole project. #{isToolOn('editor-toolbox') ? 'Open one from the Toolbox, or press' : 'To open one, press'} Ctrl+P and type its name.
+
+					if isToolOn('submit-check')
+						h3.h4#submit-check Ready to submit
+						ul
+							li
+								| One list of what may have been forgotten: sample text from the template, notes to yourself, question marks in place of a number, missing pictures, empty sections, and lines that stick out into the margin.
+							li
+								| Click a line to go to the place. Correct it, then click <strong>Back to the list</strong>. If something is right as it stands, click <strong>Fine as it is</strong>.
+							li
+								| You can set the most pages and the most words in the abstract that are allowed. The tool never changes your text, and it does not know the rules of your department.
+						+helpFigure('submit-check', 800, 692, 'Ready to submit window with the number of things to look at, and a list of places with a button for each.', 'What to look at before you hand in a report.')
+
+					if isToolOn('section-words')
+						h3.h4#section-words Words by section, and a goal
+						p
+							| See how many words each chapter and section has. The flag beside a part sets a limit, such as 250 words for the abstract, or a goal. Give the whole document a goal and a due date, and you see how many words a day are left. New words are counted each time you open this window.
+
+					if isToolOn('writing-hints')
+						h3.h4#writing-hints Writing hints
+						p
+							| Lists repeated words, very long sentences, long phrases with a shorter form, British and American spelling in one text, and missing spaces. Click <strong>Change</strong> to correct a place in the open file, and press Ctrl+Z to take it back. You can switch off the kinds you do not want. It reads English only, and it is not a grammar checker.
+
+					if isToolOn('read-aloud')
+						h3.h4#read-aloud Read aloud
+						p
+							| When you hear your text, you notice mistakes that you read over. Select a part, or put the cursor where the reading should start, and choose <strong>Read aloud</strong>. The sentence you hear is marked in the text. Only the voices on your own device are used, so your text is not sent anywhere. If your device has no voice, add English or Hindi under <em>text to speech</em> in its settings.
 					h2.h3#pdf The PDF
 
 					h3.h4#pdf-view View the PDF
 					ul
+						if isToolOn('pdf-search')
+							li
+								| To find a word, click the magnifying glass above the PDF, or click the PDF and press Ctrl+F. All places are marked. Press Enter for the next one.
 						li
 							| Double-click a word in the PDF to go to it in the text. To go the other way, use the arrows on the line between the text and the PDF. The third button there makes the PDF follow your cursor.
 						li
@@ -584,6 +695,16 @@ block content
 							| While the presenter view is open, press B to make the projector black, and B again to go on.
 					+helpFigure('presenter-view', 1100, 700, 'Presenter view with the current slide, the next slide, a clock, and buttons for the previous slide, the next slide and a blank screen.', 'The presenter view, for your own screen.')
 
+					if isToolOn('slides-maker')
+						h3.h4#slides-from-report Slides from a report
+						ul
+							li
+								| <strong>Slides from this report</strong>#{isToolOn('editor-toolbox') ? ', in the Toolbox,' : ' (press Ctrl+P and type its name)'} suggests slides with the headings, key sentences, figures, tables and equations of your report. Tick the ones you want, change their titles and their order, and choose 5, 10 or 15 minutes.
+							li
+								| <strong>Make slides.tex</strong> adds a new file to the project and opens it. Your report does not change. While slides.tex is open, <strong>Recompile</strong> makes the slides. Open the report again to compile the report.
+							li
+								| It is a first version: shorten the sentences and add your own points.
+						+helpFigure('slides-maker', 1000, 603, 'Window with small pictures of the suggested slides, a choice of length, shape and theme, and the settings of one slide.', 'Slides suggested from a report.')
 					h3.h4#downloads Download
 					ul
 						li
@@ -835,6 +956,9 @@ block content
 							| Only you and the people you share a project with see it in their project list. The administrators of the site can open a project when they need to, for example to solve a problem you reported.
 						li
 							| The spelling checker, the word count, the equation editor and Python work in your browser.
+						if isToolOn('editor-toolbox')
+							li
+								| Flowcharts, line fits, writing hints and the other tools for drawing, studying and checking work in your browser too, and send your text nowhere. Your goals, your details under <strong>My details</strong> and what you marked as <em>fine as it is</em> are kept in this browser, and not on the server.
 						if hasAskAi && !hasManagedAskAi
 							li
 								| The editor sends your text to an outside service only if you do it yourself with <strong>Ask AI</strong>. See #[a(href='#ask-ai') Ask AI].
@@ -1182,3 +1306,12 @@ block content
 							| For questions, problems with your account, something that is broken or anything this page doesn't answer, contact the Institute's IT support team.
 					p.help-back-to-top
 						a(href='#main-content') Back to top
+
+	aside.landing-source#source(aria-label='LaTeX source of this page')
+		.landing-source-bar
+			strong LaTeX source
+			button.btn.btn-secondary.btn-sm#source-copy(type='button') Copy
+			button.btn.btn-secondary.btn-sm#source-close(type='button') Close
+		p This page, written as a LaTeX document. To compile it, put it in place of everything in main.tex of a blank project. On a laptop, click any part of the page to find its lines.
+		//- Filled in by modules/landing-page/frontend/js/pages/help-page.ts
+		pre#source-lines(tabindex='0' role='region' aria-label='LaTeX source')

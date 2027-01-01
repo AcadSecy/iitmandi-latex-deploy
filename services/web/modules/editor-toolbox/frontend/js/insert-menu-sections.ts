@@ -21,6 +21,8 @@ const sections: MenuSectionStructure[] = [
           'insert-matrix',
           'insert-truth-table',
           'insert-qr-code',
+          'insert-figure-grid',
+          'insert-line-fit',
         ],
       },
     ],

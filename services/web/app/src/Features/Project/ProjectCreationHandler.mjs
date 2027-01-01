@@ -88,9 +88,13 @@ async function createProjectFromSnippet(ownerId, projectName, docLines) {
 }
 
 async function createBasicProject(ownerId, projectName) {
-  const project = await _createBlankProject(ownerId, projectName)
-
   const docLines = await _buildTemplate('mainbasic.tex', ownerId, projectName)
+  // Hindi letters need a font that pdfLaTeX cannot load
+  const attributes = docLines.some(line => line.includes('\\devanagarifont'))
+    ? { compiler: 'xelatex' }
+    : {}
+  const project = await _createBlankProject(ownerId, projectName, attributes)
+
   await _createRootDoc(project, ownerId, docLines)
   await _addInstitutionLogo(project, ownerId)
 
@@ -356,11 +360,14 @@ async function _buildTemplate(templateName, userId, projectName) {
   const data = {
     app_name: Settings.appName,
     logo: Settings.institutionLogo?.fileName,
-    project_name: LatexHelper.escapeLatexText(projectName),
+    project_name: LatexHelper.printedName(projectName),
     user: {
-      first_name: LatexHelper.escapeLatexText(user?.first_name),
-      last_name: LatexHelper.escapeLatexText(user?.last_name),
+      first_name: LatexHelper.printedName(user?.first_name),
+      last_name: LatexHelper.printedName(user?.last_name),
     },
+    hindi: [projectName, user?.first_name, user?.last_name].some(
+      LatexHelper.hasDevanagari
+    ),
     year: new Date().getUTCFullYear(),
     month: MONTH_NAMES[new Date().getUTCMonth()],
   }

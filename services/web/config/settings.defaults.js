@@ -1244,6 +1244,30 @@ module.exports = {
         __dirname,
         '../modules/matrix-tools/frontend/js/components/matrix-tools-controller.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/read-aloud/frontend/js/components/read-aloud-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/figure-grid/frontend/js/components/figure-grid-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/table-fit/frontend/js/components/table-fit-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/my-details/frontend/js/components/my-details-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/line-fit/frontend/js/components/line-fit-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/equation-picture/frontend/js/components/equation-picture-controller.tsx'
+      ),
     ],
     pdfLogEntryHeaderActionComponents: [
       Path.resolve(
@@ -1345,6 +1369,26 @@ module.exports = {
       ),
       Path.resolve(
         __dirname,
+        '../modules/submit-check/frontend/js/components/submit-check-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/section-words/frontend/js/components/section-words-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/writing-hints/frontend/js/components/writing-hints-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/slides-maker/frontend/js/components/slides-maker-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/help-search/frontend/js/components/help-search-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
         '../modules/editor-toolbox/frontend/js/components/toolbox-commands.tsx'
       ),
     ],
@@ -1443,6 +1487,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/page-setup/frontend/js/format-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/table-fit/frontend/js/format-menu-sections.ts'
       ),
       Path.resolve(
         __dirname,
@@ -1604,6 +1652,17 @@ module.exports = {
     'revision-cards',
     'project-map',
     'latex-practice',
+    'read-aloud',
+    'figure-grid',
+    'table-fit',
+    'my-details',
+    'line-fit',
+    'equation-picture',
+    'submit-check',
+    'section-words',
+    'writing-hints',
+    'slides-maker',
+    'help-search',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',

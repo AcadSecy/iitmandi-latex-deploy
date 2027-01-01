@@ -15,6 +15,10 @@ export type PdfViewerControlsOverflowState = {
   bookmarksOpen: boolean
   bookmarksPanelId: string
   toggleBookmarks: () => void
+  searchBarId?: string
+  searchOpen?: boolean
+  /** Left out when the search is switched off */
+  toggleSearch?: () => void
   canInvertColors: boolean
   darkModePdf: boolean
   toggleDarkMode: () => void

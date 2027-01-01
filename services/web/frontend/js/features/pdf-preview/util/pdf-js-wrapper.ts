@@ -8,10 +8,13 @@ import {
   PDFLinkService,
   LinkTarget,
   SpreadMode,
+  type PDFFindController,
 } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import 'pdfjs-dist/web/pdf_viewer.css'
 import browser from '@/features/source-editor/extensions/browser'
 import { PDFFile } from '@ol-types/compile'
+import { isToolOn } from '../../../../../modules/editor-toolbox/frontend/js/tool-switch'
+import PdfSearch from './pdf-search'
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
 import { debugConsole } from '@/utils/debugging'
 
@@ -30,6 +33,8 @@ function cancelLoading(task: ReturnType<typeof loadPdfDocumentFromUrl> | null) {
 export default class PDFJSWrapper {
   public readonly viewer: PDFViewer
   public readonly eventBus: EventBus
+  /** Finds words in the PDF; null when the tool is switched off */
+  public readonly search: PdfSearch | null
   private readonly linkService: PDFLinkService
   private readonly pdfCachingTransportFactory: any
   private url?: string
@@ -49,18 +54,24 @@ export default class PDFJSWrapper {
       externalLinkRel: 'noopener',
     })
 
+    this.search = isToolOn('pdf-search') ? new PdfSearch(this.eventBus) : null
+
     // create the viewer
     this.viewer = new PDFViewer({
       container: this.container,
       eventBus: this.eventBus,
       imageResourcesPath,
       linkService: this.linkService,
+      findController: (this.search ?? undefined) as
+        | PDFFindController
+        | undefined,
       maxCanvasPixels: browser.safari ? 4096 * 4096 : 8192 * 8192, // default is 4096 * 4096, increased for better resolution at high zoom levels (but not in Safari, which struggles with large canvases)
       annotationMode: PDFJS.AnnotationMode.ENABLE, // enable annotations but not forms
       annotationEditorMode: PDFJS.AnnotationEditorType.DISABLE, // disable annotation editing
     })
 
     this.linkService.setViewer(this.viewer)
+    this.search?.setViewer(this.viewer)
 
     // PDF.js makes each page a named region. In a long document that is a list
     // of hundreds of landmarks, so keep the name but not the landmark.

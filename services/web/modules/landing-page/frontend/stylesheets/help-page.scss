@@ -1,0 +1,63 @@
+@use './source-pane';
+
+// A small link beside the title, which moves nothing else on the page
+.help-page {
+  position: relative;
+}
+
+.help-source {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+
+  button {
+    text-decoration: underline;
+  }
+}
+
+.landing-source {
+  // Above the navigation bar and the footer
+  z-index: 101;
+
+  p,
+  pre {
+    margin: 0;
+  }
+}
+
+@media (min-width: 1000px) {
+  .landing-source-open {
+    // Absolute, so the padding of the page does not make it narrower
+    .navbar-default {
+      width: calc(100% - min(46vw, 720px));
+    }
+
+    // One column with the folded contents, as on a narrow screen
+    .help-page {
+      display: block;
+    }
+
+    .help-contents-side {
+      display: none;
+    }
+
+    .help-contents-folded {
+      display: block;
+    }
+
+    .help-article {
+      columns: auto;
+    }
+
+    .help-article :is(h1, h2, h3, p, li, pre, figure) {
+      cursor: pointer;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-source {
+    transition-duration: 0.01ms;
+  }
+}

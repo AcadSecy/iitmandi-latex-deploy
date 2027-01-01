@@ -76,6 +76,10 @@ export const GUIDE_PICTURES = [
   // the one in use shows a thesis of eight chapters
   { name: 'project-map', width: 1100, height: 688 },
   { name: 'latex-practice', width: 800, height: 502 },
+  { name: 'line-fit', width: 1000, height: 653 },
+  // the two in use show a longer lab report
+  { name: 'submit-check', width: 800, height: 692 },
+  { name: 'slides-maker', width: 1000, height: 603 },
 ]
 
 const VIEWPORT = { width: 1280, height: 800 }
@@ -1233,6 +1237,53 @@ async function main() {
         await page.waitForTimeout(800)
         await saveClip(
           'latex-practice',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await page.keyboard.press('Escape')
+      })
+
+      await capture('line-fit', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await openTool(page, 'Line fit')
+        const modal = page.getByRole('dialog').first()
+        await modal.getByRole('button', { name: 'Example' }).click()
+        await page.waitForTimeout(1000)
+        await saveClip(
+          'line-fit',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
+      })
+
+      await capture('submit-check', async () => {
+        await openEditor(page, base, projectId)
+        await openTool(page, 'Ready to submit')
+        await page.waitForTimeout(3000)
+        const modal = page.getByRole('dialog').first()
+        await saveClip(
+          'submit-check',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await page.keyboard.press('Escape')
+      })
+
+      await capture('slides-maker', async () => {
+        await openEditor(page, base, projectId)
+        await openTool(page, 'Slides from this report')
+        await page.waitForTimeout(3000)
+        const modal = page.getByRole('dialog').first()
+        await saveClip(
+          'slides-maker',
           roundClip(
             await modal.locator('.modal-content').first().boundingBox()
           ),
