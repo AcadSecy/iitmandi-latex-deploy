@@ -1,0 +1,274 @@
+.slides-handout-dialog {
+  @media (width >= 768px) {
+    max-width: min(940px, 96vw);
+  }
+}
+
+#slides-handout-modal .modal-content > .focus-trap-container {
+  display: contents;
+}
+
+.slides-handout {
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--bg-accent-01);
+  }
+
+  legend {
+    float: none;
+    margin: 0 0 var(--spacing-03);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+  }
+}
+
+.slides-handout-main {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  gap: var(--spacing-08);
+}
+
+.slides-handout-deck {
+  display: block;
+  margin-bottom: var(--spacing-06);
+  font-weight: 600;
+
+  .form-select {
+    margin-top: var(--spacing-02);
+  }
+}
+
+.slides-handout-layouts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-04);
+
+  legend {
+    grid-column: 1 / -1;
+  }
+
+  label {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--spacing-05) var(--spacing-03) var(--spacing-04);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-large);
+    cursor: pointer;
+    gap: var(--spacing-04);
+    line-height: 1.3;
+    text-align: center;
+    transition: border-color 0.12s ease-out;
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+
+    &:has(input:checked) {
+      border-color: var(--bg-accent-01);
+      box-shadow: inset 0 0 0 1px var(--bg-accent-01);
+      font-weight: 600;
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: 2px;
+    }
+  }
+
+  // The whole card is the button
+  input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+  }
+}
+
+.slides-handout-icon {
+  width: auto;
+  max-width: 100%;
+  height: 84px;
+
+  .sheet {
+    fill: var(--bg-primary-themed);
+    stroke: var(--content-secondary-themed);
+    stroke-width: 3;
+  }
+
+  .slide {
+    fill: var(--bg-accent-01);
+  }
+
+  line {
+    stroke: var(--content-secondary-themed);
+    stroke-width: 3;
+  }
+}
+
+.slides-handout-checks {
+  margin-top: var(--spacing-06);
+
+  label {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    cursor: pointer;
+    gap: var(--spacing-04);
+  }
+}
+
+.slides-handout-note {
+  margin: var(--spacing-05) 0 0;
+  color: var(--content-secondary-themed);
+}
+
+.slides-handout-view {
+  position: sticky;
+  top: 0;
+}
+
+.slides-handout-sheet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: min(60vh, 31rem);
+  padding: var(--spacing-05);
+  border-radius: var(--border-radius-large);
+  background: var(--bg-tertiary-themed);
+}
+
+// A picture of printed paper: the same in both themes
+.slides-handout-page {
+  --paper: #fff;
+  --ink: #1b222c;
+  --slide-colour: #3333b3;
+  --soft: #c4c8d8;
+
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+  background: var(--paper);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 28%);
+
+  &[data-wide] {
+    width: 100%;
+    height: auto;
+  }
+
+  &[data-grey] {
+    --slide-colour: #4c4c4c;
+    --soft: #c8c8c8;
+  }
+
+  .slide {
+    fill: var(--paper);
+
+    &[data-frame] {
+      stroke: #808080;
+      stroke-width: 0.5;
+    }
+  }
+
+  .bar {
+    fill: var(--slide-colour);
+  }
+
+  .line {
+    fill: var(--soft);
+  }
+
+  line {
+    stroke: #a0a0a0;
+    stroke-width: 0.35;
+  }
+
+  text {
+    fill: var(--paper);
+    font-family: 'Latin Modern Sans', var(--bs-font-sans-serif);
+  }
+
+  .number {
+    fill: var(--ink);
+  }
+}
+
+.slides-handout-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--spacing-03);
+  color: var(--content-secondary-themed);
+  font-variant-numeric: tabular-nums;
+  gap: var(--spacing-03);
+
+  .btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+}
+
+.slides-handout-count {
+  flex: 1;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  text-align: left;
+}
+
+.slides-handout-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 12rem;
+  gap: var(--spacing-04);
+  text-align: center;
+
+  h3 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-04);
+  }
+
+  p {
+    max-width: 32rem;
+    margin: 0;
+    color: var(--content-secondary-themed);
+  }
+}
+
+@media (width <= 767px) {
+  .slides-handout-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-06);
+  }
+
+  .slides-handout-layouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .slides-handout-view {
+    position: static;
+  }
+
+  .slides-handout-sheet {
+    height: 24rem;
+  }
+
+  .slides-handout-count {
+    flex-basis: 100%;
+  }
+}
