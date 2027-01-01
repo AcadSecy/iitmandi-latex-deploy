@@ -245,7 +245,9 @@ export type FoundChart =
     }
 
 const BEFORE = {
-  resize: /\\resizebox\s*\{[^{}]*\}\s*\{[^{}]*\}\s*\{\s*$/,
+  // another size was set by hand and stays
+  resize:
+    /\\resizebox\s*(?:\{\\linewidth\}\s*\{!\}|\{!\}\s*\{0\.[79]\\textheight\})\s*\{\s*$/,
   center: /\\begin\{center\}\s*$/,
   figure: /\\begin\{figure\}\s*\[htbp\]\s*\\centering\s*$/,
 }
@@ -294,6 +296,21 @@ function surrounding(masked: string, name: string, at: number) {
   const end = `\\end{${name}}`
   const to = masked.indexOf(end, from)
   return to === -1 || to < at ? null : { from, to: to + end.length }
+}
+
+/**
+ * What a new chart at a place would stand in: a figure, or something else in
+ * which LaTeX allows no figure
+ */
+export function placeOf(doc: string, at: number): 'figure' | 'box' | 'text' {
+  const masked = maskComments(doc)
+  const isIn = (names: string[]) =>
+    names.some(name => {
+      const found = surrounding(masked, name, at - 1)
+      return found !== null && found.from < at && at < found.to
+    })
+  if (isIn(['figure', 'figure*', 'wrapfigure', 'subfigure'])) return 'figure'
+  return isIn(['table', 'table*', 'minipage', 'multicols']) ? 'box' : 'text'
 }
 
 const lineBounds = (doc: string, from: number, to: number) => {

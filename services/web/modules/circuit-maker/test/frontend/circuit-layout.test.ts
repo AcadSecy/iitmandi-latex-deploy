@@ -181,7 +181,9 @@ describe('circuit text', function () {
       ['10k', '10\\,\\mathrm{k}'],
       ['R_1/2', 'R_1/2'],
       ['LM741', '\\text{LM741}'],
-      ['5 V, 1 A', '5 V, 1 A'],
+      ['5 V, 1 A', '\\text{5 V, 1 A}'],
+      ['+5 V', '+5\\,\\mathrm{V}'],
+      ['\u00b115 V', '\\pm15\\,\\mathrm{V}'],
     ]) {
       expect(valueTex(typed), typed).to.equal(tex)
       expect(valueTex(typedText(tex)), typed).to.equal(
@@ -193,6 +195,11 @@ describe('circuit text', function () {
   it('writes words upright and other labels as math', function () {
     expect(textCode(labelTex('Load'))).to.equal('Load')
     expect(textCode(labelTex('output port 2'))).to.equal('output port 2')
+    expect(textCode(labelTex('To ADC'))).to.equal('To ADC')
+    expect(textCode(labelTex('230 V AC'))).to.equal('230 V AC')
+    expect(textCode(labelTex('5 V'))).to.equal('$5\\,\\mathrm{V}$')
+    expect(textCode(labelTex('V_'))).to.equal('$V$')
+    expect(textCode(labelTex('x, y'))).to.equal('$x, y$')
     expect(textCode(labelTex('RC'))).to.equal('$RC$')
     expect(textCode(labelTex('$R_1$'))).to.equal('$R_1$')
     expect(textCode(labelTex('50%'))).to.equal('$50\\%$')
@@ -200,10 +207,27 @@ describe('circuit text', function () {
   })
 
   it('refuses open braces, commands for files and letters without a name', function () {
-    for (const text of ['{', '}', '\\', 'a\\\\b', '\\write18', '\u0905']) {
+    for (const text of [
+      '{',
+      '}',
+      '\\',
+      'a\\\\b',
+      '\\write18',
+      '\u0905',
+      'V_a_b',
+    ]) {
       expect(isInvalidText(text), text).to.equal(true)
     }
-    for (const text of ['', 'R_{1}', '\\alpha', '\u03b1x', 'a, b']) {
+    for (const text of [
+      '',
+      'V_',
+      'x_i^2',
+      'V_in_1',
+      'R_{1}',
+      '\\alpha',
+      '\u03b1x',
+      'a, b',
+    ]) {
       expect(isInvalidText(text), text).to.equal(false)
     }
   })

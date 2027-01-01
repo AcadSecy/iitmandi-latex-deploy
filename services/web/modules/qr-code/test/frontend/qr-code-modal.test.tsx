@@ -53,6 +53,18 @@ describe('QrCodeModal', function () {
     )
   })
 
+  it('says when the text below needs another font', function () {
+    const { screen } = renderModal()
+    const type = (value: string) =>
+      fireEvent.change(screen.getByLabelText(t('qr_caption')), {
+        target: { value },
+      })
+    type('Scan \u2013 caf\u00e9')
+    expect(screen.queryByText(t('gantt_other_script'))).to.equal(null)
+    type('\u0939\u093f\u0902\u0926\u0940')
+    screen.getByText(t('gantt_other_script'))
+  })
+
   it('starts with the selected link', function () {
     const { insert } = renderModal({
       kind: 'link',

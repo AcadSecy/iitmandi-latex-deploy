@@ -123,6 +123,25 @@ describe('useInsertTool', function () {
     expect(view.state.doc.toString()).to.equal(MAIN)
   })
 
+  const places: [string, string, string][] = [
+    ['a comment', 'One % a re|mark\nTwo', 'One % a remark\nBLOCK\nTwo'],
+    ['a heading', '\\section{In|tro}\nTwo', '\\section{Intro}\nBLOCK\nTwo'],
+    ['inline math', 'So $a|+b$.\nTwo', 'So $a+b$\nBLOCK\n.\nTwo'],
+    ['display math', '\\[\n  a|+b\n\\]\nTwo', '\\[\n  a+b\n\\]\nBLOCK\nTwo'],
+    ['a percent sign', '50\\% of| it', '50\\% of\nBLOCK\n it'],
+    ['open braces', '{\\small|\nTwo}', '{\\small\nBLOCK\nTwo}'],
+  ]
+  for (const [name, before, after] of places) {
+    it(`does not break the text at ${name}`, function () {
+      const doc = before.replace('|', '')
+      setup({ doc, cursor: before.indexOf('|') })
+      ensureSyntaxTree(view.state, doc.length, 1000)
+      show()
+      insert('BLOCK')
+      expect(view.state.doc.toString()).to.equal(after)
+    })
+  }
+
   it('knows a chapter file without a preamble', function () {
     setup({ doc: '\\section{One}\n' })
     show()

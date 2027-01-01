@@ -1,7 +1,7 @@
-import { endOfEnvironment } from './notes-reader'
+import { endOfEnvironment, readGroup } from './notes-reader'
 import { asCommand, Macro, neededMacros } from './macros'
 import { headingFinder, Notes } from './cards'
-import { DISPLAY_MATH } from './latex-text'
+import { DISPLAY_MATH, withoutOverlays } from './latex-text'
 
 // Collects the displayed equations of the notes and writes the chosen ones as
 // a compact sheet: a complete LaTeX file with the project's own commands.
@@ -45,7 +45,7 @@ function cleanMath(tex: string, macros: Macro[]) {
       /^[a-zA-Z]+$/.test(name) &&
       /\\(?:tag|label|addtocounter|stepcounter)(?![a-zA-Z])/.test(body)
   )
-  let result = tex
+  let result = withoutOverlays(tex)
   for (const { name } of numbering) {
     result = result.replace(new RegExp(`\\\\${name}(?![a-zA-Z])`, 'g'), '')
   }
@@ -133,6 +133,8 @@ export function collectFormulas({ documents, macros }: Notes): Formula[] {
       const tex = inlineForm(environment, cleanMath(body, macros[index]))
       const id = sameFormula(tex)
       if (!id || formulas.has(id)) return
+      // one brace too many or too few would break the whole sheet
+      if (readGroup(`{${tex}}`, 0)?.next !== tex.length + 2) return
       formulas.set(id, {
         id,
         tex,
@@ -322,6 +324,30 @@ function neededColors(preamble: string, tex: string) {
     .map(([definition]) => definition.trim())
 }
 
+/** What the sheet needs to print letters such as those of Hindi */
+function scriptSetup(preamble: string) {
+  return Array.from(
+    preamble.matchAll(
+      /\\usepackage\s*(?:\[[^\]]*\]\s*)?\{(?:fontenc|inputenc|fontspec|polyglossia|babel)\}|\\(?:set(?:main|default|other)languages?|set(?:main|sans|mono)font|newfontfamily|babelprovide|babelfont)(?![a-zA-Z])\s*(?:\\[a-zA-Z]+|\{\\[a-zA-Z]+\})?(?:\s*\[[^\]]*\]|[ \t]*\{[^{}]*\})*/g
+    ),
+    ([line]) => line.trim()
+  )
+}
+
+/** The project's own units that a text uses */
+function neededUnits(preamble: string, tex: string) {
+  const units: string[] = []
+  for (const unit of preamble.matchAll(
+    /\\DeclareSIUnit\s*(?:\[[^\]]*\]\s*)?(?:\{\s*)?\\([a-zA-Z]+)(?:\s*\})?/g
+  )) {
+    const symbol = readGroup(preamble, unit.index + unit[0].length)
+    if (symbol && uses(unit[1]).test(tex)) {
+      units.push(preamble.slice(unit.index, symbol.next))
+    }
+  }
+  return units
+}
+
 /** The whole sheet as a LaTeX file */
 export function formulaSheet(
   notes: Notes,
@@ -384,6 +410,10 @@ export function formulaSheet(
       '\\ifPDFTeX\\else\\usepackage{unicode-math}\\fi'
     )
   }
+  const script = PRINTABLE.test(everything.replace(/\s/g, ' '))
+    ? []
+    : [...new Set(preambles.flatMap(scriptSetup))]
+  lines.push(...script)
   if (options.columns > 1) lines.push('\\usepackage{multicol}')
   lines.push('\\usepackage{adjustbox} % makes wide formulas fit')
 
@@ -415,6 +445,7 @@ export function formulaSheet(
   const first = macros.get(used[0]) ?? []
   const definitions = [
     ...new Set(colors),
+    ...new Set(preambles.flatMap(text => neededUnits(text, everything))),
     ...first.flatMap(macro => define(macro, false)),
   ]
   if (definitions.length > 0) {
@@ -451,8 +482,10 @@ export function formulaSheet(
   if (size) lines.push(size)
   const title = PRINTABLE.test(options.title) ? options.title.trim() : ''
   if (title) {
+    // a font for Hindi may have no Latin letters
+    const font = script.length > 0 ? '\\fontfamily{lmr}\\selectfont' : ''
     lines.push(
-      `\\begin{center}\\textbf{\\large ${escapeText(title)}}\\end{center}`
+      `\\begin{center}${font}\\textbf{\\large ${escapeText(title)}}\\end{center}`
     )
   }
   if (options.columns > 1) lines.push(`\\begin{multicols}{${options.columns}}`)

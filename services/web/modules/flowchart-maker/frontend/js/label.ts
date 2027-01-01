@@ -3,6 +3,7 @@
 // TeX will, so that the drawing in the dialog looks like the printed one.
 import { escapeLatex } from '@/features/source-editor/utils/escape-latex'
 import { isInvalidMath } from '../../../commutative-diagram/frontend/js/tikzcd-code'
+import { hasBadScript } from '../../../circuit-maker/frontend/js/bad-script'
 
 export type Piece = { math: boolean; text: string }
 type Word = Piece[]
@@ -12,6 +13,7 @@ const isBadMath = (math: string) => {
   const ends = math.match(/\\end\s*\{/g)?.length ?? 0
   return (
     math.trim() === '' ||
+    hasBadScript(math) ||
     // rows and columns only make sense in a matrix
     (begins === 0 && (isInvalidMath(math) || /(^|[^\\])&/.test(math))) ||
     begins !== ends ||

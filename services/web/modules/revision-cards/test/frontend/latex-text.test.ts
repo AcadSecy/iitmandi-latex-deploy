@@ -46,6 +46,12 @@ describe('revision cards: LaTeX text', function () {
     ])
   })
 
+  it('leaves the steps of slides out of formulas', function () {
+    expect(parseLatexText('$a \\pause = \\alert<2>{b}$')).to.deep.equal([
+      paragraph({ type: 'math', tex: 'a   =  b' }),
+    ])
+  })
+
   it('takes displayed formulas out of the paragraph, without labels', function () {
     expect(
       parseLatexText(

@@ -299,4 +299,12 @@ describe('CircuitModal', function () {
     second.press(t('circuit_maker_starter_rc'))
     expect(second.code()).to.include('[european]')
   })
+
+  it('keeps the direction of a source when the symbols change', function () {
+    const { press, code } = open()
+    press(t('circuit_maker_starter_rc'))
+    press(t('circuit_maker_style_european'))
+    // the circle with a line through it has no + side of its own
+    expect(code()).to.match(/to\[V, .*v\^?=~\]/)
+  })
 })

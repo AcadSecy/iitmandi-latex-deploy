@@ -308,6 +308,29 @@ describe('FlowchartModal', function () {
     expect(onCancel).to.have.been.calledOnce
   })
 
+  it('puts no figure in a figure or in a box', function () {
+    const first = renderModal({ place: 'figure' })
+    first.add('start', 'Begin')
+    first.screen.getByText(t('flowchart_keeps_figure'))
+    expect(first.code()).to.match(/^\\begin\{tikzpicture\}/)
+    cleanup()
+    const second = renderModal({ place: 'box' })
+    second.add('start', 'Begin')
+    expect(second.code()).to.match(/^\\begin\{center\}/)
+  })
+
+  it('leaves the focus where the person went from a label', async function () {
+    const { add, editor, screen, drawn } = renderModal()
+    add('process')
+    const caption = screen.getByLabelText(t('flowchart_caption'))
+    fireEvent.change(editor(), { target: { value: 'Typed' } })
+    caption.focus()
+    await waitFor(() => expect(editor()).to.be.null)
+    drawn('process', 'Typed')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(document.activeElement).to.equal(caption)
+  })
+
   it('says when there is no preamble, a changed chart or a shrunk one', function () {
     const { screen } = renderModal({
       hasPreamble: false,

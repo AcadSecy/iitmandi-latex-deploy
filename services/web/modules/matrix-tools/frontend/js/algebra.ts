@@ -205,7 +205,14 @@ class Parser {
 
   // the text of a {group}, a (group) or one token
   group(open = '{', close = '}') {
-    if (this.peek() !== open) return this.take() || this.fail('unsupported')
+    if (this.peek() !== open) {
+      // without braces LaTeX takes one digit: \frac12x is \frac{1}{2}x
+      const digit = /^\d/.exec(this.text.slice(this.position))
+      if (!digit) return this.take() || this.fail('unsupported')
+      this.position++
+      this.skip()
+      return digit[0]
+    }
     const start = this.position + 1
     let depth = 0
     for (let i = this.position; i < this.text.length; i++) {

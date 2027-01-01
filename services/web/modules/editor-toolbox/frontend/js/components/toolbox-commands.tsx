@@ -12,8 +12,10 @@ import { useAskAi } from '../../../../ask-ai/frontend/js/use-ask-ai'
 import { captureSelection } from '../../../../ask-ai/frontend/js/selection-target'
 import { isToolOn } from '../tool-switch'
 import { TOOLBOX_TAB } from '../toolbox-tab'
+import { retryImport } from '@/utils/retry-import'
+import DialogGuard from './dialog-guard'
 
-const ToolboxDialog = lazy(() => import('./toolbox-dialog'))
+const ToolboxDialog = lazy(() => retryImport(() => import('./toolbox-dialog')))
 
 // Always there, in focus mode too (mainEditorLayoutModals). Offers "Open the toolbox", and gives
 // a command to the tools that only have a button of their own.
@@ -114,18 +116,28 @@ function ToolboxCommands() {
 
   const [dialogUsed, setDialogUsed] = useState(false)
   if (showDialog && !dialogUsed) setDialogUsed(true)
+  const closeFailed = useCallback(() => {
+    setShowDialog(false)
+    setDialogUsed(false)
+  }, [])
 
   return (
     <>
       {dialogUsed && (
-        <Suspense fallback={null}>
-          <ToolboxDialog
-            show={showDialog}
-            onHide={close}
-            onRun={onRun}
-            onExited={onExited}
-          />
-        </Suspense>
+        <DialogGuard
+          tool="editor-toolbox"
+          title={t('toolbox')}
+          onClose={closeFailed}
+        >
+          <Suspense fallback={null}>
+            <ToolboxDialog
+              show={showDialog}
+              onHide={close}
+              onRun={onRun}
+              onExited={onExited}
+            />
+          </Suspense>
+        </DialogGuard>
       )}
       {askAiDialog}
     </>

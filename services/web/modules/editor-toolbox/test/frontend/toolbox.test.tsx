@@ -26,6 +26,8 @@ import {
   toggleFavourite,
 } from '../../frontend/js/memory'
 import ToolboxCommands from '../../frontend/js/components/toolbox-commands'
+import toolboxRailEntry from '../../frontend/js/toolbox-rail-entry'
+import { ToolbarMenuBar } from '@/features/ide-react/components/toolbar/menu-bar'
 import ToolboxDot from '../../frontend/js/components/toolbox-dot'
 import ToolboxPanel from '../../frontend/js/components/toolbox-panel'
 import ToolboxPointer, {
@@ -281,6 +283,28 @@ describe('toolbox', function () {
       renderCommands({ permissionsLevel: 'review' })
       expect(registry.has('toolbox-handwriting')).to.be.false
     })
+  })
+
+  it('is in the menu of a phone, which has no rail', async function () {
+    renderWithEditorContext(
+      <>
+        <Commands ids={TEX} handler={handler} />
+        <Phone />
+        <ToolboxCommands />
+        <ToolbarMenuBar mobile />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }))
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Toolbox (all tools)' })
+    )
+    const dialog = await screen.findByRole('dialog')
+    within(dialog).getByText('QR code')
+  })
+
+  it('loads the panel when its tab is opened', async function () {
+    renderWithEditorContext(<>{toolboxRailEntry.component}</>)
+    await screen.findByRole('searchbox')
   })
 
   describe('pointer', function () {

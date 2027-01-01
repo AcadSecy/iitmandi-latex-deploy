@@ -1,5 +1,10 @@
 import { expect } from 'chai'
-import { readLatexMatrices, readTable } from '../../frontend/js/matrix-input'
+import {
+  findSource,
+  findSourceAgain,
+  readLatexMatrices,
+  readTable,
+} from '../../frontend/js/matrix-input'
 
 const cells = (text: string) => readTable(text)?.cells ?? null
 
@@ -44,6 +49,19 @@ describe('matrix tools: reading matrices', function () {
     )
   })
 
+  it('reads Python and MATLAB input, not only what they print', function () {
+    expect(cells('np.array([[1, 2], [3, 4]])')).to.deep.equal(square)
+    expect(cells('A = [1 2; 3 4];')).to.deep.equal(square)
+    expect(cells('array([[1, 2],\n       [3, 4]], dtype=int8)')).to.deep.equal(
+      square
+    )
+  })
+
+  it('does not take a function apart at its comma', function () {
+    expect(cells('f(x, y)')).to.equal(null)
+    expect(cells('f(x, y), 2')).to.deep.equal([['f(x, y)', '2']])
+  })
+
   it('leaves a single entry alone', function () {
     for (const text of ['', ' ', '5', 'a_{1,2}', 'x + 1', '\\frac{1}{2}']) {
       expect(readTable(text), text).to.be.null
@@ -70,7 +88,8 @@ describe('matrix tools: reading matrices', function () {
       ['a_{11}', '\\&'],
     ])
     expect(a.brackets).to.equal('parentheses')
-    expect(a.exact).to.be.true
+    // the comment would get lost
+    expect(a.exact).to.be.false
     expect(text.slice(a.from, a.to)).to.match(/^\\begin[^]*\\end\{pmatrix\}$/)
     expect(b.cells).to.deep.equal([['5']])
     expect(b.brackets).to.equal('bars')
@@ -100,6 +119,39 @@ describe('matrix tools: reading matrices', function () {
     expect(exact('\\begin{smallmatrix}1&2\\end{smallmatrix}')).to.be.false
     expect(exact('\\begin{bmatrix*}[r]1&2\\end{bmatrix*}')).to.be.false
     expect(exact('\\begin{Bmatrix}1&2\\end{Bmatrix}')).to.be.true
+    // these would get lost
+    expect(exact('\\begin{pmatrix}1&2 % note\n\\\\3&4\\end{pmatrix}')).to.be
+      .false
+    expect(exact('\\begin{pmatrix}1\\\\[10pt]2\\end{pmatrix}')).to.be.false
+    expect(exact('\\begin{pmatrix}1\\\\[3pt]2\\end{pmatrix}')).to.be.true
+    expect(exact('\\begin{bmatrix}[c|c]1&2\\end{bmatrix}')).to.be.false
+    expect(exact('\\begin{array}{|cc}1&2\\end{array}')).to.be.false
+    expect(exact('\\left[\\begin{array}{c}1\\end{array}\\right)')).to.be.false
+  })
+
+  it('leaves alone what has cells over several columns', function () {
+    for (const body of [
+      '\\multicolumn{2}{c}{x} & 1 \\\\ 1 & 2 & 3',
+      '1 & 2 \\\\ \\hdotsfor{2}',
+      '1 & 2 \\cr 3 & 4',
+    ]) {
+      expect(
+        readLatexMatrices(`\\begin{array}{ccc}${body}\\end{array}`)
+      ).to.deep.equal([])
+    }
+  })
+
+  it('finds the matrix again when others typed before it', function () {
+    const doc = 'Text $\\begin{pmatrix} 1 \\end{pmatrix}$ end'
+    const at = doc.indexOf('1')
+    const source = findSource(doc, at, at)!
+    expect(findSourceAgain(doc, at, at, source.text)).to.equal(source.from)
+    expect(
+      findSourceAgain(`More. ${doc}`, at + 6, at + 6, source.text)
+    ).to.equal(source.from + 6)
+    expect(
+      findSourceAgain(doc.replace('1', '12'), at, at, source.text)
+    ).to.equal(null)
   })
 
   it('leaves out a matrix of matrices and a broken one', function () {

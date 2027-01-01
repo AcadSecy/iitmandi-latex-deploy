@@ -39,7 +39,8 @@ export function packageChanges(
  * the `preamble` changes, and where the cursor goes afterwards (the end of
  * the block, in the changed text). In a main file a cursor in the preamble
  * moves to the start of the document body, and a cursor after
- * \end{document} moves to just before it.
+ * \end{document} moves to just before it. In a comment it moves to the end
+ * of the line, so that the rest of the comment does not become text.
  */
 export function blockInsertion(
   doc: string,
@@ -60,6 +61,7 @@ export function blockInsertion(
   const lineStart = doc.lastIndexOf('\n', at - 1) + 1
   const newline = doc.indexOf('\n', at)
   const lineEnd = newline === -1 ? doc.length : newline
+  if (/^(?:[^\\%]|\\.)*%/.test(doc.slice(lineStart, at))) at = lineEnd
   const textBefore = doc.slice(lineStart, at).trim() !== ''
   const textAfter = doc.slice(at, lineEnd).trim() !== ''
   const insert =

@@ -27,6 +27,7 @@ block content
 	- const supportMailto = supportEmail ? 'mailto:' + encodeURIComponent(supportEmail).replace('%40', '@') : null
 	- const hasReportProblem = Boolean(supportEmail && settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem'))
 	- const isToolOn = name => !(settings.editorToolsOff || []).includes(name)
+	- const drawingsToReopen = [['flowchart-maker', 'a flowchart'], ['circuit-maker', 'a circuit'], ['gantt-chart', 'a work plan']].filter(([tool]) => isToolOn(tool)).map(([, name]) => name)
 	- const texLiveChoices = settings.allowedImageNames || []
 	- const sendsNoEmail = ExposedSettings.emailEnabled === false
 	- const auditLogDays = settings.retention && settings.retention.auditLogDays > 0 ? settings.retention.auditLogDays : null
@@ -427,7 +428,7 @@ block content
 					if isToolOn('editor-toolbox')
 						h2.h3#toolbox Toolbox: find every tool
 						p
-							| The toolbox icon on the left edge of the editor opens a list of all tools, from flowcharts to page setup.
+							| The toolbox icon on the left edge of the editor opens a list of all tools, from plots to page setup.
 						ul
 							li
 								| Type what you want to do, such as <em>line spacing</em>, <em>footnote</em> or <em>excel</em>. You get the right tool, or the lines of LaTeX to copy.
@@ -440,7 +441,9 @@ block content
 					if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools'].some(isToolOn)
 						h2.h3#draw-and-calculate Draw and calculate
 						p
-							| You find these tools in the Toolbox and under <strong>Insert › Draw and calculate</strong>. Each writes ordinary LaTeX where the cursor is. To change a flowchart, a circuit or a work plan later, put the cursor in it and open the same tool again. If you changed its LaTeX by hand in a way the tool cannot read, the tool says so and leaves it as it is.
+							| You find these tools #{isToolOn('editor-toolbox') ? 'in the Toolbox and ' : ''}under <strong>Insert › Draw and calculate</strong>. Each writes ordinary LaTeX where the cursor is.
+							if drawingsToReopen.length > 0
+								|  To change #{drawingsToReopen.join(' or ')} later, put the cursor in it and open the same tool again. If you changed its LaTeX by hand in a way the tool cannot read, the tool says so and leaves it as it is.
 
 					if isToolOn('flowchart-maker')
 						h3.h4#flowcharts Flowcharts
@@ -489,7 +492,7 @@ block content
 					if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
 						h2.h3#study Revise and practise
 						p
-							| These tools only read your project. Open them from the Toolbox, or press Ctrl+P and type their name.
+							| These tools never change your text. #{isToolOn('editor-toolbox') ? 'Open one from the Toolbox, or press' : 'To open one, press'} Ctrl+P and type its name.
 
 					if isToolOn('revision-cards')
 						h3.h4#revision-cards Revision cards and formula sheet
@@ -499,7 +502,7 @@ block content
 							li
 								| Give a definition a name in square brackets, as in <code>\begin{definition}[Prime number]</code>. The name is then on the front of the card.
 							li
-								| <strong>Formula sheet</strong> collects the displayed formulas of the project on one compact page. Tick the ones you want, then copy the LaTeX, download the file or add it to your project. Check the rules of your exam before you take it with you.
+								| <strong>Formula sheet</strong> collects the displayed formulas of the project in a few narrow columns, so that many fit on a page. Tick the ones you want, then copy the LaTeX, download the file or add it to your project. Check the rules of your exam before you take it with you.
 
 					if isToolOn('project-map')
 						h3.h4#project-map Project map

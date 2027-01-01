@@ -63,6 +63,13 @@ describe('matrix tools: entries', function () {
     }
   })
 
+  it('leaves upright text as it is', function () {
+    expect(tidyEntry('\\text{for } x')).to.equal('\\text{for } x')
+    expect(tidyEntry('\\text{a * b} + alpha')).to.equal(
+      '\\text{a * b} + \\alpha'
+    )
+  })
+
   it('refuses what would break the matrix or the document', function () {
     for (const text of [
       '\\frac{1}{2',
@@ -119,6 +126,12 @@ describe('matrix tools: calculating with letters', function () {
     for (const [typed, latex] of samples) {
       expect(calculated(typed), typed).to.equal(latex)
     }
+  })
+
+  it('takes one digit where LaTeX does', function () {
+    expect(polyLatex(parsePoly('\\frac12x'))).to.equal('\\frac{1}{2}x')
+    expect(polyLatex(parsePoly('\\sqrt2x'))).to.equal('\\sqrt{2}x')
+    expect(() => parsePoly('\\frac{1}23')).to.throw(EntryError)
   })
 
   it('refuses what can be read in two ways', function () {

@@ -4,6 +4,7 @@ import { tidyLayout } from '../../frontend/js/layout'
 import {
   findFlowchart,
   freeFigureLabel,
+  placeOf,
   pageArea,
   readPicture,
 } from '../../frontend/js/read-code'
@@ -70,6 +71,10 @@ describe('flowchart code', function () {
     expect(
       flowchartCode(small, { figure: { caption: ' ', label: '' } }, PAGE)
     ).to.not.match(/caption|label/)
+    // \ref would give the number of the section
+    expect(
+      flowchartCode(small, { figure: { caption: '', label: 'fig:x' } }, PAGE)
+    ).to.not.include('\\label')
     expect(flowchartCode(small, 'center', PAGE)).to.match(
       /^\\begin\{center\}[^]*\\end\{center\}$/
     )
@@ -308,6 +313,30 @@ describe('flowchart code', function () {
       expect(found.frame).to.equal('other')
       expect(doc.slice(found.from, found.to)).to.equal(code)
       expect(read(doc, 0).frame).to.equal('other')
+    })
+
+    it('keeps a size that somebody set by hand', function () {
+      const code = flowchartCode(small, 'bare', { ...PAGE, width: 2 })!
+      expect(code).to.include('\\resizebox{\\linewidth}{!}{%')
+      const all = read(code)
+      expect([all.from, all.to]).to.deep.equal([0, code.length])
+      const own = code.replace('{\\linewidth}', '{0.5\\linewidth}')
+      const found = read(own)
+      expect(own.slice(found.from, found.to)).to.match(
+        /^\\begin\{tikzpicture\}[^]*\\end\{tikzpicture\}$/
+      )
+    })
+
+    it('knows what a new chart would stand in', function () {
+      const at = (marked: string) =>
+        placeOf(marked.replace('¦', ''), marked.indexOf('¦'))
+      expect(at('a ¦ b')).to.equal('text')
+      expect(at('\\begin{figure}[h]\n¦\n\\end{figure}')).to.equal('figure')
+      expect(at('\\begin{figure*}\n¦\n\\end{figure*}')).to.equal('figure')
+      expect(at('\\begin{figure}x\\end{figure}¦')).to.equal('text')
+      expect(at('¦\\begin{figure}x\\end{figure}')).to.equal('text')
+      expect(at('% \\begin{figure}\n¦\n% \\end{figure}')).to.equal('text')
+      expect(at('\\begin{minipage}{5cm}¦\\end{minipage}')).to.equal('box')
     })
 
     it('says when it was changed, and leaves other pictures alone', function () {

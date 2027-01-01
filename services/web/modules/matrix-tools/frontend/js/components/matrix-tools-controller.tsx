@@ -1,17 +1,16 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EditorState } from '@codemirror/state'
 import { retryImport } from '@/utils/retry-import'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
-import { mathAncestorNode } from '@/features/source-editor/utils/tree-operations/math'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
 import { useInsertTool } from '../../../../editor-toolbox/frontend/js/use-insert-tool'
 import {
   preambleChanges,
   PreambleNeeds,
 } from '../../../../editor-toolbox/frontend/js/preamble-needs'
-import { findSource } from '../matrix-input'
+import { afterMath } from '../../../../editor-toolbox/frontend/js/free-place'
+import { findSource, findSourceAgain } from '../matrix-input'
 import type { InsertedMatrix } from './matrix-modal'
 
 const MatrixModal = lazy(() => retryImport(() => import('./matrix-modal')))
@@ -21,16 +20,6 @@ const TruthTableModal = lazy(() =>
 
 const AMSMATH: PreambleNeeds = {
   packages: [{ name: 'amsmath', alternatives: ['mathtools'] }],
-}
-
-/** The position, or the end of the math that it is in */
-function afterMath(state: EditorState, position: number) {
-  let node = mathAncestorNode(state, position)
-  while (node && node.to > position) {
-    position = node.to
-    node = mathAncestorNode(state, position)
-  }
-  return position
 }
 
 // a table or display math can't go inside math
@@ -73,16 +62,19 @@ function MatrixToolsController() {
     ({ code, replaces, inMath }: InsertedMatrix) => {
       const source = start?.source
       if (replaces && source) {
-        const from = source.from + replaces.from
-        const to = source.from + replaces.to
         const doc = view.state.doc.toString()
-        const old = source.text.slice(replaces.from, replaces.to)
-        // somebody else may have changed the text in the meantime
-        if (doc.slice(from, to) === old) {
+        const { main } = view.state.selection
+        // somebody else may have typed in the meantime
+        const place = findSourceAgain(doc, main.from, main.to, source.text)
+        if (place !== null) {
           view.dispatch({
             changes: [
               ...preambleChanges(doc, AMSMATH),
-              { from, to, insert: code },
+              {
+                from: place + replaces.from,
+                to: place + replaces.to,
+                insert: code,
+              },
             ],
             userEvent: 'input.matrix-tools',
             scrollIntoView: true,
@@ -90,6 +82,10 @@ function MatrixToolsController() {
           close()
           return
         }
+        // the matrix was changed: it stays, and this one goes after the math
+        leaveMath(view)
+        insertBlock(`\\[\n${code}\n\\]`, AMSMATH)
+        return
       }
       if (!inMath) leaveMath(view)
       insertBlock(code, AMSMATH)

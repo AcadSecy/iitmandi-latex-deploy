@@ -165,7 +165,11 @@ export default function CircuitModal({
     window.setTimeout(() => canvas.current?.fit())
   }
   const setStyle = (style: SymbolStyle) => {
-    change(circuit => ({ ...circuit, style }))
+    change(circuit => ({
+      ...circuit,
+      style,
+      parts: circuit.parts.map(part => withDirection(part, style)),
+    }))
     if (!opened) customLocalStorage.setItem(STYLE_KEY, style)
   }
 

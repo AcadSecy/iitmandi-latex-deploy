@@ -21,6 +21,7 @@ import {
   MAX_LENGTH,
   MAX_SIZE,
   MIN_SIZE,
+  needsOtherFont,
   qrCode,
   QrInput,
   QrKind,
@@ -210,6 +211,11 @@ export default function QrCodeModal({
                 value={caption}
                 onChange={event => setCaption(event.target.value)}
               />
+              <div role="status">
+                {needsOtherFont(caption) && (
+                  <OLFormText>{t('gantt_other_script')}</OLFormText>
+                )}
+              </div>
             </OLFormGroup>
             <OLFormGroup controlId="qr-code-size">
               <OLFormLabel>{t('qr_size', { size })}</OLFormLabel>

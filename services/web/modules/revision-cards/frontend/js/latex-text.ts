@@ -270,6 +270,33 @@ export function withoutLabels(tex: string) {
   return tex.replace(/\\label\s*\{[^{}]*\}[ \t]*/g, '')
 }
 
+/**
+ * Takes out what shows a formula step by step on slides. Only beamer has
+ * these commands.
+ */
+export function withoutOverlays(tex: string) {
+  if (!/\\(?:pause|only|onslide|uncover|visible|alert)(?![a-zA-Z])/.test(tex)) {
+    return tex
+  }
+  const command =
+    /\\(?:pause(?![a-zA-Z])(?:\s*\[\d+\])?|(?:only|onslide|uncover|visible|alert)(?![a-zA-Z])\*?(?:\s*<[^<>]{0,30}>)?)/g
+  let result = ''
+  let done = 0
+  for (let match = command.exec(tex); match; match = command.exec(tex)) {
+    const from = command.lastIndex
+    const group = match[0].startsWith('\\pause') ? null : readGroup(tex, from)
+    result += tex.slice(done, match.index)
+    // one symbol for a power or an index, and a space for the command before
+    const inside = group ? tex.slice(group.start, group.end) : ''
+    result += /[_^]\s*$/.test(result)
+      ? `{${withoutOverlays(inside)}}`
+      : ` ${withoutOverlays(inside)}`
+    done = group?.next ?? from
+    command.lastIndex = done
+  }
+  return result + tex.slice(done)
+}
+
 function numberStyle(options: string): NumberStyle {
   if (/\\alph|\(?a[).]/.test(options)) return 'lower-alpha'
   if (/\\Alph|\(?A[).]/.test(options)) return 'upper-alpha'
@@ -404,7 +431,7 @@ class TextParser {
   }
 
   private math(tex: string, display: boolean) {
-    const clean = withoutLabels(tex).trim()
+    const clean = withoutOverlays(withoutLabels(tex)).trim()
     if (!clean) return
     if (display) this.block({ type: 'math', tex: clean })
     else this.line.push({ type: 'math', tex: clean })
