@@ -1,0 +1,359 @@
+.table-fit-dialog {
+  @media (width >= 992px) {
+    max-width: 960px;
+  }
+
+  // a code line or a caption never makes the dialog wider
+  .modal-content {
+    min-width: 0;
+  }
+}
+
+.table-fit-body {
+  color: var(--content-primary-themed);
+
+  p {
+    margin: 0 0 var(--spacing-03);
+  }
+
+  legend {
+    margin-bottom: var(--spacing-02);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+  }
+}
+
+.table-fit-heading {
+  margin: 0 0 var(--spacing-03);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-03);
+  font-weight: 600;
+  line-height: var(--line-height-03);
+  overflow-wrap: anywhere;
+}
+
+.notification + .table-fit-heading,
+[role='status'] + .table-fit-heading {
+  margin-top: var(--spacing-05);
+}
+
+.table-fit-quiet,
+.table-fit-line {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+}
+
+.table-fit-now {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacing-06);
+  align-items: center;
+  margin-bottom: var(--spacing-04);
+
+  .table-fit-picture {
+    width: auto;
+    height: 6.25rem;
+    max-width: 9rem;
+  }
+}
+
+.table-fit-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+  gap: var(--spacing-06);
+}
+
+.table-fit-ways {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+  min-width: 0;
+  margin: 0;
+}
+
+.table-fit-way {
+  position: relative;
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  gap: var(--spacing-05);
+  align-items: center;
+  margin: 0;
+  padding: var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .table-fit-picture {
+    justify-self: center;
+    width: auto;
+    height: 4.5rem;
+    max-width: 5.25rem;
+  }
+
+  &:hover {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  &[data-selected='true'] {
+    border-color: var(--bg-accent-01);
+    box-shadow: inset 0 0 0 1px var(--bg-accent-01);
+  }
+
+  &:focus-within:has(:focus-visible) {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 2px;
+  }
+
+  &[data-usable='false'] .table-fit-picture {
+    opacity: 0.35;
+  }
+}
+
+.table-fit-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.table-fit-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-03);
+  align-items: center;
+  font-weight: 600;
+}
+
+.table-fit-best {
+  padding: 0 var(--spacing-03);
+  border-radius: var(--border-radius-full);
+  background-color: var(--bg-accent-01);
+  color: var(--white);
+  font-size: var(--font-size-01);
+  line-height: 1.25rem;
+}
+
+.table-fit-suits {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+}
+
+.table-fit-verdict {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  &[data-good='true'] {
+    color: var(--content-positive-themed);
+  }
+}
+
+.table-fit-result {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  min-width: 0;
+}
+
+.table-fit-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-05);
+  min-width: 0;
+  margin: 0 0 var(--spacing-03);
+
+  legend {
+    float: none;
+  }
+
+  .form-check {
+    display: flex;
+    gap: var(--spacing-03);
+    align-items: center;
+    min-height: 32px;
+    margin: 0;
+  }
+}
+
+.table-fit-head-rows {
+  display: flex;
+  gap: var(--spacing-04);
+  align-items: center;
+  margin-bottom: var(--spacing-04);
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+
+  select {
+    width: 5rem;
+  }
+}
+
+.table-fit-code {
+  margin: 0 0 var(--spacing-04);
+
+  figcaption {
+    margin-bottom: var(--spacing-01);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+  }
+
+  pre {
+    max-height: 11rem;
+    margin: 0;
+    padding: var(--spacing-03) 0;
+    overflow: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.5;
+  }
+
+  span,
+  mark {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    padding: 0 var(--spacing-04);
+    border-left: 3px solid transparent;
+    color: inherit;
+    white-space: pre;
+  }
+
+  mark {
+    background-color: transparent;
+  }
+
+  .table-fit-before {
+    border-left-color: var(--content-danger-themed);
+    background-color: color-mix(
+      in srgb,
+      var(--content-danger-themed) 14%,
+      transparent
+    );
+  }
+
+  .table-fit-after {
+    border-left-color: var(--content-positive-themed);
+    background-color: color-mix(
+      in srgb,
+      var(--content-positive-themed) 16%,
+      transparent
+    );
+  }
+
+  .table-fit-same {
+    color: var(--content-secondary-themed);
+    font-style: italic;
+  }
+}
+
+.table-fit-name {
+  margin-right: var(--spacing-03);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.table-fit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: flex;
+    gap: var(--spacing-05);
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 40px;
+    padding: var(--spacing-03) var(--spacing-04);
+    border: 0;
+    border-bottom: 1px solid var(--border-divider-themed);
+    background: transparent;
+    color: var(--content-primary-themed);
+    text-align: left;
+    overflow-wrap: anywhere;
+
+    &:hover {
+      background-color: var(--bg-secondary-themed);
+    }
+  }
+
+  .table-fit-line {
+    flex: none;
+  }
+}
+
+.table-fit-choose {
+  width: auto;
+  min-width: 0;
+  max-width: 20rem;
+  margin-right: auto;
+}
+
+// Paper, so it looks the same in both themes
+.table-fit-picture {
+  display: block;
+
+  .table-fit-paper {
+    fill: var(--white);
+    stroke: var(--neutral-40);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .table-fit-text {
+    fill: var(--neutral-20);
+  }
+
+  .table-fit-table {
+    fill: var(--blue-10);
+    stroke: var(--blue-50);
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .table-fit-head {
+    fill: var(--blue-70);
+  }
+
+  .table-fit-cell {
+    fill: var(--blue-40);
+  }
+
+  .table-fit-over {
+    fill: var(--red-40);
+    opacity: 0.5;
+  }
+}
+
+@media (width <= 767px) {
+  .table-fit-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .table-fit-result {
+    position: static;
+  }
+
+  .table-fit-now {
+    gap: var(--spacing-05);
+
+    .table-fit-picture {
+      height: 6rem;
+      max-width: 7rem;
+    }
+  }
+
+  .table-fit-choose {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
