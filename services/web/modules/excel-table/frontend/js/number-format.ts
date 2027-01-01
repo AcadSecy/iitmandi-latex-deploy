@@ -153,11 +153,13 @@ export function generalNumber(value: number, width = 11): string {
   const size = Math.abs(value)
   if (size === 0) return '0'
   const room = Math.max(3, Math.min(11, Math.floor(width)) - sign.length)
-  if (
-    size >= 1e11 ||
-    size < 1e-9 ||
-    (size < 1e-4 && size.toPrecision(3).length > room)
-  ) {
+  // 5.67e-8 as 0.000000057 would be another number
+  const isTooLong = () => {
+    const [digits, exponent] = size.toExponential(5).split('e')
+    const count = digits.replace('.', '').replace(/0+$/, '').length
+    return count - Number(exponent) + 1 > room
+  }
+  if (size >= 1e11 || (size < 1e-4 && isTooLong())) {
     const [digits, exponent] = size
       .toExponential(Math.min(5, Math.max(0, room - 6)))
       .split('e')

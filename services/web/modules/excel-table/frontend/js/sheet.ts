@@ -116,6 +116,20 @@ export function finishedSheet(
     keptColumns.map(column => rows[row]?.[column])
   )
   const shownMerges: Range[] = []
+  // no program saves merged cells that overlap; a file made to do harm could
+  // have so many that the page stands still
+  const taken = new Uint8Array(kept.length * keptColumns.length)
+  let steps = 4 * taken.length
+  const isFree = ({ top, left, bottom, right }: Range) => {
+    for (let row = top; row <= bottom; row++) {
+      for (let column = left; column <= right; column++) {
+        if (steps-- <= 0 || taken[row * keptColumns.length + column]) {
+          return false
+        }
+      }
+    }
+    return true
+  }
   for (const { top, left, bottom, right } of merges) {
     if (top >= rowCount || left >= columnCount) continue
     const moved = {
@@ -125,6 +139,11 @@ export function finishedSheet(
       right: newColumn[Math.min(right + 1, columnCount)] - 1,
     }
     if (moved.bottom < moved.top || moved.right < moved.left) continue
+    if (!isFree(moved)) continue
+    for (let row = moved.top; row <= moved.bottom; row++) {
+      const from = row * keptColumns.length
+      taken.fill(1, from + moved.left, from + moved.right + 1)
+    }
     // the text of a merged cell whose first row or column is hidden
     shownRows[moved.top][moved.left] = rows[top]?.[left]
     for (let row = moved.top; row <= moved.bottom; row++) {

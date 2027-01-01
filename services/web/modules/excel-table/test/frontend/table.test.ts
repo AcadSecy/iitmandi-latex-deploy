@@ -3,6 +3,7 @@ import type { Cell, Range, Sheet } from '../../frontend/js/sheet'
 import {
   columnName,
   filledRange,
+  finishedSheet,
   rangeName,
   readRange,
   withWholeMerges,
@@ -155,6 +156,25 @@ describe('table from a spreadsheet', function () {
     ])
   })
 
+  it('leaves out merged cells that overlap, which would stop the page', function () {
+    const rows = Array.from({ length: 1000 }, () =>
+      Array.from({ length: 20 }, () => cell('a'))
+    )
+    const merges = [
+      merge(0, 0, 0, 1),
+      ...Array.from({ length: 50000 }, () => merge(0, 1, 999, 19)),
+      merge(1, 0, 1, 1),
+    ]
+    const start = performance.now()
+    const sheet = finishedSheet('S', rows, merges, new Set(), new Set(), {
+      isCut: false,
+      emptyFormulas: 0,
+    })
+    expect(performance.now() - start).to.be.below(1500)
+    expect(sheet.merges).to.deep.equal([merge(0, 0, 0, 1), merge(1, 0, 1, 1)])
+    expect(sheet.rows[5][5]?.text).to.equal('a')
+  })
+
   it('takes a part of a merged cell', function () {
     const sheet = sheetOf(
       [
@@ -198,6 +218,49 @@ describe('table from a spreadsheet', function () {
     for (const line of latex.split('\n')) expect(line.length).to.be.at.most(100)
     expect(tableNeeds(latex).packages!.map(({ name }) => name)).to.include(
       'array'
+    )
+  })
+
+  it('keeps a long title over several columns on the page', function () {
+    const title = 'Attendance of the students in the month of August '.repeat(3)
+    const rows = [
+      [title, null, null],
+      ['Roll', 'Name', 'Days'],
+      ['B1', 'Asha', 12],
+    ]
+    const latex = code(sheetOf(rows, [merge(0, 0, 0, 2)]))
+    const [, width] =
+      /\\multicolumn\{3\}\{>\{\\centering\\arraybackslash\}p\{([\d.]+)cm\}\}/.exec(
+        latex
+      )!
+    expect(Number(width)).to.be.within(5, 8)
+    // one that has room stays on one line
+    rows[0][0] = 'Attendance in August'
+    expect(code(sheetOf(rows, [merge(0, 0, 0, 2)]))).to.contain(
+      '\\multicolumn{3}{c}{Attendance in August}'
+    )
+    // and one that can not be divided is told
+    rows[0][0] = 'x'.repeat(200)
+    const sheet = sheetOf(rows, [merge(0, 0, 0, 2)])
+    expect(
+      makeTable(sheet, filledRange(sheet), OPTIONS, PAGE).tooWide
+    ).to.be.above(1.5)
+  })
+
+  it('gives a long text over few rows the room that it needs', function () {
+    const long = 'several words that are printed one after another '
+    const rows = (text: string) => [
+      ['a', 'b'],
+      [text, 'x'],
+      [null, 'y'],
+      ['c', 'z'],
+    ]
+    const merges = [merge(1, 0, 2, 0)]
+    expect(code(sheetOf(rows(long.repeat(2)), merges))).to.contain(
+      '\\multirow{2}{=}{'
+    )
+    expect(code(sheetOf(rows(long.repeat(6)), merges))).to.not.contain(
+      '\\multirow'
     )
   })
 

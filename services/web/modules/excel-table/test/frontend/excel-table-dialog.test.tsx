@@ -183,7 +183,7 @@ describe('ExcelTableDialog', function () {
     })
     await openProjectFile()
     expect(screen.queryByLabelText(t('excel_table_long'))).to.equal(null)
-    screen.getByText(t('excel_table_no_preamble'))
+    await screen.findByText(t('excel_table_no_preamble'))
     screen.getByText('\\usepackage{booktabs}')
   })
 

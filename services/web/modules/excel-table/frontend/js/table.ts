@@ -31,6 +31,10 @@ export type Placed = {
   isCovered: boolean
   /** The LaTeX of its text, without bold */
   latex: string
+  /** In centimetres, for a text over several columns that needs more lines */
+  width?: number
+  /** Its lines need more room than the rows that it goes over have */
+  isTall?: boolean
 }
 
 export type Column = {
@@ -266,11 +270,46 @@ export function makeTable(
       tooWide = (total + count * GAP) / page.columnWidth
     }
   }
+
+  // a title over several columns can be longer than they are
+  const widthOf = ({ width }: Column, column: number) =>
+    (width === null ? natural[column] : width * POINTS) + GAP
+  const whole = columns.reduce((sum, one, i) => sum + widthOf(one, i), 0)
+  for (const placed of rows.flat()) {
+    const { cell, column, columns: over, latex } = placed
+    if (over === 1 || !cell) continue
+    const own = columns
+      .slice(column, column + over)
+      .reduce((sum, one, i) => sum + widthOf(one, column + i), 0)
+    const free = page.columnWidth - (whole - own)
+    const text = textWidth(latex, { bold: cell.bold }) * scale + GAP
+    if (text <= Math.max(own, free)) continue
+    if (/\S\s+\S/.test(cell.text)) {
+      const width = Math.max(own, Math.min(free, 0.6 * page.columnWidth)) - GAP
+      placed.width = Math.floor((width / POINTS) * 10) / 10
+    } else {
+      tooWide = Math.max(tooWide ?? 0, (whole - own + text) / page.columnWidth)
+    }
+  }
+  for (const placed of rows.flat()) {
+    const width =
+      placed.columns === 1 ? columns[placed.column].width : placed.width
+    if (placed.rows === 1 || !width || !placed.cell) continue
+    const text = textWidth(placed.latex, { bold: placed.cell.bold }) * scale
+    // lines are never quite full
+    placed.isTall = (text * 1.1) / (width * POINTS) > placed.rows
+  }
   return { columns, rows, headRows, tooWide }
 }
 
 const IN = '    '
 const LETTERS: Record<Align, string> = { left: 'l', center: 'c', right: 'r' }
+
+const SIDES: Record<Align, string> = {
+  left: 'raggedright',
+  center: 'centering',
+  right: 'raggedleft',
+}
 
 const columnCode = ({ align, width }: Column) =>
   width === null
@@ -278,18 +317,24 @@ const columnCode = ({ align, width }: Column) =>
     : `>{\\raggedright\\arraybackslash}p{${width}cm}`
 
 function cellCode(placed: Placed, table: Table, lines: Lines) {
-  const { column, columns, rows, align, isCovered } = placed
+  const { column, columns, rows, align, isCovered, isTall } = placed
   let latex = fullLatex(placed)
   // below \\ a [ would be read as a distance
   if (column === 0 && /^[[*]/.test(latex)) latex = `{}${latex}`
-  if (rows > 1 && latex) {
-    const width = table.columns[column].width !== null && columns === 1
+  // \multirow would print a long text over the rows below it
+  if (rows > 1 && latex && !isTall) {
+    const width =
+      placed.width !== undefined ||
+      (table.columns[column].width !== null && columns === 1)
     latex = `\\multirow{${rows}}{${width ? '=' : '*'}}{${latex}}`
   }
   if (columns === 1 && !isCovered) return latex
   if (columns === 1) return ''
   const bar = lines === 'all' ? '|' : ''
-  const letter = `${column === 0 ? bar : ''}${LETTERS[align]}${bar}`
+  const kind = placed.width
+    ? `>{\\${SIDES[align]}\\arraybackslash}p{${placed.width}cm}`
+    : LETTERS[align]
+  const letter = `${column === 0 ? bar : ''}${kind}${bar}`
   return `\\multicolumn{${columns}}{${letter}}{${latex}}`
 }
 

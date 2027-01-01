@@ -48,10 +48,11 @@ function TablePreview({
   const shown = rows.slice(0, MOST_ROWS)
   const scale = { normal: 1, small: 0.9, footnotesize: 0.8 }[size]
   const style = (placed: Placed): CSSProperties => {
-    const { width } = columns[placed.column]
+    const width =
+      placed.columns === 1 ? columns[placed.column].width : placed.width
     return {
       textAlign: placed.align,
-      ...(width !== null && placed.columns === 1
+      ...(width
         ? { width: width * CM, minWidth: width * CM, whiteSpace: 'normal' }
         : {}),
     }

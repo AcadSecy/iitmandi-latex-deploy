@@ -4,7 +4,7 @@ import { FileProblem } from './sheet'
 export function parseXml(text: string): Element {
   // the parts of a spreadsheet have no definitions of their own; these could
   // make a short file grow without end
-  if (/<!(?:DOCTYPE|ENTITY)/i.test(text.slice(0, 4096))) {
+  if (/<!(?:DOCTYPE|ENTITY)/i.test(text)) {
     throw new FileProblem('damaged')
   }
   const { documentElement } = new DOMParser().parseFromString(

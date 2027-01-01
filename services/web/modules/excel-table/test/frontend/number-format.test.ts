@@ -118,6 +118,12 @@ describe('number formats of Excel', function () {
     expect(generalNumber(0.00001234)).to.equal('0.00001234')
     expect(generalNumber(0.00001234, 8.43)).to.equal('1.23E-05')
     expect(generalNumber(0.0005)).to.equal('0.0005')
+    // no digit of a very small number may be lost without a word
+    expect(generalNumber(5.67e-8)).to.equal('5.67E-08')
+    expect(generalNumber(-1.68e-8)).to.equal('-1.68E-08')
+    expect(generalNumber(5.5e-9)).to.equal('5.5E-09')
+    expect(generalNumber(2e-7)).to.equal('0.0000002')
+    expect(generalNumber(6.626e-34)).to.equal('6.626E-34')
     expect(shown(12, 'General" cm"')).to.equal('12 cm')
   })
 
