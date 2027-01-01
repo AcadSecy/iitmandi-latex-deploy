@@ -26,6 +26,15 @@ const balance = (text: string) =>
     0
   )
 
+describe('slides handout: slides with notes on a second screen', function () {
+  it('does not print a slide of the sheet before in an empty place', function () {
+    const code = handoutFile('talk.tex', 16 / 9, OPTIONS)
+    expect(code).to.contain(
+      '\\let\\csname pgfpages@p@#1@copy\\endcsname\\relax'
+    )
+  })
+})
+
 describe('slides handout: the paper', function () {
   for (const ratio of [4 / 3, 16 / 9, 1.25, 1.41]) {
     for (const layout of LAYOUTS) {

@@ -136,7 +136,10 @@ export function handoutFile(
   }
   lines.push(
     '  % \\putslide{number}{middle from the left}{middle from below}',
-    '  \\newcommand{\\putslide}[3]{\\pgfpageslogicalpageoptions{#1}{%',
+    '  % The first line forgets the screen for notes, which repeats a slide.',
+    '  \\newcommand{\\putslide}[3]{%',
+    '    \\expandafter\\let\\csname pgfpages@p@#1@copy\\endcsname\\relax',
+    '    \\pgfpageslogicalpageoptions{#1}{%',
     '    scale=2, border shrink=0pt, center=\\pgfpoint{#2}{#3},',
     `    resized width=${mm(width)}, resized height=${mm(height)},`,
     `    border code=${frames ? '\\ifslide{#1}{\\slideframe}' : ''}\\pgfusepath{discard}}}`,
