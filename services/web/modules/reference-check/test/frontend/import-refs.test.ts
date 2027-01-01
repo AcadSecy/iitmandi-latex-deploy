@@ -186,9 +186,24 @@ describe('check references: sources from other programs', function () {
       'a\\_b \\& 5\\% \\#1 \\$x \\{y\\} \\textbackslash{}z'
     )
     expect(escapeBib('<i>E. coli</i> in H<sub>2</sub>O &amp; x < y')).to.equal(
-      '\\emph{E. coli} in H\\textsubscript{2}O \\& x < y'
+      '\\emph{E. coli} in H\\textsubscript{2}O \\& x $<$ y'
     )
     expect(escapeBib('<i>open')).to.equal('\\emph{open}')
+    expect(escapeBib('10^6 ~5 \u03b1-helix \u2265 2')).to.equal(
+      '10\\textasciicircum{}6 \\textasciitilde{}5 $\\alpha$-helix $\\geq$ 2'
+    )
+  })
+
+  it('never writes a lone brace, which would swallow the next entries', function () {
+    for (const title of ['Sets { and more', 'Sets } and more', 'a } b { c']) {
+      const chosen = prepare(
+        read(`TY  - JOUR\nAU  - Rao, A\nTI  - ${title}\nPY  - 2020\nER  - `),
+        []
+      )
+      const whole = `${additionTo('', chosen, [])}\n@misc{next, title={X}}\n`
+      expect(readBib(whole, '').map(({ key }) => key)).to.have.length(2)
+      expect(parseBib(whole)).to.have.length(2)
+    }
   })
 
   it('writes entries that both readers read again', function () {

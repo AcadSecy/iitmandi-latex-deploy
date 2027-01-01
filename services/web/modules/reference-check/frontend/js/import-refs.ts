@@ -8,6 +8,10 @@ import {
 import { formatEntry } from '../../../bib-tidy/frontend/js/bib-format'
 import { plainText } from '../../../project-map/frontend/js/latex-scan'
 import { shortAuthors } from '../../../project-map/frontend/js/bib-scan'
+import {
+  INVISIBLE,
+  MATH_SIGNS,
+} from '../../../text-converter/frontend/js/signs'
 import { lostCapitals } from './capitals'
 import { BibFile, hasSmallTitle, normalDoi, workOf } from './checks'
 
@@ -36,23 +40,50 @@ const TAGS: Record<string, string> = {
   sup: '\\textsuperscript{',
 }
 
+/** Signs of a title that stop pdfLaTeX in text: Greek letters and a few more */
+const SIGNS =
+  /[\u0391-\u03c9\u2190\u2192\u2212\u221e\u223c\u2248\u2260\u2264\u2265]/g
+
+/** BibTeX counts a brace behind a backslash too: each needs its partner */
+function hasPairs(text: string) {
+  let depth = 0
+  for (const char of text) {
+    if (char === '{') depth++
+    else if (char === '}' && --depth < 0) return false
+  }
+  return depth === 0
+}
+
+const ESCAPES: Record<string, string> = {
+  '\\': '\\textbackslash{}',
+  '^': '\\textasciicircum{}',
+  '~': '\\textasciitilde{}',
+}
+const LONE_BRACES: Record<string, string> = {
+  '{': '\\textbraceleft{}',
+  '}': '\\textbraceright{}',
+}
+
 /** Words of other programs as BibTeX reads them */
 export function escapeBib(text: string) {
   const tags: string[] = []
+  const braces = hasPairs(text) ? {} : LONE_BRACES
+  const escapes: Record<string, string> = { ...ESCAPES, ...braces }
   const tex = text
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/[\\{}]/g, char =>
-      char === '\\' ? '\\textbackslash{}' : `\\${char}`
-    )
-    .replace(/[%&#_$]/g, char => `\\${char}`)
+    .replace(INVISIBLE, '')
+    .replace(/[\\{}^~%&#_$]/g, char => escapes[char] ?? `\\${char}`)
     .replace(/<(\/?)(i|em|sub|sup|b|strong|scp)>/gi, (_, close, name) => {
       const open = TAGS[name.toLowerCase()]
       if (close) return tags.pop() ?? ''
       tags.push(open ? '}' : '')
       return open ?? ''
     })
+    // the usual fonts print other signs for < and > in text
+    .replace(/[<>]/g, sign => `$${sign}$`)
+    .replace(SIGNS, sign => (MATH_SIGNS[sign] ? `$${MATH_SIGNS[sign]}$` : sign))
     .replace(/\s+/g, ' ')
     .trim()
   return tex + tags.join('')

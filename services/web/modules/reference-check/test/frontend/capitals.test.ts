@@ -80,4 +80,17 @@ describe('check references: capitals', function () {
     expect(calmedTitle('Landslides in the Himalaya and GPS')).to.equal(null)
     expect(calmedTitle('DNA RNA')).to.equal(null)
   })
+
+  it('keeps the braces of commands and formulas', function () {
+    const calm = (title: string) => calmedTitle(title)
+    expect(calm('GROWTH OF \\emph{E. COLI} \\& OTHERS IN {WATER}')).to.equal(
+      'Growth of \\emph{e. coli} \\& others in water'
+    )
+    expect(calm('MEASURING $\\mathrm{H_{2}O}$ AND $10^{12}$ IN SNOW')).to.equal(
+      'Measuring $\\mathrm{H_{2}O}$ and $10^{12}$ in snow'
+    )
+    expect(calm('{\\"U}BER STRA{\\ss}EN UND BERGE')).to.equal(
+      '{\\"U}ber stra{\\ss}en und berge'
+    )
+  })
 })

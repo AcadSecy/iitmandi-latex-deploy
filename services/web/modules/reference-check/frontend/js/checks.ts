@@ -279,22 +279,32 @@ export function checkPages(value: string) {
   return sign ? { why: 'sign' as const, better: bare } : null
 }
 
-/** Splits at commas that are in no braces */
-function byCommas(text: string) {
-  const parts = ['']
+/** Puts a sign in place of each group in braces, and the groups in a list */
+function withoutGroups(text: string, groups: string[]) {
+  let result = ''
   let depth = 0
-  for (const char of text) {
-    if (char === '{') depth++
-    else if (char === '}') depth--
-    if (char === ',' && depth === 0) parts.push('')
-    else parts[parts.length - 1] += char
+  let from = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '{' && depth++ === 0) from = i
+    if (depth === 0) result += char
+    if (char === '}' && depth > 0 && --depth === 0) {
+      groups.push(text.slice(from, i + 1))
+      result += '\ue000'
+    }
   }
-  return parts.map(part => part.trim())
+  return depth > 0 ? result + text.slice(from) : result
 }
+
+// "van der Berg, Jan Peter" is one person
+const PARTICLE =
+  /^(?:\p{Ll}|(?:De|Del|Della|Da|Di|Dos|Du|Van|Von|Der|Den|Ter|La|Le|El|Al|Bin|Ibn|St\.?)\s)/u
 
 /** Authors that are not separated by "and", and "et al." */
 export function checkNames(value: string) {
-  const line = value.replace(/\s+/g, ' ').trim()
+  // what stands in braces is one name, whatever is in it
+  const groups: string[] = []
+  const line = withoutGroups(value.replace(/\s+/g, ' ').trim(), groups)
   const isWords = (name: string) => /\S\s+\S/.test(name)
   const isInitials = (name: string) => /^(?:\p{Lu}[.\s-]*){1,4}$/u.test(name)
   let fixed = line
@@ -302,14 +312,30 @@ export function checkNames(value: string) {
     .replace(/\s*;\s*(?!$)/g, ' and ')
     .replace(/;$/, '')
   let isUnclear = false
-  fixed = fixed
-    .split(/\s+and\s+/)
+  const names = fixed.split(/\s+and\s+/)
+  const partsOf = (name: string) =>
+    name
+      .split(',')
+      .map(part => part.trim())
+      .filter(Boolean)
+  fixed = names
     .map(name => {
-      const parts = byCommas(name.replace(/^,|,$/g, '')).filter(Boolean)
+      const parts = partsOf(name)
       if (parts.length < 2) return name
-      // Asha Verma, Ravi Kumar
+      if (parts.length === 2) {
+        if (!parts.every(isWords) || PARTICLE.test(name)) return name
+        // "Asha Verma, Ravi Kumar" are two people, "García Márquez, Gabriel
+        // José" is one: the other names show how this list is written
+        const others = names.filter(
+          other => other !== name && other !== 'others'
+        )
+        if (others.some(other => partsOf(other).length > 1)) return name
+        if (others.length > 0) return parts.join(' and ')
+        isUnclear = true
+        return name
+      }
+      // Asha Verma, Ravi Kumar, Neha Singh
       if (parts.every(isWords)) return parts.join(' and ')
-      if (parts.length === 2) return name
       // King, Jr., Martin Luther
       if (parts.length === 3 && /^(?:[js]r\.?|[ivx]+)$/i.test(parts[1])) {
         return name
@@ -329,7 +355,9 @@ export function checkNames(value: string) {
     })
     .join(' and ')
   if (isUnclear) return { better: undefined }
-  return fixed === line ? null : { better: fixed }
+  return fixed === line
+    ? null
+    : { better: fixed.replace(/\ue000/g, () => groups.shift() ?? '') }
 }
 
 function distance(a: string, b: string, most: number) {

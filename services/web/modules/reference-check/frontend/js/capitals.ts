@@ -177,6 +177,24 @@ export function lostCapitals(title: string): Capitals | null {
   return words.length > 0 ? { words: [...new Set(words)], title: fixed } : null
 }
 
+/**
+ * Without the braces that only keep capitals. Those of a command or a formula,
+ * as in \emph{...} and {\ss}, stay.
+ */
+const withoutBraces = (title: string): string =>
+  piecesOf(title)
+    .map(({ text }, i, all) => {
+      if (text[0] !== '{' || /\\/.test(text)) return text
+      const before = all[i - 1]
+      // \textcolor{red}{...} has two arguments
+      const isArgument =
+        before &&
+        !before.isPlain &&
+        (/^\\/.test(before.text) || /^\{/.test(before.text))
+      return isArgument ? text : withoutBraces(text.slice(1, -1))
+    })
+    .join('')
+
 /** The title that somebody typed IN CAPITALS, in small letters; or null */
 export function calmedTitle(title: string): string | null {
   let bare = title.trim()
@@ -187,27 +205,22 @@ export function calmedTitle(title: string): string | null {
   if (words.length < 3 || letters.length < 14) return null
   if (capitals < letters.length * 0.85) return null
   let isStart = true
-  return bare
-    .replace(/[{}]/g, '')
-    .replace(
-      /\\[a-zA-Z]+|\$[^$]*\$|[\p{L}\p{N}]+/gu,
-      (word, at: number, whole: string) => {
-        if (/^[\\$]/.test(word)) return word
-        const isFirst = isStart || /:\s+$/.test(whole.slice(0, at))
-        isStart = false
-        const proper = PROPER.get(word.toLowerCase())
-        // "IT" and "US" are more often just words
-        if (
-          proper &&
-          !/^(?:it|us|or|who|un|as|an|lie|hall|ravi)$/i.test(word)
-        ) {
-          return isFirst && !isMarked(proper) ? proper : `{${proper}}`
-        }
-        if (/\p{N}/u.test(word) && /\p{L}/u.test(word)) return `{${word}}`
-        const small = word.toLowerCase()
-        return isFirst ? small[0].toUpperCase() + small.slice(1) : small
+  return withoutBraces(bare).replace(
+    /\\[a-zA-Z]+|\$(?:\\[^]|[^$\\])*\$|[\p{L}\p{N}]+/gu,
+    (word, at: number, whole: string) => {
+      if (/^[\\$]/.test(word)) return word
+      const isFirst = isStart || /:\s+$/.test(whole.slice(0, at))
+      isStart = false
+      const proper = PROPER.get(word.toLowerCase())
+      // "IT" and "US" are more often just words
+      if (proper && !/^(?:it|us|or|who|un|as|an|lie|hall|ravi)$/i.test(word)) {
+        return isFirst && !isMarked(proper) ? proper : `{${proper}}`
       }
-    )
+      if (/\p{N}/u.test(word) && /\p{L}/u.test(word)) return `{${word}}`
+      const small = word.toLowerCase()
+      return isFirst ? small[0].toUpperCase() + small.slice(1) : small
+    }
+  )
 }
 
 /** What BibTeX prints: small letters but for the first, and for groups */

@@ -96,7 +96,12 @@ describe('check references: one entry', function () {
       better('van der Berg, Jan and {Indian Space Research, and Co}')
     ).to.equal(null)
     expect(better('King, Jr., Martin Luther')).to.equal(null)
-    expect(better('Asha Rao, Ravi Iyer')).to.equal('Asha Rao and Ravi Iyer')
+    expect(better('Asha Rao, Ravi Iyer, Neha Negi')).to.equal(
+      'Asha Rao and Ravi Iyer and Neha Negi'
+    )
+    expect(better('Asha Rao, Ravi Iyer and Neha Negi')).to.equal(
+      'Asha Rao and Ravi Iyer and Neha Negi'
+    )
     expect(better('A. Rao, B. Iyer and C. Negi')).to.equal(
       'A. Rao and B. Iyer and C. Negi'
     )
@@ -104,6 +109,26 @@ describe('check references: one entry', function () {
     expect(better('Rao, A.; Iyer, B.')).to.equal('Rao, A. and Iyer, B.')
     expect(better('Rao, A. et al.')).to.equal('Rao, A. and others')
     expect(better('Rao, Asha, Iyer, Ravi')).to.equal('unclear')
+  })
+
+  it('never makes two people of one with a long name', function () {
+    const better = (names: string) => checkNames(names)?.better
+    // two people, or one: nobody can tell
+    expect(checkNames('García Márquez, Gabriel José')).to.deep.equal({
+      better: undefined,
+    })
+    for (const names of [
+      'de la Cruz, Maria Elena',
+      'García Márquez, Gabriel José and Rao, A.',
+      'García Márquez, Gabriel José and Mora Vega, Juan Luis',
+      '{van der Berg}, Jan Peter',
+    ]) {
+      expect(checkNames(names), names).to.equal(null)
+    }
+    expect(better('{Foo; Bar Ltd.} and Rao, A.')).to.equal(undefined)
+    expect(better('{A; B}; {C, D and E}; Rao, A. et al.')).to.equal(
+      '{A; B} and {C, D and E} and Rao, A. and others'
+    )
   })
 
   it('compares DOIs and keys', function () {
@@ -169,7 +194,7 @@ describe('check references: the whole project', function () {
     expect(of('missing').map(({ key, fields }) => [key, fields])).to.deep.equal(
       [['iyer2019', ['booktitle']]]
     )
-    expect(of('names')[0].better).to.equal('Asha Iyer and Ravi Kumar')
+    expect(of('names')[0].better).to.equal(undefined)
     expect(of('year').map(({ key, why }) => [key, why])).to.deep.equal([
       ['negi2018', 'future'],
     ])
