@@ -35,6 +35,11 @@ async function createLinkedFile(
     )
     return file._id
   } catch (error) {
+    if (error instanceof FileTooLargeError) {
+      throw new FileTooLargeError('file too large', {
+        url: linkedFileData.url,
+      }).withCause(error)
+    }
     if (error instanceof RequestFailedError && /too large/.test(error.body)) {
       throw new FileTooLargeError('file too large', {
         url: linkedFileData.url,

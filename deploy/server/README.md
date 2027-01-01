@@ -706,6 +706,10 @@ To avoid those 403s and the 12.5 MiB single-request cap in the app:
   `X-Overleaf-Upload-Chunk-Total`; the server (`finalizeChunkedUpload`) verifies
   ownership and total size against `MAX_UPLOAD_SIZE` and streams the chunks into
   a single file before passing it to the controller.
+  A file that announces more parts than `MAX_UPLOAD_SIZE` allows is refused at
+  its first part (413). The unfinished uploads of one person may announce at
+  most 400 parts together (about 2.3 GiB); the next upload is refused (429)
+  until one finishes or is cleaned up, an hour after its last part.
 
 For anything that still hits a proxy 403 or 413, Apache's 403 is an HTML page
 while the app's own 403 (an expired session) is plain text, so the upload

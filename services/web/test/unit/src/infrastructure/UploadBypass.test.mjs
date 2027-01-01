@@ -475,6 +475,208 @@ describe('UploadBypass', function () {
       }
     )
 
+    it('rejects a chunk total above maxUploadSize and deletes its temp file', async function () {
+      const uploadId = crypto.randomUUID()
+      const file = makeTempFile('chunk')
+      const res = makeRes()
+      await UploadBypass.receiveUploadChunk(
+        makeReq({
+          headers: {
+            [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+            [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: '10',
+          },
+          file,
+        }),
+        res,
+        vi.fn()
+      )
+      expect(res.statusCode).toBe(413)
+      expect(res.body).toEqual({ success: false, error: 'file_too_large' })
+      expect(fs.existsSync(file.path)).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', uploadId))).toBe(
+        false
+      )
+    })
+
+    // folders of uploads whose other parts are still to come
+    function makeUnfinishedUploads(count, total) {
+      for (let i = 0; i < count; i++) {
+        const dir = Path.join(uploadDir, 'chunks', crypto.randomUUID())
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(
+          Path.join(dir, 'meta.json'),
+          JSON.stringify({ userId: 'user-1', total })
+        )
+      }
+    }
+
+    it('takes the parts of all the files that the upload dialog allows at once', async function () {
+      // the dialog sends the parts of every file before it finishes the first
+      makeUnfinishedUploads(179, 2)
+      const uploadId = crypto.randomUUID()
+      for (const index of ['0', '1']) {
+        const res = makeRes()
+        await UploadBypass.receiveUploadChunk(
+          makeReq({
+            headers: {
+              [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+              [UPLOAD_CHUNK_INDEX_HEADER]: index,
+              [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+            },
+            file: makeTempFile(`photo-180-${index}`),
+          }),
+          res,
+          vi.fn()
+        )
+        expect(res.statusCode, `part ${index}`).toBe(200)
+      }
+    })
+
+    it('limits the parts of unfinished uploads per user without blocking uploads already under way', async function () {
+      const uploadIds = []
+      const partsPerUpload = 100
+      mockSettings.maxUploadSize = partsPerUpload * UPLOAD_CHUNK_RAW_BYTES
+      const allowed =
+        UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / partsPerUpload
+      for (let i = 0; i < allowed; i++) {
+        const uploadId = crypto.randomUUID()
+        uploadIds.push(uploadId)
+        const res = makeRes()
+        await UploadBypass.receiveUploadChunk(
+          makeReq({
+            headers: {
+              [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+              [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+              [UPLOAD_CHUNK_TOTAL_HEADER]: String(partsPerUpload),
+            },
+            file: makeTempFile(`part-${i}`),
+          }),
+          res,
+          vi.fn()
+        )
+        expect(res.statusCode).toBe(200)
+      }
+
+      const refusedId = crypto.randomUUID()
+      const refusedFile = makeTempFile('refused')
+      const refusedRes = makeRes()
+      await UploadBypass.receiveUploadChunk(
+        makeReq({
+          headers: {
+            [UPLOAD_CHUNK_ID_HEADER]: refusedId,
+            [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+          },
+          file: refusedFile,
+        }),
+        refusedRes,
+        vi.fn()
+      )
+      expect(refusedRes.statusCode).toBe(429)
+      expect(refusedRes.body).toEqual({
+        success: false,
+        error: 'too_many_unfinished_uploads',
+      })
+      expect(fs.existsSync(refusedFile.path)).toBe(false)
+      expect(fs.existsSync(Path.join(uploadDir, 'chunks', refusedId))).toBe(
+        false
+      )
+
+      const otherUserRes = makeRes()
+      await UploadBypass.receiveUploadChunk(
+        makeReq({
+          userId: 'user-2',
+          headers: {
+            [UPLOAD_CHUNK_ID_HEADER]: crypto.randomUUID(),
+            [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
+          },
+          file: makeTempFile('other-user'),
+        }),
+        otherUserRes,
+        vi.fn()
+      )
+      expect(otherUserRes.statusCode).toBe(200)
+
+      const continuingRes = makeRes()
+      await UploadBypass.receiveUploadChunk(
+        makeReq({
+          headers: {
+            [UPLOAD_CHUNK_ID_HEADER]: uploadIds[0],
+            [UPLOAD_CHUNK_INDEX_HEADER]: '1',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: String(partsPerUpload),
+          },
+          file: makeTempFile('part-1'),
+        }),
+        continuingRes,
+        vi.fn()
+      )
+      expect(continuingRes.statusCode).toBe(200)
+    })
+
+    it('keeps to the limit when uploads start at the same moment', async function () {
+      const partsPerUpload = 100
+      mockSettings.maxUploadSize = partsPerUpload * UPLOAD_CHUNK_RAW_BYTES
+      const allowed =
+        UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / partsPerUpload
+      const responses = await Promise.all(
+        Array.from({ length: allowed * 3 }, async (_, i) => {
+          const res = makeRes()
+          await UploadBypass.receiveUploadChunk(
+            makeReq({
+              headers: {
+                [UPLOAD_CHUNK_ID_HEADER]: crypto.randomUUID(),
+                [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+                [UPLOAD_CHUNK_TOTAL_HEADER]: String(partsPerUpload),
+              },
+              file: makeTempFile(`parallel-${i}`),
+            }),
+            res,
+            vi.fn()
+          )
+          return res
+        })
+      )
+      const accepted = responses.filter(res => res.statusCode === 200)
+      expect(accepted.length).toBeLessThanOrEqual(allowed)
+      expect(fs.readdirSync(Path.join(uploadDir, 'chunks')).length).toBe(
+        accepted.length
+      )
+    })
+
+    it('does not get round the limit with two first parts at once or a folder left behind', async function () {
+      const chunksRoot = Path.join(uploadDir, 'chunks')
+      const allowed = UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / 8
+      makeUnfinishedUploads(allowed, 8)
+      const send = async (uploadId, index) => {
+        const res = makeRes()
+        const next = vi.fn()
+        await UploadBypass.receiveUploadChunk(
+          makeReq({
+            headers: {
+              [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+              [UPLOAD_CHUNK_INDEX_HEADER]: index,
+              [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+            },
+            file: makeTempFile('part'),
+          }),
+          res,
+          next
+        )
+        return next.mock.calls.length > 0 || res.statusCode === 429
+      }
+      const twice = crypto.randomUUID()
+      expect(await Promise.all([send(twice, '0'), send(twice, '1')])).toContain(
+        true
+      )
+      expect(fs.existsSync(Path.join(chunksRoot, twice))).toBe(false)
+      const leftBehind = crypto.randomUUID()
+      fs.mkdirSync(Path.join(chunksRoot, leftBehind))
+      expect(await send(leftBehind, '0')).toBe(true)
+      expect(fs.readdirSync(chunksRoot).length).toBe(allowed)
+    })
+
     it('rejects empty or oversized chunk files and unauthenticated requests', async function () {
       const emptyFile = makeTempFile('')
       const emptyRes = makeRes()
