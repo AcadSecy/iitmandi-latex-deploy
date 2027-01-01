@@ -1,0 +1,204 @@
+.equation-picture {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  color: var(--content-primary-themed);
+  outline: none;
+
+  // or the picture would be cut off where the dialog has to scroll
+  > * {
+    flex-shrink: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .form-label,
+  .equation-picture-label {
+    margin-bottom: var(--spacing-02);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+  }
+
+  .form-text,
+  .equation-picture-pixels {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+  }
+
+  .form-control,
+  .form-control:focus {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+
+    &::placeholder {
+      color: var(--input-placeholder-content);
+    }
+  }
+}
+
+// The picture as it is, on paper or on the squares that stand for nothing. The
+// look does not follow the theme: the colours of the picture don't either.
+.equation-picture-stage {
+  --equation-picture-paper: var(--white);
+  --equation-picture-squares: var(--neutral-20);
+
+  display: flex;
+  align-items: safe center;
+  justify-content: safe center;
+  min-height: 11rem;
+  max-height: 40vh;
+  padding: var(--spacing-06);
+  overflow: auto;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--equation-picture-paper);
+  color: var(--neutral-70);
+
+  img {
+    max-width: 100%;
+    transition: opacity 120ms;
+  }
+}
+
+.equation-picture-stage-clear {
+  background-image: conic-gradient(
+    var(--equation-picture-squares) 25%,
+    transparent 0 50%,
+    var(--equation-picture-squares) 0 75%,
+    transparent 0
+  );
+  background-size: 20px 20px;
+}
+
+.equation-picture-stage-dark {
+  --equation-picture-paper: var(--neutral-90);
+  --equation-picture-squares: var(--neutral-80);
+
+  color: var(--neutral-20);
+}
+
+.equation-picture-stage-old img {
+  opacity: 0.4;
+}
+
+.equation-picture-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-04);
+  padding: var(--spacing-05);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  text-align: center;
+}
+
+.equation-picture-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-05) var(--spacing-08);
+}
+
+.equation-picture-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-02);
+}
+
+.equation-picture-chip {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+
+  > span {
+    display: flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 0 var(--spacing-05);
+    border: 1px solid var(--border-primary-themed);
+    border-radius: var(--border-radius-full);
+    font-size: var(--font-size-02);
+    white-space: nowrap;
+  }
+
+  &:hover > span {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  > input:checked + span {
+    border-color: var(--bg-accent-01);
+    background-color: var(--bg-accent-01);
+    color: var(--content-primary-dark);
+  }
+
+  > input:focus-visible + span {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 2px;
+  }
+}
+
+.equation-picture-colour {
+  width: 40px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--border-primary-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  cursor: pointer;
+}
+
+.equation-picture-problem {
+  color: var(--content-danger-themed);
+  overflow-wrap: anywhere;
+}
+
+.equation-picture-warning {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--content-warning-themed);
+  overflow-wrap: anywhere;
+}
+
+.equation-picture-foot {
+  flex-wrap: wrap;
+  gap: var(--spacing-03);
+}
+
+.equation-picture-done {
+  margin-right: auto;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+}
+
+@media (width <= 767px) {
+  .equation-picture-stage {
+    min-height: 8rem;
+    padding: var(--spacing-04);
+  }
+
+  .equation-picture-options {
+    flex-direction: column;
+  }
+
+  .equation-picture-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+
+    .btn {
+      margin: 0;
+    }
+  }
+
+  .equation-picture-done {
+    grid-column: 1 / -1;
+    margin: 0;
+
+    &:empty {
+      display: none;
+    }
+  }
+}
