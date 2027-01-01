@@ -1,0 +1,275 @@
+.first-steps {
+  position: fixed;
+  // above the panes and their menus of files, below every dialog
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  width: min(21rem, 100vw);
+  max-height: 100vh;
+  overflow: hidden;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background: var(--bg-primary-themed);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 22%);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  p {
+    margin: 0;
+  }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
+  }
+}
+
+.first-steps-head {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-03) var(--spacing-03) 0;
+  gap: var(--spacing-01);
+
+  strong {
+    padding-left: var(--spacing-02);
+    font-weight: 600;
+  }
+}
+
+.first-steps-count {
+  flex: 1;
+  padding-left: var(--spacing-03);
+  color: var(--content-secondary-themed);
+  font-variant-numeric: tabular-nums;
+}
+
+.first-steps-tool {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: none;
+  color: var(--content-secondary-themed);
+  place-items: center;
+
+  &:hover {
+    background: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+  }
+}
+
+.first-steps-handle {
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.first-steps-bar {
+  display: flex;
+  padding: 0 var(--spacing-05);
+  gap: var(--spacing-02);
+
+  // the line is thin, what a finger has to hit is not
+  button {
+    flex: 1;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  span {
+    display: block;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--border-divider-themed);
+    transition: background 0.3s;
+  }
+
+  button:hover span {
+    background: var(--content-secondary-themed);
+  }
+
+  [aria-current] span {
+    background: var(--bg-primary-themed);
+    box-shadow: 0 0 0 2px var(--bg-accent-01);
+  }
+
+  [data-done] span {
+    background: var(--bg-accent-01);
+  }
+}
+
+.first-steps-body {
+  display: flex;
+  overflow: hidden auto;
+  flex-direction: column;
+  padding: var(--spacing-02) var(--spacing-05) var(--spacing-05);
+  gap: var(--spacing-05);
+}
+
+.first-steps-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+
+  h3 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-04);
+    font-weight: 600;
+    line-height: var(--line-height-03);
+
+    &:focus {
+      outline: none;
+    }
+  }
+
+  pre {
+    overflow-x: auto;
+    margin: 0;
+    padding: var(--spacing-03) var(--spacing-04);
+    border: 0;
+    border-radius: var(--border-radius-base);
+    background: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.5;
+  }
+}
+
+.first-steps-praise {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-04);
+
+  svg {
+    flex: none;
+    color: var(--content-positive-themed);
+    animation: first-steps-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+
+@keyframes first-steps-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-40deg);
+  }
+}
+
+.first-steps-note {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--content-warning-themed);
+  color: var(--content-secondary-themed);
+}
+
+.first-steps-link {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link-ui-themed);
+  text-decoration: underline;
+}
+
+.first-steps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-03);
+}
+
+.first-steps-places {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  gap: var(--spacing-02);
+  list-style: none;
+
+  a,
+  button {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: var(--spacing-03) var(--spacing-04);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-medium);
+    background: none;
+    color: var(--content-primary-themed);
+    gap: var(--spacing-04);
+    text-align: left;
+    text-decoration: none;
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+  }
+
+  svg {
+    flex: none;
+    color: var(--link-ui-themed);
+  }
+
+  strong,
+  small {
+    display: block;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  small {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+  }
+}
+
+// Below the editor, which gets smaller, so that no text is covered
+.first-steps[data-docked] {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  max-height: 60vh;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+
+  @media (width >= 768px) {
+    .first-steps-body {
+      align-items: center;
+      flex-flow: row wrap;
+    }
+
+    .first-steps-words {
+      flex: 1 1 24rem;
+    }
+
+    .first-steps-places {
+      flex-direction: row;
+    }
+
+    .first-steps-bar {
+      max-width: 24rem;
+    }
+  }
+}
+
+[data-first-steps='docked'] .ide-redesign-main {
+  padding-bottom: var(--first-steps-height);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .first-steps-praise svg {
+    animation: none;
+  }
+}
