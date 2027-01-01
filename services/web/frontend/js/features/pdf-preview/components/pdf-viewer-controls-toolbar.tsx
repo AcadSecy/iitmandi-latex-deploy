@@ -11,6 +11,7 @@ import { useLayoutContext } from '@/shared/context/layout-context'
 import { PdfHybridThemeButton } from './pdf-hybrid-theme-button'
 import PdfBookmarksButton from './pdf-bookmarks-button'
 import PdfBookmarksPanel from './pdf-bookmarks-panel'
+import PdfSearchButton from './pdf-search-button'
 import { usePdfToolbarContext } from './pdf-preview-provider'
 import type PDFJSWrapper from '../util/pdf-js-wrapper'
 
@@ -24,6 +25,11 @@ type PdfViewerControlsToolbarProps = {
   pdfContainer?: HTMLDivElement
   savePageImage?: (dpi: number) => void
   pdfJsWrapper?: PDFJSWrapper | null
+  searchBarId?: string
+  searchOpen?: boolean
+  /** Left out when the search is switched off */
+  onOpenSearch?: () => void
+  onCloseSearch?: () => void
 }
 
 function PdfViewerControlsToolbar({
@@ -36,6 +42,10 @@ function PdfViewerControlsToolbar({
   pdfContainer,
   savePageImage,
   pdfJsWrapper,
+  searchBarId,
+  searchOpen = false,
+  onOpenSearch,
+  onCloseSearch,
 }: PdfViewerControlsToolbarProps) {
   const { t } = useTranslation()
   const {
@@ -71,6 +81,10 @@ function PdfViewerControlsToolbar({
       overflowTriggerRef.current?.focus()
     }
   }, [overflowTriggerRef, toolbarMode])
+  const toggleSearch = useMemo(
+    () => onOpenSearch && (searchOpen ? onCloseSearch : onOpenSearch),
+    [onCloseSearch, onOpenSearch, searchOpen]
+  )
   const toggleDarkMode = useCallback(
     () => setDarkModePdf(!darkModePdf),
     [darkModePdf, setDarkModePdf]
@@ -86,6 +100,9 @@ function PdfViewerControlsToolbar({
       bookmarksOpen,
       bookmarksPanelId,
       toggleBookmarks,
+      searchBarId,
+      searchOpen,
+      toggleSearch,
       canInvertColors,
       darkModePdf: Boolean(darkModePdf),
       toggleDarkMode,
@@ -102,6 +119,9 @@ function PdfViewerControlsToolbar({
       bookmarksOpen,
       bookmarksPanelId,
       toggleBookmarks,
+      searchBarId,
+      searchOpen,
+      toggleSearch,
       canInvertColors,
       darkModePdf,
       toggleDarkMode,
@@ -213,6 +233,13 @@ function PdfViewerControlsToolbar({
           open={bookmarksOpen}
           onToggle={toggleBookmarks}
           onClose={closeBookmarks}
+        />
+      )}
+      {toggleSearch && (
+        <PdfSearchButton
+          open={searchOpen}
+          barId={searchBarId}
+          onToggle={toggleSearch}
         />
       )}
       <InnerControlsComponent

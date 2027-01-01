@@ -665,6 +665,204 @@
   color: var(--content-secondary-themed);
 }
 
+.btn.pdf-toolbar-btn.pdf-search-toggle.active {
+  background-color: var(--pdf-toolbar-btn-hover-color);
+}
+
+// "Find in the PDF": a small bar over the top right corner of the PDF. Its
+// place is a container, so that the bar fits the pane and not the window.
+.pdf-search-place {
+  position: absolute;
+  top: var(--spacing-04);
+  left: var(--spacing-04);
+  right: var(--spacing-08); // beside the scrollbar
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  container: pdf-search / inline-size;
+  pointer-events: none;
+
+  :fullscreen & {
+    display: none;
+  }
+}
+
+.pdf-search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-02);
+  width: 100%;
+  max-width: 29rem;
+  padding: var(--spacing-02);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  pointer-events: auto;
+
+  @include shadow-md;
+}
+
+.pdf-search-field {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--spacing-03);
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--spacing-03);
+  border: 1px solid var(--border-primary-themed);
+  border-radius: var(--border-radius-base);
+
+  &:focus-within {
+    border-color: var(--border-active-themed);
+    box-shadow: 0 0 0 1px var(--border-active-themed);
+  }
+
+  &.nothing,
+  &.nothing:focus-within {
+    border-color: var(--border-danger-themed);
+    box-shadow: 0 0 0 1px var(--border-danger-themed);
+  }
+
+  svg {
+    flex-shrink: 0;
+    color: var(--content-secondary-themed);
+  }
+
+  input {
+    flex: 1 1 auto;
+    width: 0;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background-color: transparent;
+    color: inherit;
+
+    &::placeholder {
+      color: var(--content-placeholder-themed);
+    }
+
+    // below 16px an iPhone zooms the whole page in
+    @media (pointer: coarse) {
+      font-size: 16px;
+    }
+  }
+}
+
+.pdf-search-status {
+  flex-shrink: 0;
+  color: var(--content-secondary-themed);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  .nothing & {
+    color: var(--content-danger-themed);
+  }
+}
+
+.pdf-search-buttons {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.pdf-search-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--spacing-01);
+  background-color: var(--border-divider-themed);
+}
+
+.pdf-search-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background-color: transparent;
+  color: inherit;
+
+  &:hover:not([aria-disabled='true']) {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  &[aria-disabled='true'] {
+    color: var(--content-disabled-themed);
+    cursor: default;
+  }
+
+  &[aria-pressed='true'] {
+    background-color: var(--bg-accent-01);
+    color: var(--content-primary-dark);
+  }
+}
+
+.pdf-search-whole-word {
+  padding: 0 1px;
+  border: 1px solid currentcolor;
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+  font-weight: 600;
+  line-height: 0.95;
+}
+
+@container pdf-search (width < 26rem) {
+  .pdf-search-bar {
+    flex-wrap: wrap;
+  }
+
+  .pdf-search-field {
+    flex-basis: 100%;
+    height: 36px;
+  }
+
+  .pdf-search-buttons {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .pdf-search-button {
+    width: 40px;
+    height: 36px;
+  }
+}
+
+// The matches, in the text layer over the page. Multiplied with the page below,
+// so that the words stay as black as they are. Forced colours keep the marks
+// that PDF.js has for them.
+@media (forced-colors: none) {
+  /* stylelint-disable selector-class-pattern */
+  .pdf-viewer .pdfjs-viewer .textLayer:has(.highlight) {
+    mix-blend-mode: multiply;
+  }
+
+  .pdf-viewer .pdfjs-viewer .textLayer .highlight {
+    --highlight-bg-color: color-mix(in srgb, var(--yellow-20) 75%, transparent);
+    --highlight-selected-bg-color: var(--yellow-30);
+
+    border-radius: 2px;
+
+    &.selected {
+      outline: 2px solid var(--yellow-50);
+    }
+  }
+  /* stylelint-enable selector-class-pattern */
+}
+
+/* stylelint-disable-next-line selector-class-pattern */
+:fullscreen .textLayer .highlight {
+  background-color: transparent !important;
+  outline: none !important;
+}
+
 // The new viewer UI has overflow on the inner element,
 // so disable the overflow on the outer element
 .pdf-viewer .pdfjs-viewer.pdfjs-viewer-outer {

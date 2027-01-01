@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { debounce, throttle } from 'lodash'
 import PdfViewerControlsToolbar from './pdf-viewer-controls-toolbar'
@@ -21,7 +21,9 @@ import usePdfSpreadMode, {
   PdfSpreadModeContext,
 } from '../hooks/use-pdf-spread-mode'
 import PresenterView from './presenter-view'
+import PdfSearch from './pdf-search'
 import { PDFJS } from '../util/pdf-js'
+import { isFindShortcut } from '../util/pdf-search-shortcut'
 import { getClickedText } from '../util/clicked-text'
 import { PDFFile } from '@ol-types/compile'
 
@@ -496,8 +498,20 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
     }
   }, [pdfJsWrapper])
 
+  // the search bar over the PDF: closed at 0, each opening has a new number
+  const search = pdfJsWrapper?.search ?? null
+  const searchBarId = useId()
+  const [searchOpening, setSearchOpening] = useState(0)
+  const openSearch = useCallback(() => setSearchOpening(n => n + 1), [])
+  const closeSearch = useCallback(() => setSearchOpening(0), [])
+
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
+      if (search && totalPages && isFindShortcut(event)) {
+        event.preventDefault()
+        openSearch()
+        return
+      }
       if (!initialised || !pdfJsWrapper) {
         return
       }
@@ -530,7 +544,7 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         }
       }
     },
-    [initialised, setZoom, pdfJsWrapper]
+    [initialised, setZoom, pdfJsWrapper, search, totalPages, openSearch]
   )
 
   useMouseWheelZoom(pdfJsWrapper, setScale)
@@ -577,6 +591,16 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
         setPage={handlePageChange}
         requestPresentationMode={requestPresentationMode}
       />
+      {toolbarInfoLoaded && pdfJsWrapper && search && (
+        <PdfSearch
+          id={searchBarId}
+          search={search}
+          pdfJsWrapper={pdfJsWrapper}
+          opening={searchOpening}
+          onOpen={openSearch}
+          onClose={closeSearch}
+        />
+      )}
       {toolbarInfoLoaded && (
         <PdfSpreadModeContext.Provider value={spreadModeContext}>
           <PdfViewerControlsToolbar
@@ -589,6 +613,10 @@ function PdfJsViewer({ url, pdfFile }: PdfJsViewerProps) {
             pdfContainer={pdfJsWrapper?.container}
             savePageImage={savePageImage}
             pdfJsWrapper={pdfJsWrapper}
+            searchBarId={searchBarId}
+            searchOpen={searchOpening > 0}
+            onOpenSearch={search ? openSearch : undefined}
+            onCloseSearch={closeSearch}
           />
         </PdfSpreadModeContext.Provider>
       )}

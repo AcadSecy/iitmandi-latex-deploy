@@ -21,14 +21,14 @@ export type PdfToolbarRequiredWidths = Partial<
 // - File label gaps when truncated to 0 px: 4 + 4 = 8 px
 // - Logs button: 24 px + 4 gap = 28 px (plus 16 px headroom for a 2-digit badge)
 // - Download button: 24 px + 4 gap = 28 px
-// - Right small controls (Bookmarks 24 + Theme 24 + gap 8 + Zoom 60 + gap 8
-//   + More 24 + controls margin-right 4 + toolbar padding-right 6) = 158 px
-// Full: 128 + 52 + 8 + 28 + 16 + 28 + 158 = 418 px -> 430 px threshold.
+// - Right small controls (Bookmarks 24 + Search 24 + Theme 24 + gap 8 + Zoom 60
+//   + gap 8 + More 24 + controls margin-right 4 + toolbar padding-right 6) = 182 px
+// Full: 128 + 52 + 8 + 28 + 16 + 28 + 182 = 442 px -> 454 px threshold.
 // Full-wide adds ~180 px for inline prev/next, page input and zoom +/- buttons.
 // Compact: 128 + 52 + 8 + Zoom 60 + gap 4 + More 44 + margin 4 + pad 6 = 306 px -> 310 px threshold.
 // Narrow (< 310 px): Recompile + Draft (180) + More with badge (38) + margin 4 + pad 6 = 228 px.
-export const PDF_TOOLBAR_FULL_WIDE_MIN_WIDTH = 610
-export const PDF_TOOLBAR_FULL_MIN_WIDTH = 430
+export const PDF_TOOLBAR_FULL_WIDE_MIN_WIDTH = 634
+export const PDF_TOOLBAR_FULL_MIN_WIDTH = 454
 export const PDF_TOOLBAR_COMPACT_MIN_WIDTH = 310
 export const PDF_TOOLBAR_COMPILE_TIMER_WIDTH = 80
 export const PDF_TOOLBAR_SWITCH_TO_EDITOR_WIDTH = 150

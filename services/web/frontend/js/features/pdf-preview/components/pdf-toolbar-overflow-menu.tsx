@@ -133,6 +133,12 @@ export default function PdfToolbarOverflowMenu({
     closePopover(closing)
   }, [viewerControls, closePopover])
 
+  const handleSearchClick = useCallback(() => {
+    const closing = Boolean(viewerControls?.searchOpen)
+    viewerControls?.toggleSearch?.()
+    closePopover(closing)
+  }, [viewerControls, closePopover])
+
   const handleInvertColorsClick = useCallback(() => {
     viewerControls?.toggleDarkMode()
   }, [viewerControls])
@@ -230,6 +236,23 @@ export default function PdfToolbarOverflowMenu({
               <MaterialIcon type="download" />
               <span>{t('download_pdf')}</span>
             </OLButton>
+            {viewerControls?.toggleSearch && (
+              <OLButton
+                variant="ghost"
+                active={viewerControls.searchOpen}
+                aria-expanded={Boolean(viewerControls.searchOpen)}
+                aria-controls={
+                  viewerControls.searchOpen
+                    ? viewerControls.searchBarId
+                    : undefined
+                }
+                className="pdf-toolbar-overflow-item"
+                onClick={handleSearchClick}
+              >
+                <MaterialIcon type="search" />
+                <span>{t('pdf_search_open')}</span>
+              </OLButton>
+            )}
             {viewerControls?.hasBookmarks && (
               <OLButton
                 variant="ghost"
