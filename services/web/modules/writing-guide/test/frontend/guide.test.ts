@@ -98,6 +98,15 @@ describe('writing guide: a phrase at the cursor', function () {
     expect(write('|', 'However, ')).to.equal('However, |')
   })
 
+  it('needs no package', function () {
+    const all = PHRASES.flatMap(({ phrases }) => phrases)
+    const commands = all.flatMap(phrase => phrase.match(/\\[a-z]+/g) ?? [])
+    expect([...new Set(commands)]).to.have.members(['\\cite', '\\ref'])
+    expect(shownPhrase('From Equation~(\\ref{eq:|}) it ')).to.equal(
+      'From Equation 1 it …'
+    )
+  })
+
   it('puts the cursor into the reference', function () {
     expect(write('One.\n|', 'Figure~\\ref{fig:|} shows ')).to.equal(
       'One.\nFigure~\\ref{fig:|} shows '

@@ -293,7 +293,7 @@ export const PHRASES: { id: PhraseGroupId; name: string; phrases: string[] }[] =
         'As can be seen in Figure~\\ref{fig:|}, ',
         'Table~\\ref{tab:|} lists ',
         'Table~\\ref{tab:|} compares ',
-        'From Equation~\\eqref{eq:|} it follows that ',
+        'From Equation~(\\ref{eq:|}) it follows that ',
         'The dashed line in Figure~\\ref{fig:|} marks ',
       ],
     },

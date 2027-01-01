@@ -4,7 +4,7 @@ import { textPlace } from '../../../hindi-typing/frontend/js/hindi-insertion'
 export const shownPhrase = (phrase: string) =>
   phrase
     .replace(/~?\\cite\{\|\}/, ' [1]')
-    .replace(/~\\(?:eq)?ref\{[^{}]*\}/, ' 1')
+    .replace(/~\(?\\ref\{[^{}]*\}\)?/, ' 1')
     .trimEnd()
     .concat(' …')
 
