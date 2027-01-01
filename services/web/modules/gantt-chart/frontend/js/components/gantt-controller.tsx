@@ -4,7 +4,9 @@ import { retryImport } from '@/utils/retry-import'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
+import { preambleChanges } from '../../../../editor-toolbox/frontend/js/preamble-needs'
 import { useInsertTool } from '../../../../editor-toolbox/frontend/js/use-insert-tool'
+import { blockInsertion } from '../../../../insert-plot/frontend/js/block-insertion'
 import { chartReplacement } from '../chart-replacement'
 import { chartSetting } from '../chart-setting'
 import { GANTT_NEEDS } from '../gantt-code'
@@ -18,11 +20,12 @@ const GanttModal = lazy(() => retryImport(() => import('./gantt-modal')))
 function GanttController() {
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
-  const { open, insert, close } = useInsertTool({
+  const { open, close } = useInsertTool({
     tool: 'gantt-chart',
     command: 'insert-gantt-chart',
     label: 'gantt_insert',
     menuLabel: 'gantt_chart',
+    avoidBlocks: true,
   })
 
   const found = useMemo(() => {
@@ -57,11 +60,23 @@ function GanttController() {
         close()
         return
       }
-      // never into the middle of another chart
-      if (block) view.dispatch({ selection: { anchor: block.to } })
-      insert(code, GANTT_NEEDS)
+      // never into the middle of another chart, and always in one undo step
+      const { changes, cursor } = blockInsertion(
+        doc,
+        block ? block.to : view.state.selection.main.to,
+        code,
+        preambleChanges(doc, GANTT_NEEDS),
+        true
+      )
+      view.dispatch({
+        changes,
+        selection: { anchor: cursor },
+        effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        userEvent: 'input.gantt-chart',
+      })
+      close()
     },
-    [close, found, insert, view]
+    [close, found, view]
   )
 
   if (!open || !found) return null

@@ -403,3 +403,65 @@ describe('chartReplacement', function () {
     expect(result.slice(0, cursor)).to.match(/ {4}CODE$/)
   })
 })
+
+describe('gantt round-trip edge cases', function () {
+  it('reads back charts starting in late 1999 or late 2100', function () {
+    for (const startYear of [1999, 2100]) {
+      const chart: GanttChart = {
+        scale: 'quarters',
+        columns: 16,
+        startYear,
+        startPart: 4,
+        rows: [
+          {
+            id: 1,
+            kind: 'task',
+            name: 'Task',
+            start: 1,
+            end: 3,
+            progress: 0,
+            after: null,
+          },
+        ],
+        style: 'blue',
+        showProgress: false,
+        compact: false,
+        float: 'figure[htbp]',
+        caption: '',
+        label: '',
+      }
+      const code = ganttCode(chart)!
+      const parsed = parseGantt(code)
+      expect(parsed, String(startYear)).to.not.equal(null)
+      expect(parsed!.chart.startYear).to.equal(startYear)
+    }
+  })
+
+  it('does not count trailing whitespace as an extra line', function () {
+    const chart: GanttChart = {
+      scale: 'months',
+      columns: 12,
+      startYear: 2026,
+      startPart: 1,
+      rows: [
+        {
+          id: 1,
+          kind: 'group',
+          name: 'Word '.repeat(50),
+          start: 1,
+          end: 4,
+          progress: 0,
+          after: null,
+        },
+      ],
+      style: 'blue',
+      showProgress: false,
+      compact: false,
+      float: 'figure[htbp]',
+      caption: '',
+      label: '',
+    }
+    const parsed = parseGantt(ganttCode(chart)!)!
+    expect(parsed.lookChanged).to.equal(false)
+  })
+})

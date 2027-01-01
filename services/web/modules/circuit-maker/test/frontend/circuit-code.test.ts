@@ -414,5 +414,32 @@ describe('circuit code', function () {
     it('moves the lines in like the first one', function () {
       expect(indentLike('a\n  X', 4, 'b\nc')).to.equal('b\n  c')
     })
+
+    it('keeps a word value with a voltage arrow free of \\text and readable', function () {
+      const withVoltage = circuit([
+        line('resistor', [0, 0, 2, 0], {
+          label: 'LM741',
+          value: '1N4148',
+          voltage: { text: 'V_1', reversed: false },
+        }),
+      ])
+      const code = circuitCode(withVoltage, KEPT)
+      expect(code).to.not.include('\\text{')
+      expect(readPicture(code)).to.not.equal(null)
+    })
+
+    it('reads back captions containing a dollar sign or escaped ampersand', function () {
+      for (const caption of ['Price $5', 'A \\& B', 'Price \\$5']) {
+        const fig: Frame = {
+          type: 'figure',
+          caption,
+          label: 'price',
+          placement: 'htbp',
+        }
+        const code = circuitCode(circuit(parts), fig)
+        const found = findCircuit(code, code.indexOf('to[R'))!
+        expect(found.frame, caption).to.deep.equal(fig)
+      }
+    })
   })
 })

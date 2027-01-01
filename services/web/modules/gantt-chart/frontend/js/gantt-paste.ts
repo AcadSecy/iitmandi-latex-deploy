@@ -29,7 +29,11 @@ function date(
   day: number | null
 ): Moment | null {
   if (month < 1 || month > 12) return null
-  if (day !== null && (day < 1 || day > 31)) return null
+  if (day !== null) {
+    // a leap year allows "29 Feb" when no year is given
+    const days = new Date(Date.UTC(year ?? 2024, month, 0)).getUTCDate()
+    if (day < 1 || day > days) return null
+  }
   return { kind: 'date', year, month, day }
 }
 

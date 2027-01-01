@@ -99,7 +99,7 @@ export const textCode = (tex: string) => {
 }
 
 // \text would need amsmath
-const WORDS_IN_MATH = /^\\text\{([^{}]*)\}/
+const WORDS_IN_MATH = /\\text\{([^{}]*)\}/g
 const wordsInMath = (_: string, words: string) =>
   `\\mathrm{${words.replaceAll(' ', '\\ ')}}`
 

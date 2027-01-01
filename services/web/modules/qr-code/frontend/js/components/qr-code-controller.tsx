@@ -16,6 +16,7 @@ function QrCodeController() {
     command: 'insert-qr-code',
     label: 'qr_insert',
     menuLabel: 'qr_code',
+    avoidBlocks: true,
   })
   if (!open) return null
   return (

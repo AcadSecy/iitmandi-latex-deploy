@@ -46,5 +46,5 @@ export function circuitInsertion(
     }
   }
   const around = findCircuit(doc, cursor)
-  return blockInsertion(doc, around ? around.to : cursor, code, preamble)
+  return blockInsertion(doc, around ? around.to : cursor, code, preamble, true)
 }

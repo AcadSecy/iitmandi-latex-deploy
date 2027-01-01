@@ -579,26 +579,27 @@ export function readPicture(code: string): Circuit | null {
 }
 
 const TEXT_BY_ESCAPE: [RegExp, string][] = [
-  [/\\textbackslash\{\}/g, '\\'],
   [/\\textasciitilde\{\}/g, '~'],
   [/\\textasciicircum\{\}/g, '^'],
   [/\\textless\{\}/g, '<'],
   [/\\textgreater\{\}/g, '>'],
   [/\\textbar\{\}/g, '|'],
-  [/\\([{}&#%_])/g, '$1'],
+  [/\\([{}&#%_$])/g, '$1'],
 ]
+
+function unescapeCaptionText(part: string) {
+  return part
+    .split('\\textbackslash{}')
+    .map(piece =>
+      TEXT_BY_ESCAPE.reduce((text, [from, to]) => text.replace(from, to), piece)
+    )
+    .join('\\')
+}
 
 function readCaption(code: string) {
   return code
     .split(/(?<!\\)\$/)
-    .map((part, i) =>
-      i % 2 === 0
-        ? TEXT_BY_ESCAPE.reduce(
-            (text, [from, to]) => text.replace(from, to),
-            part
-          )
-        : part
-    )
+    .map((part, i) => (i % 2 === 0 ? unescapeCaptionText(part) : part))
     .join('$')
 }
 

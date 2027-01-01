@@ -74,7 +74,7 @@ export function logoInsertion(
 }
 
 /** The end of the outermost block around `at` that can't hold the logo, or `at` */
-function outsideBlocks(doc: string, from: number, at: number) {
+export function outsideBlocks(doc: string, from: number, at: number) {
   const pattern =
     /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
   pattern.lastIndex = from

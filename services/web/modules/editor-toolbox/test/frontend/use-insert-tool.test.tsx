@@ -42,12 +42,13 @@ describe('useInsertTool', function () {
   let tool: ReturnType<typeof useInsertTool>
   let registry: Map<string, Command>
 
-  function Tool() {
+  function Tool({ avoidBlocks }: { avoidBlocks?: boolean }) {
     tool = useInsertTool({
       tool: 'qr-code',
       command: 'insert-test',
       label: 'insert',
       menuLabel: 'toolbox',
+      avoidBlocks,
     })
     registry = useCommandRegistry().registry
     return null
@@ -59,6 +60,7 @@ describe('useInsertTool', function () {
     trackedWrite = true,
     layout = 'editor',
     latex = true,
+    avoidBlocks = false,
   } = {}) {
     view = new EditorView({
       state: EditorState.create({
@@ -79,7 +81,7 @@ describe('useInsertTool', function () {
         (children, [{ Provider }, value]) => (
           <Provider value={value}>{children}</Provider>
         ),
-        <Tool />
+        <Tool avoidBlocks={avoidBlocks} />
       )
     }
     const { rerender, unmount } = render(
@@ -162,6 +164,31 @@ describe('useInsertTool', function () {
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(document.activeElement).to.equal(tile)
     tile.remove()
+  })
+
+  it('keeps blocks out of comments, figures and verbatim when requested', function () {
+    const doc =
+      '\\documentclass{article}\n\\begin{document}\n% before after\n\\begin{figure}\n\\includegraphics{a}\n\\end{figure}\n\\begin{verbatim}\ncode\n\\end{verbatim}\n\\end{document}\n'
+    const cases: [string, string][] = [
+      ['after', '% before after\n\\qrcode{x}\n\\begin{figure}'],
+      ['\\includegraphics', '\\end{figure}\n\\qrcode{x}\n\\begin{verbatim}'],
+      ['code', '\\end{verbatim}\n\\qrcode{x}\n\\end{document}'],
+    ]
+    for (const [marker, expected] of cases) {
+      const { unmount } = setup({
+        doc,
+        cursor: doc.indexOf(marker),
+        avoidBlocks: true,
+      })
+      show()
+      insert('\\qrcode{x}', { packages: [{ name: 'qrcode' }] })
+      expect(view.state.doc.toString()).to.include(expected)
+      expect(view.state.doc.toString()).to.include('\\usepackage{qrcode}\n')
+      undo(view)
+      expect(view.state.doc.toString()).to.equal(doc)
+      unmount()
+      view.destroy()
+    }
   })
 
   it('inserts into the text as it is now, not as it was when it opened', function () {

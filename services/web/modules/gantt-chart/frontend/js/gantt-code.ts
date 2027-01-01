@@ -144,7 +144,7 @@ const plainName = (name: string) => name.replace(/\$|\\/g, '')
 function lineCount(name: string, width: number) {
   let lines = 1
   let used = 0
-  for (const word of plainName(name).split(/\s+/)) {
+  for (const word of plainName(name).trim().split(/\s+/)) {
     const length = textWidth(word)
     if (used > 0 && used + 0.33 + length > width) {
       lines++

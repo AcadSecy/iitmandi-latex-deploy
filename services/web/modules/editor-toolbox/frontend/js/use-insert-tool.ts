@@ -37,6 +37,7 @@ export function useInsertTool({
   command,
   label,
   menuLabel,
+  avoidBlocks = false,
 }: {
   tool: ToolName
   /** The command's id, such as insert-flowchart */
@@ -44,6 +45,8 @@ export function useInsertTool({
   /** Translation keys */
   label: string
   menuLabel: string
+  /** Whether to move out of comments, figures, verbatim and similar blocks */
+  avoidBlocks?: boolean
 }) {
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
@@ -88,7 +91,8 @@ export function useInsertTool({
         doc,
         view.state.selection.main.to,
         code,
-        preambleChanges(doc, needs)
+        preambleChanges(doc, needs),
+        avoidBlocks
       )
       view.dispatch({
         changes,
@@ -98,7 +102,7 @@ export function useInsertTool({
       })
       close()
     },
-    [close, tool, view]
+    [avoidBlocks, close, tool, view]
   )
 
   useCommandProvider(() => {

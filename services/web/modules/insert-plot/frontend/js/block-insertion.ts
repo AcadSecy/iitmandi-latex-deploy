@@ -5,7 +5,10 @@ import {
   readPageSetup,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
-import { documentEnd } from '../../../iitmandi-logo/frontend/js/logo-insertion'
+import {
+  documentEnd,
+  outsideBlocks,
+} from '../../../iitmandi-logo/frontend/js/logo-insertion'
 
 export type { TextChange }
 
@@ -38,24 +41,34 @@ export function packageChanges(
  * The changes that insert `block` at the cursor on lines of its own, after
  * the `preamble` changes, and where the cursor goes afterwards (the end of
  * the block, in the changed text). In a main file a cursor in the preamble
- * moves to the start of the document body, and a cursor after
- * \end{document} moves to just before it.
+ * or inside \begin{document} moves to the start of the document body, and a
+ * cursor after \end{document} moves to just before it. When `avoidBlocks` is
+ * set, a cursor inside a comment, literal text, figure or similar block moves
+ * to just after it.
  */
 export function blockInsertion(
   doc: string,
   cursor: number,
   block: string,
-  preamble: TextChange[] = []
+  preamble: TextChange[] = [],
+  avoidBlocks = false
 ): { changes: TextChange[]; cursor: number } {
   let at = cursor
   const bodyStart = documentBodyStart(doc)
-  if (bodyStart !== -1 && cursor <= bodyStart) {
+  if (bodyStart !== -1 && cursor <= doc.indexOf('}', bodyStart)) {
     const newline = doc.indexOf('\n', bodyStart)
     at = newline === -1 ? doc.length : newline + 1
   }
   const end = bodyStart === -1 ? -1 : documentEnd(doc, bodyStart)
   if (end !== -1 && at > end) {
     at = end
+  }
+  if (avoidBlocks) {
+    at = outsideBlocks(
+      end === -1 ? doc : doc.slice(0, end),
+      bodyStart === -1 ? 0 : doc.indexOf('}', bodyStart) + 1,
+      at
+    )
   }
   const lineStart = doc.lastIndexOf('\n', at - 1) + 1
   const newline = doc.indexOf('\n', at)

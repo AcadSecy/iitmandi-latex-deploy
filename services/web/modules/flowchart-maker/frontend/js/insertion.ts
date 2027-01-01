@@ -60,5 +60,11 @@ export function flowchartInsertion(
       cursor: from + shift + insert.length,
     }
   }
-  return blockInsertion(doc, found ? found.to : selection.to, code, preamble)
+  return blockInsertion(
+    doc,
+    found ? found.to : selection.to,
+    code,
+    preamble,
+    true
+  )
 }

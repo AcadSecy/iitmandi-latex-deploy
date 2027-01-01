@@ -87,4 +87,28 @@ describe('flowchart insertion', function () {
     const { text } = insert(`${figure}\nBye.`, second)
     expect(text).to.equal(`${figure.replace('¦', '')}\n${code(second)}\nBye.`)
   })
+
+  it('never splits a comment, \\begin{document}, a figure or verbatim', function () {
+    const cases: [string, string][] = [
+      [
+        '\\documentclass{article}\n\\begin{document}\n% before ¦after\nBye.\n\\end{document}\n',
+        `% before after\n${code(second)}\nBye.`,
+      ],
+      [
+        '\\documentclass{article}\n\\begin{doc¦ument}\nHi.\n\\end{document}\n',
+        `\\begin{document}\n${code(second)}\nHi.`,
+      ],
+      [
+        '\\documentclass{article}\n\\begin{document}\n\\begin{figure}\n\\includegraphics{a}\n¦\n\\end{figure}\nBye.\n\\end{document}\n',
+        `\\end{figure}\n${code(second)}\nBye.`,
+      ],
+      [
+        '\\documentclass{article}\n\\begin{document}\n\\begin{verbatim}\n¦text\n\\end{verbatim}\nBye.\n\\end{document}\n',
+        `\\end{verbatim}\n${code(second)}\nBye.`,
+      ],
+    ]
+    for (const [doc, expected] of cases) {
+      expect(insert(doc, second).text).to.include(expected)
+    }
+  })
 })

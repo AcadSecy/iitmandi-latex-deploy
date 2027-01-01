@@ -96,7 +96,9 @@ function readHeader(top: string, bottom: string, now: Date): Header | null {
     ? list[1].split(',').map(year => `{${year}}{${list[2]}}`)
     : [top]
   const years = [...cells.join('').matchAll(/\{('?)(\d*)\}\{(\d+)\}/g)]
-  const at = years.findIndex(([, , digits]) => digits !== '')
+  const full = years.findIndex(([, short, digits]) => !short && digits !== '')
+  const at =
+    full !== -1 ? full : years.findIndex(([, , digits]) => digits !== '')
   if (at === -1) return null
   const [, short, digits] = years[at]
   const startYear = Number(digits) + (short ? 2000 : 0) - at
