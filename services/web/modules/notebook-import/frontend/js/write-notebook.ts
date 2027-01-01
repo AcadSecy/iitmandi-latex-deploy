@@ -248,14 +248,12 @@ const LINE_CUT = 2000
 
 /** At most so many lines, with the last ones, where a result often stands */
 export function shorten(text: string, most: number) {
-  const lines = text
-    .split('\n')
-    .map(line =>
-      line.length > LINE_CUT ? `${line.slice(0, LINE_CUT)} ...` : line
-    )
-  const isCut = lines.some(
-    (line, i) => line.length !== text.split('\n')[i].length
-  )
+  let isCut = false
+  const lines = text.split('\n').map(line => {
+    if (line.length <= LINE_CUT) return line
+    isCut = true
+    return `${line.slice(0, LINE_CUT)} ...`
+  })
   // two lines more are not worth a cut
   if (lines.length <= most + 2) return { text: lines.join('\n'), isCut }
   const last = Math.min(5, Math.floor(most / 3))
@@ -376,7 +374,7 @@ class Writer {
     return latex.replace(
       /^([ \t]*)(.*)NBPART(\d+)X(.*)$/gm,
       (_, space: string, before: string, index: string, after: string) => {
-        const part = this.parts[Number(index)]
+        const part = this.parts[Number(index)] ?? ''
         const indented = part.includes('\\begin{lstlisting}')
           ? part
           : part.replace(/^(?=.)/gm, space)
@@ -782,17 +780,20 @@ export function writeNotebook(
 ): Written {
   const chosen = notebook.cells.filter(({ id }) => choices[id]?.on)
   const isFile = options.result === 'file'
+  // tables and errors print Hindi too, and not only the text
   const usesHindi =
     isFile &&
-    (/[\u0900-\u097f]/.test(options.title + options.author) ||
-      chosen.some(
-        ({ source, outputs }) =>
-          /[\u0900-\u097f]/.test(source) ||
-          outputs.some(
-            output =>
-              output.type === 'text' && /[\u0900-\u097f]/.test(output.text)
-          )
-      ))
+    /[\u0900-\u097f]/.test(
+      [
+        options.title,
+        options.author,
+        ...Object.values(options.captions),
+        ...chosen.flatMap(({ source, outputs }) => [
+          source,
+          JSON.stringify(outputs),
+        ]),
+      ].join('\n')
+    )
   const target: Target = isFile
     ? { ...OWN_TARGET, hindi: usesHindi ? { wrap: TEXT_HINDI } : null }
     : reportTarget

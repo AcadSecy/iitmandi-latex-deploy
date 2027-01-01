@@ -254,3 +254,46 @@ describe('notebook: colours of the preview', function () {
     ])
   })
 })
+
+describe('notebook: large and odd results', function () {
+  const plain = (text: string) => outputsOf(shown({ 'text/plain': text }))
+
+  it('knows the names of objects, in long lists too', function () {
+    const layers = Array.from(
+      { length: 40 },
+      (_, i) => `<keras.layers.Dense at 0x7f${i}>`
+    ).join(',\n ')
+    for (const text of [
+      '<Axes: title={"center": "Rain"}>',
+      `[${layers}]`,
+      `[${layers},\n ...]`,
+      "Text(0.5, 1.0, 'Rain in (Mandi)')",
+      '(array([1., 2.]), array([0., 1.]), <BarContainer object of 2 artists>)',
+    ]) {
+      const started = Date.now()
+      const found = plain(text).filter(({ type }) => type === 'text')
+      expect(found, text).to.deep.equal([])
+      expect(Date.now() - started).to.be.below(1000)
+    }
+  })
+
+  it('keeps what is more than such a name', function () {
+    for (const text of [
+      '[<a.B at 0x7f1>, 3]',
+      'array([1, 2])',
+      '...',
+      '<b>object</b>',
+      '5 < 6',
+    ]) {
+      expect(plain(text), text).to.have.length(1)
+    }
+  })
+
+  it('reads a line with very many spaces at once', function () {
+    const started = Date.now()
+    expect(plainOutput(`a${' '.repeat(200_000)}b  \n\n`)).to.have.length(
+      200_002
+    )
+    expect(Date.now() - started).to.be.below(1000)
+  })
+})

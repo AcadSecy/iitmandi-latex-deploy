@@ -115,9 +115,26 @@ const PICTURES = [
   'image/webp',
 ]
 
+const OBJECT = /<[\w.][^<>]*>/g
+const OBJECT_WORDS =
+  /^<(?:Figure|IPython|class|BarContainer)| at 0x[0-9a-f]|object|axes/i
+
 /** What a notebook prints about an object, which tells a reader nothing */
-const OBJECT_NAME =
-  /^\s*(?:\[?\s*<[\w.]+[^<>\n]*(?: at 0x[0-9a-f]+|object|Axes|axes)[^<>\n]*>\s*[,\]]?\s*|<(?:Figure|IPython|class)[^<>]*>|Text\([\d.-]+, [\d.-]+, .*\)|\(?(?:array\(\[[^\]]*\]\), )?<BarContainer[^<>]*>\)?)+$/
+function isObjectName(text: string) {
+  let found = 0
+  const drop = () => {
+    found++
+    return ''
+  }
+  let rest = text
+    .replace(OBJECT, name => (OBJECT_WORDS.test(name) ? drop() : name))
+    .replace(/Text\([\d.-]+, [\d.-]+, .*\)/g, drop)
+  // plt.hist gives its numbers together with the bars
+  if (/<BarContainer/.test(text)) {
+    rest = rest.replace(/array\(\[[^\]]*\]\)/g, '')
+  }
+  return found > 0 && /^[\s[\](),.]*$/.test(rest)
+}
 
 /** Without the colours of a terminal, and with lines as they ended up */
 export function plainOutput(text: string) {
@@ -136,8 +153,11 @@ export function plainOutput(text: string) {
   }
   return result
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
-    .replace(/[ \t]+$/gm, '')
-    .replace(/^\n+|\s+$/g, '')
+    .split('\n')
+    .map(line => line.trimEnd())
+    .join('\n')
+    .replace(/^\n+/, '')
+    .trimEnd()
 }
 
 /** Stands before the id of a picture inside of Markdown */
@@ -283,7 +303,7 @@ class Reader {
     }
     const markdown = textOf(data['text/markdown']).trim()
     const printed = markdown || text
-    if (printed && !OBJECT_NAME.test(printed)) {
+    if (printed && !isObjectName(printed)) {
       return [{ type: 'text', text: printed, isWarning: false }]
     }
     return html ||

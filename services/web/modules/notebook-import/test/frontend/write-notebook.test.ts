@@ -318,3 +318,28 @@ describe('notebook: its place in the report', function () {
     ).to.equal(undefined)
   })
 })
+
+describe('notebook: what nobody expects', function () {
+  it('shortens a result of very many lines at once', function () {
+    const started = Date.now()
+    const { text, isCut } = shorten('epoch\n'.repeat(100_000), 30)
+    expect(isCut).to.equal(true)
+    expect(text.split('\n')).to.have.length(31)
+    expect(Date.now() - started).to.be.below(1000)
+  })
+
+  it('asks for a Hindi font when only a table has Hindi', async function () {
+    const html = '<table><tr><th>a</th></tr><tr><td>मंडी</td></tr></table>'
+    const { latex, hasHindi } = await run(
+      notebook([code('df', [shown({ 'text/html': html })])]),
+      { result: 'file' }
+    )
+    expect(hasHindi).to.equal(true)
+    expect(latex).to.include('\\texthindi{मंडी}')
+  })
+
+  it('does not stop at a text that looks like its own marks', async function () {
+    const { latex } = await run(notebook([markdown('See NBPART9X here')]))
+    expect(latex).to.include('here')
+  })
+})
