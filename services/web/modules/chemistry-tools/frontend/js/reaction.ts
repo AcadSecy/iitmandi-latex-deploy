@@ -53,11 +53,24 @@ export type Reading =
 const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻'
 const PLAIN = '0123456789+-'
 
+/** What was typed for the commands that reaction-latex.ts writes */
+const withoutCommands = (text: string) =>
+  text
+    .replace(/\\ce\s*\{([^]*)\}/, '$1')
+    .replace(/\$\\ce\{([^{}$]*)\}\$/g, '$1')
+    .replace(/(?:\\,)?\$\^\{\\circ\}\$\s*C/g, ' °C')
+    .replace(/\$\^\{\\circ\}\$/g, '°')
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\nu\b/g, 'ν')
+    .replace(/\\bond\{3\}/g, '#')
+    .replace(/\\text\{((?:[^{}\\]|\\[a-z]+\{\}|\\[^a-z])*)\}/g, (_, words) =>
+      words.replace(/\\textasciitilde\{\}/g, '~').replace(/\\([%#&_{}])/g, '$1')
+    )
+
 /** The text with the signs of a keyboard: → becomes ->, H₂O becomes H2O */
 export function plainText(text: string) {
   return (
-    text
-      .replace(/\\ce\s*\{([^]*)\}/, '$1')
+    withoutCommands(text)
       .replace(/\$/g, '')
       .replace(/\\(?:long)?rightarrow\b|\\to\b/g, ' -> ')
       .replace(/\\(?:right)?leftharpoons\b|\\rightleftharpoons\b/g, ' <=> ')
@@ -207,6 +220,11 @@ function chargeOf(text: string): {
     return COUNTS.test(before)
       ? { ...atoms, unclear: { read: other, other: read } }
       : { ...split, unclear: before === 'O' ? { read, other } : null }
+  }
+  // FeSCN2+ and VO2+ can be meant in both ways
+  if (sign === 1 && /^[23]$/.test(digits) && !/[CH]$/.test(before)) {
+    const [read, other] = [write(atoms.core, ''), write(before, digits)]
+    return { ...atoms, unclear: { read, other } }
   }
   // SO42- is SO4 with 2-, and C10H15+ has 15 atoms of H
   if (digits.length > 1 && !/[CH]$/.test(before) && /[1-7]$/.test(digits)) {

@@ -91,7 +91,13 @@ describe('reading a reaction', function () {
   it('tells of a charge that has two readings', function () {
     expect(one('O2-').unclear).to.deep.equal({ read: 'O^2-', other: 'O2^-' })
     expect(one('I3-').unclear).to.deep.equal({ read: 'I3^-', other: 'I^3-' })
-    expect(one('Fe3+').unclear).to.equal(null)
+    expect(one('FeSCN2+').unclear).to.deep.equal({
+      read: 'FeSCN2^+',
+      other: 'FeSCN^2+',
+    })
+    for (const text of ['Fe3+', 'CH3+', 'NH4+', 'NO3-', 'FeSCN^2+']) {
+      expect([text, one(text).unclear]).to.deep.equal([text, null])
+    }
     expect(one('O2^-').unclear).to.equal(null)
   })
 

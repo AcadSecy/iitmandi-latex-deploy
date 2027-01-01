@@ -38,24 +38,28 @@ function substanceLatex(text: string) {
 
 /** What stands over an arrow: a formula, a temperature or plain words */
 export function conditionLatex(text: string) {
-  return text
-    .split(',')
-    .map(part => part.trim().replace(/\s+/g, ' '))
-    .filter(Boolean)
-    .map(part => {
-      if (/^(?:Δ|delta)$/i.test(part)) return '\\Delta'
-      if (/^h\s?(?:ν|υ|v|nu)$/.test(part)) return '$h\\nu$'
-      const degrees =
-        /^([-+]?\d+(?:\.\d+)?)\s*(?:°\s*C|deg(?:rees?)?\s*C)$/i.exec(part)
-      if (degrees) return `${degrees[1]}\\,$^{\\circ}$C`
-      // "No" and "In" are more often words than elements
-      const isFormula =
-        /^(?:\d+\s*)?[A-Z([]/.test(part) && !/^(?:No|In|As|At|I)$/.test(part)
-      return (
-        (isFormula && substanceLatex(part)) || `\\text{${escapeText(part)}}`
-      )
-    })
-    .join(', ')
+  return (
+    text
+      // 1,2-dichloroethane is one name
+      .split(/,(?!\d)|(?<!(?:^|[^\p{L}\d)\]])\d+(?:,\d+)*),/u)
+      .map(part => part.trim().replace(/\s+/g, ' '))
+      .filter(Boolean)
+      .map(part => {
+        if (/^(?:Δ|delta)$/i.test(part)) return '\\Delta'
+        if (/^h\s?(?:ν|υ|v|nu)$/.test(part)) return '$h\\nu$'
+        const degrees =
+          /^([-+]?\d+(?:\.\d+)?)\s*(?:°\s*C|deg(?:rees?)?\s*C)$/i.exec(part)
+        if (degrees) return `${degrees[1]}\\,$^{\\circ}$C`
+        // "No" and "In" are more often words than elements
+        const isFormula =
+          /^(?:\d+\s*)?[A-Z([]/.test(part) && !/^(?:No|In|As|At|I)$/.test(part)
+        const formula = isFormula && substanceLatex(part)
+        // its bracket would end the condition
+        if (formula && /[[\]]/.test(formula)) return `$\\ce{${formula}}$`
+        return formula || `\\text{${escapeText(part)}}`
+      })
+      .join(', ')
+  )
 }
 
 function memberLatex(member: Member) {
@@ -67,7 +71,8 @@ function memberLatex(member: Member) {
   const sign = charge > 0 ? '+' : '-'
   return [
     isOne(coefficient) ? '' : writtenNumber(coefficient),
-    core.replace(/\s/g, ''),
+    // a # does not work in the argument of a command or on a slide
+    core.replace(/\s/g, '').replace(/#/g, '\\bond{3}'),
     charge === 0 ? '' : `^${size === 1 ? '' : size}${sign}`,
     state ? `(${state})` : '',
     mark ? ` ${mark}` : '',

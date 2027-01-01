@@ -27,6 +27,18 @@ const SAMPLES: [string, string][] = [
     '\\ce{CH4 + 2O2 -> CO2 + 2H2O + \\text{heat}}',
   ],
   ['Cu2+ + 4NH3 -> [Cu(NH3)4]2+', '\\ce{Cu^2+ + 4NH3 -> [Cu(NH3)4]^2+}'],
+  // a # would stop a document when it is on a slide
+  ['HC#CH + H2 -> CH2=CH2', '\\ce{HC\\bond{3}CH + H2 -> CH2=CH2}'],
+  // the bracket of [O] would end the condition
+  [
+    'C2H5OH ->[[O], 80 °C] CH3CHO',
+    '\\ce{C2H5OH ->[$\\ce{[O]}$, 80\\,$^{\\circ}$C] CH3CHO}',
+  ],
+  [
+    'C2H4 ->[10% Pd/C & x_a][1,2-dichloroethane, hν, Δ] C2H6 + light',
+    '\\ce{C2H4 ->[\\text{10\\% Pd/C \\& x\\_a}]' +
+      '[\\text{1,2-dichloroethane}, $h\\nu$, \\Delta] C2H6 + \\text{light}}',
+  ],
 ]
 
 describe('\\ce', function () {
@@ -48,6 +60,18 @@ describe('\\ce', function () {
     expect(conditionLatex('Pd/C')).to.equal('\\text{Pd/C}')
     expect(conditionLatex('In light')).to.equal('\\text{In light}')
     expect(conditionLatex(' , ')).to.equal('')
+  })
+
+  it('splits conditions at commas, but not in the name of a substance', function () {
+    expect(conditionLatex('MnO2,300 °C')).to.equal('MnO2, 300\\,$^{\\circ}$C')
+    expect(conditionLatex('dry 1,3,5-trioxane,Pt')).to.equal(
+      '\\text{dry 1,3,5-trioxane}, Pt'
+    )
+  })
+
+  it('reads its own code again, when it is selected in the text', function () {
+    for (const [typed] of SAMPLES)
+      expect(latex(latex(typed))).to.equal(latex(typed))
   })
 
   it('goes in the line, on its own line or gets a number', function () {
