@@ -143,11 +143,11 @@ const KNOWN_COMMANDS: Record<string, string> = {
 
 /** \newcommand{\asha}[1]{\todo[color=red]{Asha: #1}} and the like */
 export function ownNoteCommands(texts: Iterable<string>) {
-  const own = new Map<string, string>()
+  const own = new Map<string, { person: string; arguments: number }>()
   for (const text of texts) {
     if (!/\\(?:todo|fx(?:note|warning|error|fatal))/.test(text)) continue
     for (const match of text.matchAll(
-      /\\(?:(?:re|provide)?newcommand|providecommand|DeclareRobustCommand)\*?\s*(?:\{\s*\\([a-zA-Z]+)\s*\}|\\([a-zA-Z]+))\s*\[([12])\](?:\s*\[[^\]]*\])?\s*(?=\{)/g
+      /\\(?:(?:re|provide)?newcommand|providecommand|DeclareRobustCommand)\*?\s*(?:\{\s*\\([a-zA-Z]+)\s*\}|\\([a-zA-Z]+))\s*\[([12])\](\s*\[[^\]]*\])?\s*(?=\{)/g
     )) {
       const name = match[1] ?? match[2]
       const start = match.index + match[0].length
@@ -165,13 +165,15 @@ export function ownNoteCommands(texts: Iterable<string>) {
         /^(?:todo|note|fix|comment)|(?:todo|note|fix|comment)$/gi,
         ''
       )
-      own.set(
-        name,
-        person ||
+      own.set(name, {
+        person:
+          person ||
           (/^[a-z]{2,}$/i.test(byName) && !NO_NAME.test(byName)
             ? byName[0].toUpperCase() + byName.slice(1)
-            : '')
-      )
+            : ''),
+        // without the one in square brackets
+        arguments: Number(match[3]) - (match[4] ? 1 : 0),
+      })
     }
   }
   return own
@@ -187,7 +189,10 @@ type Found = Pick<Note, 'kind' | 'word' | 'person' | 'text'> & {
 }
 
 /** The notes in a text without comments and verbatim */
-function findCommands(text: string, own: Map<string, string>): Found[] {
+function findCommands(
+  text: string,
+  own: ReturnType<typeof ownNoteCommands>
+): Found[] {
   const names = [...Object.keys(KNOWN_COMMANDS), ...own.keys()]
   const found: Found[] = []
   const covered: [number, number][] = []
@@ -199,13 +204,18 @@ function findCommands(text: string, own: Map<string, string>): Found[] {
     const name = match[1]
     if (isCovered(match.index)) continue
     const after = match.index + match[0].length
-    const inner = argumentAt(text, after)
-    if (!inner) continue
+    const first = argumentAt(text, after)
+    // \note{Asha}{check this}
+    const hasTwo = own.get(name)?.arguments === 2
+    const inner = first && hasTwo ? argumentAt(text, first.end) : first
+    if (!first || !inner) continue
     covered.push([match.index, inner.end])
-    const options = text.slice(after, inner.start)
+    const options = text.slice(after, first.start)
     const author = /author\s*=\s*\{?([^,{}\]]+)/.exec(options)?.[1]
     const said = plainText(inner.text, MAX_TEXT)
-    const split = splitPerson(` ${said}`)
+    const split = splitPerson(
+      hasTwo ? ` ${plainText(first.text, 60)}: ${said}` : ` ${said}`
+    )
     found.push({
       kind:
         name === 'missingfigure'
@@ -216,8 +226,8 @@ function findCommands(text: string, own: Map<string, string>): Found[] {
       word: KNOWN_COMMANDS[name] ?? 'TODO',
       ...(name === 'hl' ? { person: '', text: said } : split),
       ...(author ? { person: author.trim(), text: said } : {}),
-      ...(own.get(name) && !split.person
-        ? { person: own.get(name)!, text: said }
+      ...(own.get(name)?.person && !split.person
+        ? { person: own.get(name)!.person, text: said }
         : {}),
       pos: match.index,
       end: inner.end,
@@ -373,9 +383,17 @@ export function removalOf(
   const to = from + note.to - note.from
   if (now.slice(from, to) !== note.source) return null
 
+  // "\item\todo{x}First" must not become "\itemFirst"
+  const isGlued = (next: string) =>
+    /(?<!\\)(?:\\\\)*\\[a-zA-Z@]+$/.test(
+      now.slice(Math.max(0, from - 60), from)
+    ) && /^[a-zA-Z@]/.test(next)
+
   if (note.kind === 'highlight') {
     const inner = argumentAt(now, from + '\\hl'.length)
-    return inner && { from, to, insert: inner.text }
+    if (!inner) return null
+    const space = isGlued(inner.text || now.slice(to, to + 1)) ? ' ' : ''
+    return { from, to, insert: space + inner.text }
   }
 
   const lineStart = now.lastIndexOf('\n', from - 1) + 1
@@ -410,7 +428,7 @@ export function removalOf(
   const isBetween = /[ \t]$/.test(left) && /^[ \t]/.test(right)
   const endsLine = /^[ \t]*$/.test(right)
   const spaces = isBetween || endsLine ? /[ \t]*$/.exec(left)![0].length : 0
-  return { from: from - spaces, to, insert: '' }
+  return { from: from - spaces, to, insert: isGlued(right) ? ' ' : '' }
 }
 
 export const WORDS = ['TODO', 'FIXME', 'NOTE'] as const

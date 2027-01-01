@@ -171,11 +171,24 @@ describe('ticking a note as done', function () {
       ['one\n\\todo[inline]{a\n  b}%\ntwo', 'one\ntwo'],
       ['one \\hl{two \\emph{three}} four', 'one two \\emph{three} four'],
       ['one\n\\missingfigure{x}\ntwo', 'one\ntwo'],
+      ['\\item\\todo{x}First', '\\item First'],
+      ['\\item\\hl{First} one', '\\item First one'],
+      ['one \\\\\\todo{x}two', 'one \\\\two'],
     ]
     for (const [before, expected] of cases) {
       expect(await after(before), before).to.equal(expected)
     }
     expect(await after('TODO: write this')).to.equal(null)
+  })
+
+  it('takes both arguments of a command of the project', async function () {
+    const text = inBody('one \\note{Asha}{check this} two').replace(
+      '\\begin',
+      '\\newcommand{\\note}[2]{\\todo[author=#1]{#2}}\n\\begin'
+    )
+    const [note] = await read({ 'main.tex': text })
+    expect(note).to.include({ person: 'Asha', text: 'check this' })
+    expect(apply(text, removalOf(note, text, text))).to.contain('\none two\n')
   })
 
   it('works at the very start and end of a file', async function () {
