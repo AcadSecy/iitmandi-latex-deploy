@@ -40,6 +40,20 @@ export type ToolName =
   | 'reference-check'
   | 'mail-merge'
   | 'slides-handout'
+  | 'equation-tools'
+  | 'table-looks'
+  | 'slide-helper'
+  | 'question-paper'
+  | 'language-setup'
+  | 'print-setup'
+  | 'first-steps'
+  | 'study-notes'
+  | 'notebook-import'
+  | 'compare-files'
+  | 'todo-list'
+  | 'abbreviation-helper'
+  | 'picture-descriptions'
+  | 'writing-guide'
 
 export function isToolOn(name: ToolName) {
   return !getMeta('ol-ExposedSettings')?.editorToolsOff?.includes(name)

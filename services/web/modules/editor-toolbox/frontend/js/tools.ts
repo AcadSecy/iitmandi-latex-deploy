@@ -86,6 +86,17 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('excel-table'),
     },
     {
+      id: 'table-looks',
+      group: 'draw',
+      name: t('toolbox_table_looks'),
+      text: t('toolbox_table_looks_text'),
+      words:
+        'table style, table design, borders, zebra, row colour, booktabs, lines in a table',
+      command: 'table-looks',
+      needs: 'tex',
+      ...isNew('table-looks'),
+    },
+    {
       id: 'figure-grid',
       group: 'draw',
       name: t('toolbox_figure_grid'),
@@ -219,6 +230,17 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'tex',
     },
     {
+      id: 'equation-tools',
+      group: 'maths',
+      name: t('toolbox_equation_tools'),
+      text: t('toolbox_equation_tools_text'),
+      words:
+        'align, equals signs, too wide, break equation, numbered, multiline, derivation, common mistakes',
+      command: 'tidy-equation',
+      needs: 'tex',
+      ...isNew('equation-tools'),
+    },
+    {
       id: 'formula-library',
       group: 'maths',
       name: t('toolbox_formula_library'),
@@ -316,6 +338,16 @@ export function getTools(t: TFunction): Tool[] {
     },
 
     {
+      id: 'first-steps',
+      group: 'study',
+      name: t('toolbox_first_steps'),
+      text: t('toolbox_first_steps_text'),
+      words:
+        'tour, beginner, start, tutorial, learn latex, introduction, getting started, new here',
+      command: 'first-steps',
+      ...isNew('first-steps'),
+    },
+    {
       id: 'revision-cards',
       group: 'study',
       name: t('toolbox_revision_cards'),
@@ -333,6 +365,16 @@ export function getTools(t: TFunction): Tool[] {
       words: 'cheat sheet, all formulas, equations list, exam sheet, revise',
       command: 'formula-sheet',
       ...isNew('revision-cards'),
+    },
+    {
+      id: 'study-notes',
+      group: 'study',
+      name: t('toolbox_study_notes'),
+      text: t('toolbox_study_notes_text'),
+      words:
+        'lecture, class notes, fill in the blanks, cram sheet, exam, one page summary, semester',
+      command: 'study-notes',
+      ...isNew('study-notes'),
     },
     {
       id: 'project-map',
@@ -385,6 +427,15 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('submit-check'),
     },
     {
+      id: 'todo-list',
+      group: 'check',
+      name: t('toolbox_todo_list'),
+      text: t('toolbox_todo_list_text'),
+      words: 'todo, fixme, tasks, reminders, open points, left to write',
+      command: 'todo-list',
+      ...isNew('todo-list'),
+    },
+    {
       id: 'project-health',
       group: 'check',
       name: t('toolbox_project_health'),
@@ -430,6 +481,35 @@ export function getTools(t: TFunction): Tool[] {
         'grammar, style, proofread, filler words, british american spelling, repeated words, passive, readability',
       command: 'writing-hints',
       ...isNew('writing-hints'),
+    },
+    {
+      id: 'abbreviation-helper',
+      group: 'check',
+      name: t('toolbox_abbreviation_helper'),
+      text: t('toolbox_abbreviation_helper_text'),
+      words:
+        'acronym, glossary, nomenclature, notation, list of symbols, short forms',
+      command: 'abbreviations',
+      ...isNew('abbreviation-helper'),
+    },
+    {
+      id: 'picture-descriptions',
+      group: 'check',
+      name: t('toolbox_picture_descriptions'),
+      text: t('toolbox_picture_descriptions_text'),
+      words: 'alt text, accessibility, screen reader, blind, image description',
+      command: 'picture-descriptions',
+      ...isNew('picture-descriptions'),
+    },
+    {
+      id: 'compare-files',
+      group: 'check',
+      name: t('toolbox_compare_files'),
+      text: t('toolbox_compare_files_text'),
+      words:
+        'diff, difference, versions, side by side, changes between two chapters',
+      command: 'compare-files',
+      ...isNew('compare-files'),
     },
     {
       id: 'read-aloud',
@@ -532,6 +612,17 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('box-maker'),
     },
     {
+      id: 'question-paper',
+      group: 'write',
+      name: t('toolbox_question_paper'),
+      text: t('toolbox_question_paper_text'),
+      words:
+        'exam, quiz, tutorial sheet, answer key, marks, teacher, assignment, mcq, multiple choice',
+      command: 'question-paper',
+      needs: 'tex',
+      ...isNew('question-paper'),
+    },
+    {
       id: 'text-converter',
       group: 'write',
       name: t('toolbox_text_converter'),
@@ -554,6 +645,17 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('hindi-typing'),
     },
     {
+      id: 'language-setup',
+      group: 'write',
+      name: t('toolbox_language_setup'),
+      text: t('toolbox_language_setup_text'),
+      words:
+        'font, unicode, polyglossia, babel, tamil, telugu, bengali, sanskrit, arabic, french, german, chinese',
+      command: 'language-setup',
+      needs: 'tex',
+      ...isNew('language-setup'),
+    },
+    {
       id: 'my-details',
       group: 'write',
       name: t('toolbox_my_details'),
@@ -572,6 +674,16 @@ export function getTools(t: TFunction): Tool[] {
       words: 'cite, in text reference, source, insert citation, paper, zotero',
       command: 'insert-citation',
       needs: 'tex',
+    },
+    {
+      id: 'writing-guide',
+      group: 'write',
+      name: t('toolbox_writing_guide'),
+      text: t('toolbox_writing_guide_text'),
+      words:
+        'how to write a report, introduction, abstract, discussion, conclusion, academic phrases, sentence starters, method, results',
+      command: 'writing-guide',
+      ...isNew('writing-guide'),
     },
     {
       id: 'tidy-indentation',
@@ -622,6 +734,17 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('slides-maker'),
     },
     {
+      id: 'slide-layout',
+      group: 'share',
+      name: t('toolbox_slide_layout'),
+      text: t('toolbox_slide_layout_text'),
+      words:
+        'beamer, new slide, frame, columns, slide design, too much text, crowded slides',
+      command: 'insert-slide',
+      needs: 'tex',
+      ...isNew('slide-helper'),
+    },
+    {
       id: 'presentation',
       group: 'share',
       name: t('toolbox_presentation'),
@@ -669,6 +792,27 @@ export function getTools(t: TFunction): Tool[] {
       words: 'docx, microsoft word, ms word, doc, convert to word, export',
       command: 'export-as-docx',
       on: Boolean(enablePandocConversions),
+    },
+    {
+      id: 'notebook-import',
+      group: 'share',
+      name: t('toolbox_notebook_import'),
+      text: t('toolbox_notebook_import_text'),
+      words:
+        'ipynb, python notebook, colab, import notebook, data science, code output',
+      command: 'notebook-import',
+      ...isNew('notebook-import'),
+    },
+    {
+      id: 'print-setup',
+      group: 'share',
+      name: t('toolbox_print_setup'),
+      text: t('toolbox_print_setup_text'),
+      words:
+        'hard copy, two sided, double sided, spiral, proof reading, line numbers, wide margin, hardbound',
+      command: 'print-setup',
+      needs: 'tex',
+      ...isNew('print-setup'),
     },
     {
       id: 'arxiv',

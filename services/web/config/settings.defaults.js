@@ -1312,6 +1312,30 @@ module.exports = {
         __dirname,
         '../modules/explain-latex/frontend/js/components/explain-latex-controller.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/equation-tools/frontend/js/components/equation-tools-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/table-looks/frontend/js/components/table-looks-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/slide-helper/frontend/js/components/slide-helper-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/question-paper/frontend/js/components/question-paper-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/language-setup/frontend/js/components/language-setup-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/print-setup/frontend/js/components/print-setup-controller.tsx'
+      ),
     ],
     pdfLogEntryHeaderActionComponents: [
       Path.resolve(
@@ -1442,6 +1466,38 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/slides-handout/frontend/js/components/slides-handout-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/first-steps/frontend/js/components/first-steps-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/study-notes/frontend/js/components/study-notes-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/notebook-import/frontend/js/components/notebook-import-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/compare-files/frontend/js/components/compare-files-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/todo-list/frontend/js/components/todo-list-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/abbreviation-helper/frontend/js/components/abbreviation-helper-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/picture-descriptions/frontend/js/components/picture-descriptions-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/writing-guide/frontend/js/components/writing-guide-controller.tsx'
       ),
       Path.resolve(
         __dirname,
@@ -1733,6 +1789,20 @@ module.exports = {
     'reference-check',
     'mail-merge',
     'slides-handout',
+    'equation-tools',
+    'table-looks',
+    'slide-helper',
+    'question-paper',
+    'language-setup',
+    'print-setup',
+    'first-steps',
+    'study-notes',
+    'notebook-import',
+    'compare-files',
+    'todo-list',
+    'abbreviation-helper',
+    'picture-descriptions',
+    'writing-guide',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',
