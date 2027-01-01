@@ -1,0 +1,61 @@
+import { expect } from 'chai'
+import {
+  missingPackages,
+  preambleFor,
+  resultInsertion,
+} from '../../frontend/js/insertion'
+import type { TextChange } from '../../../page-setup/frontend/js/preamble'
+
+const apply = (doc: string, changes: TextChange[]) =>
+  [...changes]
+    .sort((a, b) => b.from - a.from)
+    .reduce(
+      (text, { from, to, insert }) =>
+        text.slice(0, from) + insert + text.slice(to),
+      doc
+    )
+const NEEDS = { packages: [{ name: 'amsmath' }, { name: 'hyperref' }] }
+const doc = (preamble: string) =>
+  `\\documentclass{article}\n${preamble}\\begin{document}\na\n\\end{document}\n`
+
+describe('The change that inserts a result', function () {
+  it('loads packages and writes the text in one change', function () {
+    const before = doc('\\usepackage{amsmath}\n')
+    const { changes } = resultInsertion(
+      before,
+      before.indexOf('a\n\\end') + 1,
+      'NEW',
+      NEEDS,
+      false
+    )
+    expect(apply(before, changes)).to.equal(
+      doc('\\usepackage{amsmath}\n\\usepackage{hyperref}\n').replace(
+        '\na\n',
+        '\na\nNEW\n'
+      )
+    )
+  })
+
+  it('stays before cleveref', function () {
+    const before = doc('\\usepackage{cleveref}\n')
+    expect(apply(before, preambleFor(before, NEEDS, false))).to.equal(
+      doc(
+        '\\usepackage{amsmath}\n\\usepackage{hyperref}\n\\usepackage{cleveref}\n'
+      )
+    )
+  })
+
+  it('adds the Hindi font on request', function () {
+    const before = doc('')
+    const after = apply(before, preambleFor(before, NEEDS, true))
+    expect(after).to.match(/article\}\n\\usepackage\{polyglossia\}/)
+    expect(after).to.contain('\\usepackage{hyperref}\n\\begin{document}')
+  })
+
+  it('names the packages for a chapter file', function () {
+    expect(
+      missingPackages('\\documentclass{book}\\usepackage{amsmath}', NEEDS)
+    ).to.deep.equal(['hyperref'])
+    expect(preambleFor('\\chapter{A}\n', NEEDS, true)).to.deep.equal([])
+  })
+})
