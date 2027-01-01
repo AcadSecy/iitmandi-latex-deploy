@@ -499,9 +499,35 @@ describe('UploadBypass', function () {
       )
     })
 
-    it('limits unfinished uploads per user without blocking uploads already under way', async function () {
+    it('takes the parts of all the files that the upload dialog allows at once', async function () {
+      // the dialog sends the parts of every file before it finishes the first
+      for (let i = 0; i < 180; i++) {
+        const uploadId = crypto.randomUUID()
+        for (const index of ['0', '1']) {
+          const res = makeRes()
+          await UploadBypass.receiveUploadChunk(
+            makeReq({
+              headers: {
+                [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+                [UPLOAD_CHUNK_INDEX_HEADER]: index,
+                [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+              },
+              file: makeTempFile(`photo-${i}-${index}`),
+            }),
+            res,
+            vi.fn()
+          )
+          expect(res.statusCode, `file ${i + 1}, part ${index}`).toBe(200)
+        }
+      }
+    })
+
+    it('limits the parts of unfinished uploads per user without blocking uploads already under way', async function () {
       const uploadIds = []
-      for (let i = 0; i < UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER; i++) {
+      const partsPerUpload = 8
+      const allowed =
+        UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / partsPerUpload
+      for (let i = 0; i < allowed; i++) {
         const uploadId = crypto.randomUUID()
         uploadIds.push(uploadId)
         const res = makeRes()
@@ -510,7 +536,7 @@ describe('UploadBypass', function () {
             headers: {
               [UPLOAD_CHUNK_ID_HEADER]: uploadId,
               [UPLOAD_CHUNK_INDEX_HEADER]: '0',
-              [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+              [UPLOAD_CHUNK_TOTAL_HEADER]: String(partsPerUpload),
             },
             file: makeTempFile(`part-${i}`),
           }),
@@ -567,7 +593,7 @@ describe('UploadBypass', function () {
           headers: {
             [UPLOAD_CHUNK_ID_HEADER]: uploadIds[0],
             [UPLOAD_CHUNK_INDEX_HEADER]: '1',
-            [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+            [UPLOAD_CHUNK_TOTAL_HEADER]: String(partsPerUpload),
           },
           file: makeTempFile('part-1'),
         }),
@@ -578,31 +604,29 @@ describe('UploadBypass', function () {
     })
 
     it('keeps to the limit when uploads start at the same moment', async function () {
+      const partsPerUpload = 8
+      const allowed =
+        UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / partsPerUpload
       const responses = await Promise.all(
-        Array.from(
-          { length: UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER * 2 },
-          async (_, i) => {
-            const res = makeRes()
-            await UploadBypass.receiveUploadChunk(
-              makeReq({
-                headers: {
-                  [UPLOAD_CHUNK_ID_HEADER]: crypto.randomUUID(),
-                  [UPLOAD_CHUNK_INDEX_HEADER]: '0',
-                  [UPLOAD_CHUNK_TOTAL_HEADER]: '1',
-                },
-                file: makeTempFile(`parallel-${i}`),
-              }),
-              res,
-              vi.fn()
-            )
-            return res
-          }
-        )
+        Array.from({ length: allowed * 2 }, async (_, i) => {
+          const res = makeRes()
+          await UploadBypass.receiveUploadChunk(
+            makeReq({
+              headers: {
+                [UPLOAD_CHUNK_ID_HEADER]: crypto.randomUUID(),
+                [UPLOAD_CHUNK_INDEX_HEADER]: '0',
+                [UPLOAD_CHUNK_TOTAL_HEADER]: String(partsPerUpload),
+              },
+              file: makeTempFile(`parallel-${i}`),
+            }),
+            res,
+            vi.fn()
+          )
+          return res
+        })
       )
       const accepted = responses.filter(res => res.statusCode === 200)
-      expect(accepted.length).toBeLessThanOrEqual(
-        UploadBypass.MAX_UNFINISHED_UPLOADS_PER_USER
-      )
+      expect(accepted.length).toBeLessThanOrEqual(allowed)
       expect(fs.readdirSync(Path.join(uploadDir, 'chunks')).length).toBe(
         accepted.length
       )

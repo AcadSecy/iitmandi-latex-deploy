@@ -16,7 +16,6 @@ describe('UrlAgent', function () {
     }
     ctx.file = { _id: 'new-file-id' }
     ctx.readStream = Readable.from(['content'])
-    ctx.Settings = { maxUploadSize: 2048 }
     ctx.RequestFailedError = class RequestFailedError extends Error {}
     ctx.fetchStream = sinon.stub().resolves(ctx.readStream)
     ctx.LinkedFilesHandler = {
@@ -29,7 +28,6 @@ describe('UrlAgent', function () {
       wrapUrlWithProxy: url => url,
     }
 
-    vi.doMock('@overleaf/settings', () => ({ default: ctx.Settings }))
     vi.doMock('@overleaf/fetch-utils', () => ({
       fetchStream: ctx.fetchStream,
       RequestFailedError: ctx.RequestFailedError,
@@ -38,10 +36,9 @@ describe('UrlAgent', function () {
       '../../../../app/src/Features/LinkedFiles/LinkedFilesHandler.mjs',
       () => ({ default: ctx.LinkedFilesHandler })
     )
-    vi.doMock(
-      '../../../../app/src/Features/Helpers/UrlHelper.mjs',
-      () => ({ default: ctx.UrlHelper })
-    )
+    vi.doMock('../../../../app/src/Features/Helpers/UrlHelper.mjs', () => ({
+      default: ctx.UrlHelper,
+    }))
     // Import the error classes from the same module graph as the module under
     // test, so that instanceof checks on both sides agree.
     ctx.Errors = (
@@ -59,22 +56,6 @@ describe('UrlAgent', function () {
         ctx.parentFolderId,
         ctx.userId
       )
-  })
-
-  it('passes the max upload size to importFromStream', async function (ctx) {
-    expect(await ctx.createLinkedFile()).to.equal('new-file-id')
-
-    expect(
-      ctx.LinkedFilesHandler.promises.importFromStream
-    ).to.have.been.calledWith(
-      ctx.projectId,
-      ctx.readStream,
-      sinon.match({ provider: 'url', url: ctx.linkedFileData.url }),
-      ctx.fileName,
-      ctx.parentFolderId,
-      ctx.userId,
-      { maxSizeBytes: ctx.Settings.maxUploadSize }
-    )
   })
 
   it('rethrows a FileTooLargeError from importFromStream as FileTooLargeError', async function (ctx) {

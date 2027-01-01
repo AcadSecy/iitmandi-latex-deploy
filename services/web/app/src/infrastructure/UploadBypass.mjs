@@ -27,7 +27,9 @@ import { getRawReqInput } from './Validation.mjs'
 
 export const CHUNK_STALE_AGE_MS = 60 * 60 * 1000
 export const CHUNK_CLEANUP_INTERVAL_MS = 10 * 60 * 1000
-export const MAX_UNFINISHED_UPLOADS_PER_USER = 10
+// The upload dialog takes 180 files at once and sends the parts of all of them
+// before it finishes the first, and each file sent in parts has at least two.
+export const MAX_UNFINISHED_PARTS_PER_USER = 400
 
 const CANONICAL_UUID_RX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -226,11 +228,13 @@ async function readChunkMeta(metaPath) {
 }
 
 /**
+ * Adds up the parts that a person's unfinished uploads announced.
+ *
  * @param {string} chunksRoot
  * @param {string} userId
  * @returns {Promise<number>}
  */
-async function countUnfinishedUploadsForUser(chunksRoot, userId) {
+async function countUnfinishedPartsForUser(chunksRoot, userId) {
   let entries
   try {
     entries = await fsPromises.readdir(chunksRoot, { withFileTypes: true })
@@ -249,7 +253,7 @@ async function countUnfinishedUploadsForUser(chunksRoot, userId) {
       Path.join(chunksRoot, entry.name, 'meta.json')
     )
     if (meta && meta.userId === userId) {
-      count++
+      count += meta.total
     }
   }
   return count
@@ -574,8 +578,8 @@ export async function receiveUploadChunk(req, res, next) {
     // same moment see each other.
     if (
       createdDir &&
-      (await countUnfinishedUploadsForUser(chunksRoot, userId)) >
-        MAX_UNFINISHED_UPLOADS_PER_USER
+      (await countUnfinishedPartsForUser(chunksRoot, userId)) >
+        MAX_UNFINISHED_PARTS_PER_USER
     ) {
       await fsPromises.rm(chunkDir, { recursive: true, force: true })
       return await fail(429, 'too_many_unfinished_uploads')

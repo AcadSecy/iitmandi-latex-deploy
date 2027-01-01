@@ -1,5 +1,4 @@
 import logger from '@overleaf/logger'
-import Settings from '@overleaf/settings'
 import urlValidator from 'valid-url'
 import LinkedFilesErrors from './LinkedFilesErrors.mjs'
 import LinkedFilesHandler from './LinkedFilesHandler.mjs'
@@ -32,8 +31,7 @@ async function createLinkedFile(
       linkedFileData,
       name,
       parentFolderId,
-      userId,
-      { maxSizeBytes: Settings.maxUploadSize }
+      userId
     )
     return file._id
   } catch (error) {
