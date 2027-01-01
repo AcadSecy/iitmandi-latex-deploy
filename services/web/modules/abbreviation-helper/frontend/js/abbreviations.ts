@@ -166,6 +166,8 @@ type Use = {
   word: string
   isHeading: boolean
   inAbstract: boolean
+  /** "some words (ABC)", also when the words do not fit its letters */
+  inBrackets: boolean
 }
 
 export function findAbbreviations(
@@ -236,6 +238,7 @@ export function findAbbreviations(
       word: match[0],
       isHeading: inRange(titles, pos),
       inAbstract: inRange(abstracts, pos),
+      inBrackets: /\(\s*$/.test(before) && /^\s*\)/.test(after),
     }
     const all = uses.get(word)
     if (all) all.push(use)
@@ -295,7 +298,10 @@ export function findAbbreviations(
       explained: places.map(({ pos, long }) => ({ ...spotAt(pos), long })),
       isListed: listed.has(short.replace(/\\&/g, '&')),
       canExplain:
-        places.length === 0 && real.length > 0 && firstUse.word === short,
+        places.length === 0 &&
+        real.length > 0 &&
+        firstUse.word === short &&
+        !firstUse.inBrackets,
     })
   }
   for (const [short, { long, places }] of byPackage) {

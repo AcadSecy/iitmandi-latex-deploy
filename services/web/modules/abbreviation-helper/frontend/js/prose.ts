@@ -18,8 +18,9 @@ const blank = (text: string) => text.replace(/[^\n]/g, ' ')
 
 // Commands whose arguments are not read as words
 const NO_WORDS =
-  /\\(?:begin|end|label|[a-zA-Z]*(?:ref|cite|Cite)[a-zA-Z]*|cites|citep|citet|includegraphics|includesvg|includepdf|graphicspath|input|include|bibliography|bibliographystyle|addbibresource|printbibliography|usepackage|RequirePackage|[a-z]?vspace|hspace|setlength|addtolength|setcounter|addtocounter|url|path|nolinkurl|pagestyle|thispagestyle|pagenumbering|ce|cf|schemestart|SI|si|qty|unit|num|ang|SIrange|qtyrange|numrange|index|color|pagecolor|definecolor|colorlet|hypersetup|geometry|todo|missingfigure|hyphenation|selectlanguage|foreignlanguage|fontsize|fontfamily|tikzset|pgfplotsset|newacronym|newglossaryentry|acrodef|DeclareAcronym|rule|hyperlink|hypertarget|lstset|setmainfont|newfontfamily|addcontentsline|markboth|markright|email|orcid)\*?(?![a-zA-Z@])/g
-const FIRST_ONLY = /^\\(?:href|textcolor|colorbox|hyperlink|foreignlanguage)/
+  /\\(?:begin|end|label|[a-zA-Z]*(?:ref|cite|Cite)[a-zA-Z]*|cites|citep|citet|includegraphics|includesvg|includepdf|graphicspath|input|include|bibliography|bibliographystyle|addbibresource|printbibliography|usepackage|RequirePackage|[a-z]?vspace|hspace|setlength|addtolength|setcounter|addtocounter|url|path|nolinkurl|pagestyle|thispagestyle|pagenumbering|ce|cf|schemestart|SI|si|qty|unit|num|ang|SIrange|qtyrange|numrange|index|color|pagecolor|definecolor|colorlet|hypersetup|geometry|todo|missingfigure|hyphenation|selectlanguage|foreignlanguage|fontsize|fontfamily|tikzset|pgfplotsset|newacronym|newglossaryentry|loadglsentries|[gG]ls[a-zA-Z]*|GLS[a-zA-Z]*|[aA]cr(?:short|long|full)[a-zA-Z]*|[aA]c[slfSLF]?[pP]?|[iI]ac|cellcolor|rowcolors?|columncolor|arrayrulecolor|usetikzlibrary|usepgfplotslibrary|pgfplotstable[a-z]+|lstinputlisting|inputminted|subfile|lstinline|mintinline|acrodef|DeclareAcronym|rule|hyperlink|hypertarget|lstset|setmainfont|newfontfamily|addcontentsline|markboth|markright|email|orcid)\*?(?![a-zA-Z@])/g
+const FIRST_ONLY =
+  /^\\(?:href|textcolor|colorbox|hyperlink|foreignlanguage|cellcolor)/
 
 /** The document's words: no formulas, no commands and no keys */
 export function readProse(plain: string, bodyStart: number) {

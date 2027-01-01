@@ -4,6 +4,7 @@ import {
   readWholeDocument,
   type Files,
 } from '../../../todo-list/frontend/js/whole-document'
+import { textLatex } from './make-lists'
 import { findAbbreviations, type Abbreviation } from './abbreviations'
 import { readProse } from './prose'
 import { findSymbols, type DocumentSymbol } from './symbols'
@@ -46,5 +47,9 @@ export function explanationOf(
   const source = short.replace(/&/g, '\\&')
   const from = movedTo(before, now, first.offset, first.offset + source.length)
   if (from === null || !now.startsWith(source, from)) return null
-  return { from, to: from + source.length, insert: `${long} (${source})` }
+  return {
+    from,
+    to: from + source.length,
+    insert: `${textLatex(long)} (${source})`,
+  }
 }

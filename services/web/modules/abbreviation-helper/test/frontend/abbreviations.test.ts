@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import { findAbbreviations } from '../../frontend/js/abbreviations'
 import { longFormBefore, longFormIn } from '../../frontend/js/long-form'
 import { readProse } from '../../frontend/js/prose'
+import { explanationOf } from '../../frontend/js/read-report'
 import {
   isFormulaOfChemistry,
   isRomanNumber,
@@ -227,6 +228,30 @@ We use GPR and EEG.`
       ['ERT', 'package', 'electrical resistivity tomography'],
       ['GPR', 'package', 'ground penetrating radar'],
     ])
+  })
+
+  it('leaves keys and colours alone', async function () {
+    // the file with the explanations is not read
+    expect(
+      await read(
+        '\\gls{MRI} \\acp{GPU} \\cellcolor[HTML]{EFEFEF} x',
+        '\\loadglsentries{acronyms}\n\\usetikzlibrary{ABC}'
+      )
+    ).to.deep.equal([])
+  })
+
+  it('does not explain a word in brackets again', async function () {
+    const [before] = await read('An MRI scan.')
+    const [after] = await read('An odd name for it (MRI) scan.')
+    expect([before.canExplain, after.canExplain]).to.deep.equal([true, false])
+  })
+
+  it('writes typed words as text', async function () {
+    const [item] = await read('An MRI scan.')
+    const before = '\\documentclass{article}\n\n\\begin{document}\nAn MRI scan.'
+    expect(
+      explanationOf(item, '50% signal & noise_x', before, before)?.insert
+    ).to.equal('50\\% signal \\& noise\\_x (MRI)')
   })
 
   it('knows the place of the first use', async function () {
