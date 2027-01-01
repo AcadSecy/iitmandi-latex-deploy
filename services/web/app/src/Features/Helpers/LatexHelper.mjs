@@ -17,4 +17,25 @@ function escapeLatexText(text) {
     .replace(/\s+/g, ' ')
 }
 
-export default { escapeLatexText }
+const DEVANAGARI_WORDS =
+  /[\p{Script=Devanagari}\u0964\u0965\u200c\u200d]+(?: +[\p{Script=Devanagari}\u0964\u0965\u200c\u200d]+)*/gu
+// Pictures, with the signs that join or colour them. Digits, # and * are
+// emoji too by the book, and stay.
+const EMOJI =
+  /(?:(?![©®™])\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}\uFE0F\u20E3])(?:\u200d(?=\p{Extended_Pictographic}))?/gu
+
+/** Whether the text has Hindi letters, which need a font of their own */
+function hasDevanagari(text) {
+  return /\p{Script=Devanagari}/u.test(String(text ?? ''))
+}
+
+/**
+ * A name for \title or \author: escaped, without emoji, which the fonts of
+ * LaTeX do not have, and with Hindi in its own font.
+ */
+function printedName(text) {
+  const words = escapeLatexText(String(text ?? '').replace(EMOJI, '')).trim()
+  return words.replace(DEVANAGARI_WORDS, '\\texthindi{$&}')
+}
+
+export default { escapeLatexText, hasDevanagari, printedName }
