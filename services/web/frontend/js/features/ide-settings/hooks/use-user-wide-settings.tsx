@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
-import { useUserSettingsContext } from '@/shared/context/user-settings-context'
+import {
+  DEFAULT_EDITOR_THEME,
+  useUserSettingsContext,
+} from '@/shared/context/user-settings-context'
 import useSetOverallTheme from './use-set-overall-theme'
 import useSaveUserSettings from './use-save-user-settings'
 import { UserSettings } from '../../../../../types/user-settings'
@@ -68,8 +71,17 @@ export default function useUserWideSettings() {
   const setEditorTheme = useCallback(
     (editorTheme: UserSettings['editorTheme']) => {
       saveUserSettings('editorTheme', editorTheme)
+      // In Dark the server takes the default theme for no choice, unless it is
+      // the dark theme too (UserSettingsHelper)
+      if (
+        overallTheme === '' &&
+        editorTheme !== editorDarkTheme &&
+        [editorTheme, editorDarkTheme].includes(DEFAULT_EDITOR_THEME)
+      ) {
+        saveUserSettings('editorDarkTheme', editorTheme)
+      }
     },
-    [saveUserSettings]
+    [saveUserSettings, overallTheme, editorDarkTheme]
   )
 
   const setEditorLightTheme = useCallback(

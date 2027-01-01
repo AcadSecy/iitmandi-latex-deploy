@@ -1,7 +1,10 @@
 import { useCallback } from 'react'
 import _ from 'lodash'
 import { UserSettings } from '../../../../../types/user-settings'
-import { useUserSettingsContext } from '@/shared/context/user-settings-context'
+import {
+  DEFAULT_EDITOR_THEME,
+  useUserSettingsContext,
+} from '@/shared/context/user-settings-context'
 import useSaveUserSettings from './use-save-user-settings'
 import getMeta from '@/utils/meta'
 
@@ -28,7 +31,7 @@ export default function useSetOverallTheme() {
             newOverallTheme === '' &&
             editorTheme &&
             editorDarkTheme &&
-            editorTheme === editorLightTheme
+            [editorLightTheme, DEFAULT_EDITOR_THEME].includes(editorTheme)
           ) {
             saveUserSettings('editorTheme', editorDarkTheme)
           } else if (

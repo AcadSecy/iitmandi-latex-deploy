@@ -187,6 +187,33 @@ describe('<OverallThemeSetting />', function () {
       ])
     })
 
+    it('does not leave the code white in Dark when only the light theme was chosen', async function () {
+      fetchMock.post('express:/user/settings', { status: 200 })
+
+      render(
+        <EditorProviders
+          userSettings={{
+            overallTheme: 'system',
+            editorTheme: 'textmate',
+            editorLightTheme: 'eclipse',
+            editorDarkTheme: 'overleaf_dark',
+          }}
+        >
+          <SettingsModalProvider>
+            <OverallThemeSetting />
+          </SettingsModalProvider>
+        </EditorProviders>
+      )
+
+      await userEvent.selectOptions(screen.getByLabelText('Overall theme'), [
+        '',
+      ])
+      expect(postedBodies()).to.deep.equal([
+        { overallTheme: '' },
+        { editorTheme: 'overleaf_dark' },
+      ])
+    })
+
     it('keeps a custom editorTheme when switching between Dark and Light', async function () {
       fetchMock.post('express:/user/settings', { status: 200 })
 
