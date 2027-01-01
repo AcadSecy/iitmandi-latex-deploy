@@ -1,0 +1,209 @@
+.abbr-panel {
+  display: grid;
+  gap: var(--spacing-05);
+  grid-template-columns: minmax(0, 1fr);
+
+  li > input[type='checkbox'] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--bg-accent-01);
+  }
+}
+
+.abbr-result {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-04) var(--spacing-05);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background: var(--bg-secondary-themed);
+  gap: var(--spacing-04);
+
+  p {
+    color: var(--content-secondary-themed);
+  }
+
+  strong {
+    display: block;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-04);
+    font-weight: 600;
+  }
+
+  svg {
+    flex: none;
+    color: var(--content-positive-themed);
+  }
+}
+
+.abbr-group {
+  > p {
+    margin-bottom: var(--spacing-02);
+    color: var(--content-secondary-themed);
+  }
+
+  > summary {
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+  }
+
+  & + & {
+    padding-top: var(--spacing-05);
+    border-top: 1px solid var(--border-divider-themed);
+  }
+}
+
+.abbr-count {
+  display: inline-block;
+  min-width: 1.5rem;
+  margin-left: var(--spacing-02);
+  padding: 0 var(--spacing-02);
+  border-radius: var(--border-radius-full);
+  background: var(--bg-tertiary-themed);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-01);
+  font-weight: 600;
+  line-height: 1.5rem;
+  text-align: center;
+
+  [data-problem='missing'] & {
+    background: none;
+    box-shadow: inset 0 0 0 1px currentcolor;
+    color: var(--content-warning-themed);
+  }
+}
+
+.abbr-row {
+  display: grid;
+  align-items: start;
+  padding: var(--spacing-04) 0;
+  gap: var(--spacing-02) var(--spacing-04);
+  grid-template-columns: 18px 6.5rem minmax(0, 1fr);
+
+  & + & {
+    border-top: 1px dashed var(--border-divider-themed);
+  }
+
+  > input {
+    margin-top: 9px !important;
+  }
+
+  > strong {
+    font-size: var(--font-size-03);
+    font-weight: 600;
+    line-height: 36px;
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-height: 32px;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    gap: 0 var(--spacing-02);
+
+    > span {
+      margin-left: var(--spacing-03);
+    }
+
+    > .btn {
+      margin-left: auto;
+    }
+
+    + p {
+      min-height: 0;
+    }
+  }
+}
+
+.abbr-row,
+.abbr-symbol {
+  &[data-out] {
+    > strong,
+    > .abbr-symbol-math,
+    .form-control {
+      opacity: 0.55;
+    }
+  }
+}
+
+.abbr-symbol {
+  display: grid;
+  align-items: center;
+  padding: var(--spacing-02) 0;
+  gap: var(--spacing-03) var(--spacing-04);
+  grid-template-columns: 18px 4.5rem minmax(0, 1fr) 8rem 8rem;
+
+  & + & {
+    border-top: 1px dashed var(--border-divider-themed);
+  }
+
+  .project-reader-place {
+    justify-self: end;
+  }
+}
+
+.abbr-symbol-math {
+  overflow: hidden;
+  font-size: var(--font-size-04);
+  text-align: center;
+}
+
+.abbr-code {
+  padding-top: var(--spacing-03);
+  border-top: 1px solid var(--border-divider-themed);
+
+  > p {
+    color: var(--content-secondary-themed);
+  }
+
+  pre {
+    max-height: 18rem;
+    margin: var(--spacing-03) 0;
+  }
+}
+
+.abbr-new-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: var(--spacing-04) var(--spacing-05);
+  border: 1px solid var(--bg-accent-01);
+  border-radius: var(--border-radius-large);
+  gap: var(--spacing-03);
+}
+
+@media (width <= 575px) {
+  .abbr-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+
+    > div {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .abbr-symbol {
+    padding: var(--spacing-04) 0;
+    grid-template-columns: 18px 4.5rem minmax(0, 1fr) auto;
+
+    .abbr-symbol-meaning {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+
+    .abbr-symbol-unit {
+      grid-column: 3;
+      grid-row: 1;
+    }
+
+    .project-reader-place {
+      grid-column: 4;
+      grid-row: 1;
+    }
+  }
+}
