@@ -12,6 +12,7 @@ The page at the site's address for people who are not logged in. Its words and f
 | `app/views/landing-page.pug` | The page, with the same words as text for screen readers and search |
 | `app/src/LandingPageFiles.mjs` | Reads the pictures and the source for the page |
 | `frontend` | The styles, the mountain that turns, the source pane and the enlarged templates |
+| `frontend/js/help-latex.ts` | Writes the help page (`/learn`) as LaTeX in the browser, for the same source pane. It follows the help page by itself |
 
 ## Changing the words
 

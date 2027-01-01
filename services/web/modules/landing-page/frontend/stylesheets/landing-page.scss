@@ -1,5 +1,6 @@
 // The page loads no other stylesheet; this brings the platform's colours
 @use '../../../../frontend/stylesheets/foundations/colors';
+@use './source-pane';
 
 * {
   box-sizing: border-box;
@@ -323,94 +324,6 @@ section {
   }
 }
 
-.landing-source {
-  background: var(--bg-light-primary);
-  border-left: 1.5px solid var(--iitm-navy);
-  display: flex;
-  flex-direction: column;
-  inset: 0 0 0 auto;
-  position: fixed;
-  transform: translateX(102%);
-  transition:
-    transform 0.45s cubic-bezier(0.23, 1, 0.32, 1),
-    visibility 0.45s;
-  visibility: hidden;
-  width: min(46vw, 720px);
-  z-index: 1;
-
-  p {
-    border-bottom: 1px solid var(--neutral-30);
-    color: var(--content-secondary);
-    font-size: 17px;
-    padding: 12px 20px;
-  }
-
-  pre {
-    counter-reset: source-line;
-    flex: 1;
-    font: 14px/1.65 monospace;
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: 14px 0 60px;
-    tab-size: 2;
-  }
-}
-
-.landing-source-open .landing-source {
-  transform: none;
-  // Visible at once, because a hidden pane cannot take the focus
-  transition-property: transform;
-  visibility: visible;
-
-  // named only here, so that the font loads when somebody opens the source
-  pre {
-    font-family: 'Source Code Pro', monospace;
-  }
-}
-
-.landing-source-bar {
-  align-items: center;
-  border-bottom: 1px solid var(--neutral-30);
-  display: flex;
-  gap: 20px;
-  padding: 14px 20px;
-
-  strong {
-    margin-right: auto;
-  }
-}
-
-.landing-source-line {
-  counter-increment: source-line;
-  display: block;
-  min-height: 1.65em;
-  overflow-wrap: anywhere;
-  padding: 0 18px 0 58px;
-  position: relative;
-  white-space: pre-wrap;
-
-  &::before {
-    color: var(--neutral-60);
-    content: counter(source-line);
-    left: 0;
-    position: absolute;
-    text-align: right;
-    width: 42px;
-  }
-}
-
-.landing-source-line-found {
-  background: rgba(colors.$iitm-orange, 0.14);
-}
-
-.landing-source-command {
-  color: var(--bg-accent-02);
-}
-
-.landing-source-comment {
-  color: var(--neutral-60);
-}
-
 // One column: on a tablet, and beside the source
 @mixin one-column {
   .landing-typeset img {
@@ -456,8 +369,6 @@ section {
 
 @media (min-width: 1000px) {
   .landing-source-open {
-    padding-right: min(46vw, 720px);
-
     @include one-column;
 
     .landing-help-link {
@@ -476,12 +387,6 @@ section {
         position: absolute;
       }
     }
-  }
-}
-
-@media (max-width: 999px) {
-  .landing-source {
-    width: 100%;
   }
 }
 
