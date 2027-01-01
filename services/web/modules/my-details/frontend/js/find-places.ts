@@ -339,6 +339,7 @@ export function findPlaces(source: string, details: Details): Places {
     add(DEFINED[name.toLowerCase()], `\\${name}`, group)
   }
 
+  const body = text.search(/\\begin\s*\{document\}/)
   for (const match of text.matchAll(CALL)) {
     const name = match[1]
     let at = afterSpace(text, match.index + match[0].length)
@@ -347,6 +348,10 @@ export function findPlaces(source: string, details: Details): Places {
     const group = groupAt(text, at)
     if (!group) continue
     const argument = text.slice(group.from, group.to)
+    // in the text 30\degree{} and 30\degree{C} are temperatures and angles
+    const inBody = match.index > body
+    const isSign = name === 'degree' ? /^\s*\S{0,3}\s*$/ : /^\s*$/
+    if (inBody && name !== 'author' && isSign.test(argument)) continue
     const inner = INSIDE.flatMap(([command, wanted, pattern]) => {
       const part = command === name ? pattern.exec(argument) : null
       if (!part) return []

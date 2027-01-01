@@ -453,4 +453,24 @@ describe('my details: details', function () {
     expect(needsOtherFont('आशा')).to.equal(true)
     expect(needsOtherFont('José Müller & Co. 50%')).to.equal(false)
   })
+
+  it('takes no temperature or angle for a degree', function () {
+    const details = { ...noDetails(), programme: 'B.Tech (Civil Engineering)' }
+    for (const text of [
+      'Heated to 30\\degree{} C and $45\\degree{}$',
+      '\\begin{document}\n30\\degree{C}, 30\n\\degree{} C\n\\end{document}',
+    ]) {
+      expect(findPlaces(text, details).places, text).to.deep.equal([])
+    }
+    const thesis = '\\degree{}\n\\begin{document}\n30\\degree{}\n'
+    expect(
+      findPlaces(thesis, details).places.map(({ from, insert }) => [
+        from,
+        insert,
+      ])
+    ).to.deep.equal([[8, 'B.Tech']])
+    expect(
+      findPlaces('\\degree{Doctor of Philosophy}', details).places
+    ).to.have.length(1)
+  })
 })

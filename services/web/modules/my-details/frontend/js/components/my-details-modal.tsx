@@ -194,6 +194,7 @@ export default function MyDetailsModal({
       onHide={onClose}
       id="my-details-modal"
       className="my-details"
+      returnFocusOnDeactivate={false}
       initialFocus={() => nameRef.current ?? undefined}
     >
       <OLModalHeader>

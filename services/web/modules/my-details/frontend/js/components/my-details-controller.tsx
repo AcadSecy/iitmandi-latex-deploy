@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
@@ -36,10 +36,19 @@ function MyDetails() {
   const { openDocs, openDocWithId } = useEditorManagerContext()
   const { currentDocumentId } = useEditorOpenDocContext()
   const [open, setOpen] = useState(false)
-  const show = useCallback(() => setOpen(true), [])
+  const hasChanged = useRef(false)
+  const show = useCallback(() => {
+    hasChanged.current = false
+    setOpen(true)
+  }, [])
   const close = useCallback(() => {
     setOpen(false)
-    focusAfterDialog(view)
+    if (hasChanged.current) {
+      // Not on the tile of the toolbox, so that Ctrl+Z takes the change back
+      window.setTimeout(() => view.dom.isConnected && view.focus())
+    } else {
+      focusAfterDialog(view)
+    }
   }, [view])
 
   const isTeXFile = state.facet(language)?.name === 'latex'
@@ -86,6 +95,7 @@ function MyDetails() {
       changes: { from: number; to: number; insert: string }[],
       cursor?: number
     ) => {
+      hasChanged.current = true
       const first = Math.min(...changes.map(({ from }) => from))
       view.dispatch({
         changes,
