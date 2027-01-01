@@ -35,7 +35,10 @@ describe('explain this LaTeX: reading', function () {
             /^(?:[A-Z0-9%&\\#?[{]|plain|pmatrix|empty).*[.?]$/
           )
         if (pkg) expect(packageInfo.has(pkg), `${name}: ${pkg}`).to.equal(true)
-        for (const arg of args) expect(arg, name).to.match(/^[*om<(]/)
+        // only a star can go without an explanation
+        for (const arg of args) {
+          expect(arg, name).to.match(/^(?:\*|[om<(](?:#\w+)? \S)/)
+        }
       }
     }
     for (const { name, what, tip, uses } of packageInfo.values()) {
@@ -113,6 +116,30 @@ describe('explain this LaTeX: reading', function () {
     ])
     expect(at('\\begin{align¦*}\na\n\\end{align*}')[0].name).to.equal('align*')
     expect(infoFor('environment', 'gather*')!.name).to.equal('gather')
+  })
+
+  it('does not take the next word for the title of a slide', function () {
+    expect(
+      values(at('\\beg¦in{frame}\n  \\frametitle{A}\n\\end{frame}')[0])
+    ).to.deep.equal([])
+    expect(
+      values(at('\\beg¦in{frame}[fragile]{A}\nText\n\\end{frame}')[0])
+    ).to.deep.equal(['fragile', 'A'])
+  })
+
+  it('reads all the options before the braces', function () {
+    expect(values(at('\\ci¦te[see][p.~4]{rao}')[0])).to.deep.equal([
+      'see',
+      'p.~4',
+      'rao',
+    ])
+    expect(values(at('\\par¦box[t][3cm][c]{4cm}{a}')[0])).to.deep.equal([
+      't',
+      '3cm',
+      'c',
+      '4cm',
+      'a',
+    ])
   })
 
   it('does not fail with broken text', function () {

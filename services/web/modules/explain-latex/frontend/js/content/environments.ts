@@ -422,14 +422,18 @@ export const ENVIRONMENTS: Entry[] = [
   ],
   [
     'frame',
-    ['<', 'o the options, such as fragile', 'm the title'],
+    [
+      '< the steps on which it shows, such as 2-',
+      'o the options, such as fragile',
+      'm the title',
+    ],
     'Makes one slide.',
     '\\begin{frame}{Results}\n  ...\n\\end{frame}',
     'Slides with program code need the option fragile.',
   ],
   [
     'block',
-    ['<', 'm the title'],
+    ['< the steps on which it shows, such as 2-', 'm the title'],
     'Prints a box with a title on a slide.',
     '\\begin{block}{Result}\n  ...\n\\end{block}',
     'It is for the class beamer.',

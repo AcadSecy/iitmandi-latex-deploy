@@ -64,7 +64,9 @@ function near(text: string, at: number) {
 export function readArguments(
   text: string,
   at: number,
-  args?: ArgumentInfo[]
+  args?: ArgumentInfo[],
+  // \frac12 is right, but the word after \begin{frame} is no title
+  takesTokens = true
 ): { values: Value[]; end: number } {
   const values: Value[] = []
   let end = at
@@ -125,7 +127,7 @@ export function readArguments(
         values.push({ info, text: match[1] })
         end += match[0].length
       }
-    } else if (!brace(info, true)) break
+    } else if (!brace(info, takesTokens)) break
   }
   return { values, end }
 }
@@ -148,7 +150,7 @@ function environmentFrom(text: string, token: Token): Found | null {
   const named = environmentAt(text, token.to)
   if (!named) return null
   const info = infoFor('environment', named.name)
-  const { values, end } = readArguments(text, named.end, info?.args)
+  const { values, end } = readArguments(text, named.end, info?.args, false)
   return {
     kind: 'environment',
     name: named.name,

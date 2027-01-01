@@ -97,6 +97,51 @@ describe('explain this LaTeX: the preamble', function () {
     ).to.deep.equal(['\\usepackage{graphicx} again false'])
   })
 
+  it('speaks of an option clash only when LaTeX does', function () {
+    const again = (first: string, second: string, name: string) =>
+      notes(
+        `\\usepackage[${first}]{${name}}\n\\usepackage[${second}]{${name}}`,
+        '\\textcolor{red}{a}'
+      ).map(note => note.replace(/.* (\S+ \S+)$/, '$1'))
+    expect(again('a4paper, margin=2cm', 'a4paper', 'geometry')).to.deep.equal([
+      'again false',
+    ])
+    expect(again('margin=2cm', 'left=3cm', 'geometry')).to.deep.equal([
+      'again_options true',
+    ])
+    // these take the new options, so the line is needed
+    expect(again('dvipsnames', 'table', 'xcolor')).to.deep.equal([])
+    expect(again('T1', 'T2A', 'fontenc')).to.deep.equal([])
+  })
+
+  it('does not call a line with options useless', function () {
+    const beamer = (line: string) => notes(line, 'a', 'beamer')
+    expect(beamer('\\usepackage[table]{xcolor}')).to.deep.equal([])
+    expect(beamer('\\usepackage[hidelinks]{hyperref}')).to.deep.equal([
+      '\\usepackage[hidelinks]{hyperref} loaded_options true',
+    ])
+    expect(
+      notes('\\usepackage[hyphens]{url}\n\\usepackage{hyperref}', '\\url{a}')
+    ).to.deep.equal([])
+    expect(
+      notes('\\usepackage{hyperref}\n\\usepackage[hyphens]{url}', '\\url{a}')
+    ).to.deep.equal(['\\usepackage[hyphens]{url} loaded_options true'])
+    expect(notes('\\usepackage[compact]{titlesec}')).to.deep.equal([])
+    expect(notes('\\usepackage[doublespacing]{setspace}')).to.deep.equal([])
+  })
+
+  it('leaves the two branches of an \\if alone', function () {
+    const text = main(
+      '\\ifxetex\n\\usepackage{polyglossia}\n\\usepackage{bm}\n\\else\n\\usepackage{babel}\n\\usepackage{bm}\n\\fi'
+    )
+    const lines = checkPreamble(readPreamble(text), text)
+    expect(lines.flatMap(({ notes }) => notes)).to.deep.equal([])
+    expect(lines.some(({ isDuplicate }) => isDuplicate)).to.equal(false)
+    expect(
+      notes(`\\newif\\ifdraft\n${load('bm', 'bm')}`, '$\\bm a$')
+    ).to.have.length(1)
+  })
+
   it('finds packages that clash', function () {
     expect(notes(load('cite', 'biblatex'), '\\cite{a}')).to.deep.equal([
       '\\usepackage{biblatex} clash true',

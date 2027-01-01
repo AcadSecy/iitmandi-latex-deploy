@@ -14,6 +14,7 @@ import {
   ORDER,
   PACKAGE_LOADS,
   SAME_JOB,
+  TAKES_LATE_OPTIONS,
 } from './content/relations'
 import { Info } from './entry'
 import { infoFor, readArguments, Value } from './read-latex'
@@ -186,6 +187,20 @@ function definitionEnd(text: string, at: number) {
   return groupAt(text, end)?.end ?? end
 }
 
+/** The lines between \if... and \fi: only one of the branches is read */
+function inBranches(lines: PreambleLine[]) {
+  const result = new Set<PreambleLine>()
+  const open: number[] = []
+  lines.forEach(({ name }, index) => {
+    if (/^if/.test(name) && lines[index - 1]?.name !== 'newif') {
+      open.push(index)
+    } else if (name === 'fi' && open.length > 0) {
+      lines.slice(open.pop(), index).forEach(line => result.add(line))
+    }
+  })
+  return result
+}
+
 const squeeze = (text: string) => text.replace(/\s+/g, '')
 
 // ---- what the project uses ----
@@ -203,7 +218,16 @@ function patternOf(uses: string) {
 const patterns = new Map<string, RegExp>()
 
 // Packages that do their work with options alone
-const ACTS_WITH_OPTIONS = new Set(['caption', 'placeins', 'ulem', 'subfig'])
+const ACTS_WITH_OPTIONS = new Set([
+  'amsmath',
+  'caption',
+  'placeins',
+  'setspace',
+  'subfig',
+  'titlesec',
+  'tocloft',
+  'ulem',
+])
 
 /** Whether nothing of a package is in the text; null when it can't be said */
 export function seemsUnused(name: string, options: string, text: string) {
@@ -240,9 +264,10 @@ export function checkPreamble(
   project: string | null
 ): PreambleLine[] {
   const result = lines.map(line => ({ ...line, notes: [] as Note[] }))
-  const loads = result.flatMap((line, index) =>
-    line.packages.map(name => ({ name, line, index }))
-  )
+  const branches = inBranches(result)
+  const loads = result
+    .filter(line => !branches.has(line))
+    .flatMap(line => line.packages.map(name => ({ name, line })))
   const documentClass =
     result
       .find(({ name }) => name === 'documentclass')
@@ -264,9 +289,11 @@ export function checkPreamble(
     const same = seen.get(squeeze(line.source))
     if (same && same !== line) return
     if (earlier !== line) {
-      const clash =
-        line.options !== '' &&
-        squeeze(line.options) !== squeeze(earlier.options)
+      const before = splitList(earlier.options).map(squeeze)
+      const clash = splitList(line.options).some(
+        option => !before.includes(squeeze(option))
+      )
+      if (clash && TAKES_LATE_OPTIONS.has(name)) return
       line.notes.push({
         isProblem: clash,
         key: clash ? 'explain_latex_again_options' : 'explain_latex_again',
@@ -275,7 +302,7 @@ export function checkPreamble(
     }
   })
   for (const line of result) {
-    if (line.packages.length === 0) continue
+    if (line.packages.length === 0 || branches.has(line)) continue
     const key = squeeze(line.source)
     const same = seen.get(key)
     if (same) {
@@ -360,11 +387,21 @@ export function checkPreamble(
       other => first.has(other) && PACKAGE_LOADS[other].includes(name)
     )
     if (byClass || byPackage) {
-      line.notes.push({
-        isProblem: false,
-        key: 'explain_latex_loaded_already',
-        values: { name, other: byClass ? documentClass : byPackage! },
-      })
+      const isLoaded = byClass || place.get(byPackage!)! < place.get(name)!
+      const values = { name, other: byClass ? documentClass : byPackage! }
+      if (line.options === '') {
+        line.notes.push({
+          isProblem: false,
+          key: 'explain_latex_loaded_already',
+          values,
+        })
+      } else if (isLoaded && !TAKES_LATE_OPTIONS.has(name)) {
+        line.notes.push({
+          isProblem: true,
+          key: 'explain_latex_loaded_options',
+          values,
+        })
+      }
     } else if (
       project !== null &&
       seemsUnused(name, line.options, project) === true

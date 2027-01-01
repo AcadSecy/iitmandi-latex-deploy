@@ -120,6 +120,16 @@ export const CLASS_CLASHES: [RegExp, string, string][] = [
   ],
 ]
 
+/** Packages that take other options when they are loaded again */
+export const TAKES_LATE_OPTIONS = new Set([
+  'bookmark',
+  'caption',
+  'fontenc',
+  'siunitx',
+  'subcaption',
+  'xcolor',
+])
+
 /** What a document class loads by itself */
 export const CLASS_LOADS: [RegExp, string[]][] = [
   [

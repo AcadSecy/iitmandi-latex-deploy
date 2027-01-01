@@ -498,7 +498,7 @@ export const COMMANDS: Entry[] = [
   [
     'verb',
     ['*'],
-    'Prints what stands between two equal signs exactly as it is typed.',
+    'Prints a piece of text exactly as it is typed. The sign after \\verb, such as |, starts the text, and the same sign ends it.',
     r`\verb|a_b % c|`,
     r`It does not work inside other commands, such as \section or \footnote.`,
   ],
@@ -643,7 +643,13 @@ export const COMMANDS: Entry[] = [
   ],
   [
     'parbox',
-    ['o the place in the line: t, c or b', 'm#length the width', 'm the text'],
+    [
+      'o the place in the line: t, c or b',
+      'o#length the height',
+      'o the place of the text inside',
+      'm#length the width',
+      'm the text',
+    ],
     'Makes a narrow paragraph with a chosen width.',
     r`\parbox{4cm}{Some longer text.}`,
   ],
@@ -768,7 +774,11 @@ export const COMMANDS: Entry[] = [
   ],
   [
     'cmidrule',
-    ['o#length the thickness', '(', 'm the columns, such as 2-3'],
+    [
+      'o#length the thickness',
+      '( the ends that are shorter: l, r or lr',
+      'm the columns, such as 2-3',
+    ],
     'Draws a thin line across some columns.',
     r`\cmidrule(lr){2-3}`,
     'With (lr) the line is a little shorter at both ends.',
@@ -924,7 +934,11 @@ export const COMMANDS: Entry[] = [
   ],
   [
     'cite',
-    ['o a note, such as the page', 'm#cite the keys of the sources'],
+    [
+      'o a note, such as the page',
+      'o a note after it, with natbib or biblatex',
+      'm#cite the keys of the sources',
+    ],
     'Refers to a source from the list of references.',
     r`\cite{rao2020}`,
     'The key is the first word in the entry of the .bib file. [?] in the PDF means that the key was not found.',
@@ -1183,7 +1197,7 @@ export const COMMANDS: Entry[] = [
     ['m the letters'],
     'Prints upright bold letters in a formula, for example for vectors.',
     r`\mathbf{F} = m\mathbf{a}`,
-    r`It does not change Greek letters. \boldsymbol does.`,
+    r`It does not change small Greek letters. \boldsymbol does.`,
   ],
   [
     'boldsymbol',
@@ -1972,7 +1986,11 @@ export const COMMANDS: Entry[] = [
   ],
   [
     'frametitle',
-    ['<', 'o a short form', 'm the title'],
+    [
+      '< the steps on which it shows, such as 2-',
+      'o a short form',
+      'm the title',
+    ],
     'Sets the title of a slide.',
     r`\frametitle{Results}`,
     'It is for the class beamer.',
@@ -2000,7 +2018,7 @@ export const COMMANDS: Entry[] = [
   ],
   [
     'alert',
-    ['<', 'm the text'],
+    ['< the steps on which it shows, such as 2-', 'm the text'],
     'Marks its text in the warning colour of the slides.',
     r`\alert{Careful}`,
     'It is for the class beamer.',
