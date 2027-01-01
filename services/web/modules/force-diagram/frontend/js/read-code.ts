@@ -468,6 +468,8 @@ const readCaption = (code: string) =>
       i % 2 === 1
         ? part
         : part
+            // wrapped by hand; a text field has one line
+            .replace(/\s+/g, ' ')
             .split('\\textbackslash{}')
             .map(piece =>
               TEXT_BY_ESCAPE.reduce(

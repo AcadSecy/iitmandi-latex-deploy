@@ -46,13 +46,17 @@ export function isText(label: string) {
   )
 }
 
+// \vec without its letter, and \frac with one number: an error when compiling
+const UNFINISHED =
+  /\\(?:vec|hat|bar|dot|ddot|tilde|sqrt|overline|underline|widehat|widetilde|overrightarrow|text|mathrm|mathbf|mathbb|mathcal)\s*(?:$|[)}=,+-])|\\[dt]?frac\s*(?:\{[^{}]*\}|[^\s{])?\s*(?:$|[)}=,+-])/
+
 /** Whether the braces or the math of a label are broken */
 export const isInvalid = (label: string) => {
   const text = label.trim()
   if (text === '') return false
   return isText(text)
     ? isInvalidLabel(text)
-    : isInvalidText(text) || /\\\\/.test(text)
+    : isInvalidText(text) || /\\\\/.test(text) || UNFINISHED.test(text)
 }
 
 /** A label in the text of a node, with its dollar signs */

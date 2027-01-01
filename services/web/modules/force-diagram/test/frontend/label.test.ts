@@ -44,7 +44,27 @@ describe('labels of a force diagram', function () {
     for (const typed of ['F_{g', 'F}', '\\vec{N', '\\input{x}', 'a \\\\ b']) {
       expect(isInvalid(typed), typed).to.equal(true)
     }
-    expect(isInvalid('')).to.equal(false)
+    for (const typed of [
+      '\\vec',
+      '\\sqrt',
+      'F = \\frac{a}',
+      '\\frac',
+      '\\hat = 2',
+    ]) {
+      expect(isInvalid(typed), typed).to.equal(true)
+    }
+    for (const typed of [
+      '',
+      '\\dots',
+      '\\vec{F}',
+      '\\frac{a}{b} + 1',
+      '\\frac12 mg',
+      '\\frac{\\vec a}{\\sqrt{b}}',
+      '\\sqrt[3]{x}',
+      '\\vec N_1',
+    ]) {
+      expect(isInvalid(typed), typed).to.equal(false)
+    }
   })
 
   it('shows text as text', function () {

@@ -236,6 +236,11 @@ describe('force diagram in a document', function () {
       caption: 'Forces & 50% of $m$',
       label: 'forces',
     })
+    // a caption on two lines keeps its words apart in the field
+    const wrapped = doc.replace('Forces \\& 50', 'Forces \\&\n50')
+    expect(findPicture(wrapped, doc.indexOf('m1.center'))!.frame).to.include({
+      caption: 'Forces & 50% of $m$',
+    })
     // somebody types above it meanwhile
     const later = doc.replace('\\begin{document}\n', '$&A new line.\n')
     const next = code.replace('270:2', '90:2')
