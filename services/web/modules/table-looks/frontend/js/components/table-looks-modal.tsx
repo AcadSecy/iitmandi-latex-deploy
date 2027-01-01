@@ -274,6 +274,7 @@ function Looks({
   }
   const reasons: Record<Reason, string> = {
     multirow: t('table_looks_reason_multirow'),
+    lines: t('table_looks_reason_lines'),
     no_numbers: t('table_looks_reason_no_numbers'),
     verb: t('table_fit_verb'),
   }

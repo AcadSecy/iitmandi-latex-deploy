@@ -87,6 +87,14 @@ describe('applyLook', function () {
     expect(look(inDocument(GROUPS), 'numbers').reason).to.equal(null)
   })
 
+  it('has no stripes with a cell that has lines of its own', function () {
+    const table = RESULTS.replace('Density', '\\makecell{Density\\\\in g}')
+    for (const id of ['stripes', 'modern'] as const) {
+      expect(look(inDocument(table), id).reason).to.equal('lines')
+    }
+    expect(look(inDocument(table), 'colour').reason).to.equal(null)
+  })
+
   it('lines up decimal points and puts braces around the heads', function () {
     const { table } = look(inDocument(GROUPS), 'numbers')
     expect(table.replace(/\s+/g, ' ')).to.contain(

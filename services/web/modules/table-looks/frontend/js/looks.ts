@@ -75,7 +75,7 @@ export type Choices = {
 }
 
 /** Why a look is no use for a table */
-export type Reason = 'multirow' | 'no_numbers' | 'verb'
+export type Reason = 'multirow' | 'lines' | 'no_numbers' | 'verb'
 
 /** What the table has now */
 export type Reading = {
@@ -255,6 +255,15 @@ export function reasonFor(
   }
   if (head && multirowRows(table, table.rows.slice(0, headRows))) {
     return 'multirow'
+  }
+  // \rowcolors goes on inside such a cell, which is a small table
+  if (
+    stripes &&
+    /\\(?:makecell|thead|makegapedcells|Gape)(?![a-zA-Z])/.test(
+      table.text.slice(table.rows[0]?.from ?? 0, table.tabular.to)
+    )
+  ) {
+    return 'lines'
   }
   if (head === 'dark') {
     const isVerbatim = table.rows

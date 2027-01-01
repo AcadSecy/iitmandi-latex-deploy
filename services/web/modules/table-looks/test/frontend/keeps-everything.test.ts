@@ -13,7 +13,7 @@ describe('what the looks keep', function () {
   it('keeps every cell, comment, caption, label and note of many tables', function () {
     this.timeout(400000)
     let count = 0
-    for (let seed = 1; seed <= 60; seed++) {
+    for (let seed = 1; seed <= 64; seed++) {
       const { kept, table } = makeTable(seed)
       const marked = inDocument(
         table.replace('\\begin{tabular}', '\\begin{ta¦bular}')
