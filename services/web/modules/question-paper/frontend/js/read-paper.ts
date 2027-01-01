@@ -79,6 +79,15 @@ function readLength(text: string) {
   return found ? Math.round(Number(found[1]) * CM[found[2]] * 2) / 2 || 0.5 : 3
 }
 
+const LOOKS: Record<string, Space['look']> = {
+  vspace: 'blank',
+  fillwithlines: 'lines',
+  makeemptybox: 'box',
+  solution: 'blank',
+  solutionorlines: 'lines',
+  solutionorbox: 'box',
+}
+
 class Reader {
   text: string
   hasMixedQuestions = false
@@ -109,6 +118,13 @@ class Reader {
     return orders
   }
 
+  /** Where the marks begin: the class allows spaces before them */
+  marksAt(at: number) {
+    return (
+      at + (/^[ \t]*(?=\[)/.exec(this.text.slice(at, at + 40))?.[0].length ?? 0)
+    )
+  }
+
   /** Options in square brackets and the {} that stands for none */
   afterCommand(at: number, hasGuard = true) {
     let option = ''
@@ -124,6 +140,12 @@ class Reader {
     return { option, next }
   }
 
+  /** Whether nothing follows, or another block */
+  isBlockNext(from: number, to: number) {
+    const rest = this.text.slice(from, to)
+    return rest.trim() === '' || rest.search(BLOCK) === rest.search(/\S/)
+  }
+
   /** The text of a question or part, and the blocks after it */
   blocks(from: number, to: number) {
     const blocks: {
@@ -136,16 +158,18 @@ class Reader {
     const pattern = new RegExp(BLOCK)
     pattern.lastIndex = from
     for (let match; (match = pattern.exec(this.text)) && match.index < to; ) {
-      if (blocks.length === 0) textEnd = match.index
       const [whole, env, command] = match
       const start = match.index + whole.length
       if (command) {
         const size = this.argument(start)
-        if (!size) continue
+        // with words after it, it is a part of the text
+        if (!size || !this.isBlockNext(size.end, to)) continue
+        if (blocks.length === 0) textEnd = match.index
         blocks.push({ name: command, option: '', from: size.from, to: size.to })
         pattern.lastIndex = size.end
         continue
       }
+      if (blocks.length === 0) textEnd = match.index
       const end = this.text.indexOf(`\\end{${env}}`, start)
       const close = end === -1 || end > to ? to : end
       const { option, next } = this.afterCommand(start, false)
@@ -160,18 +184,10 @@ class Reader {
     solution: string
   } {
     const { name, option, from, to } = block
-    const looks: Record<string, Space['look']> = {
-      vspace: 'blank',
-      fillwithlines: 'lines',
-      makeemptybox: 'box',
-      solution: option ? 'blank' : 'none',
-      solutionorlines: 'lines',
-      solutionorbox: 'box',
-    }
     const isSolution = name.startsWith('solution')
     return {
       space: {
-        look: looks[name],
+        look: name === 'solution' && !option ? 'none' : LOOKS[name],
         cm: readLength(isSolution ? option : this.text.slice(from, to)),
       },
       solution: isSolution ? this.typed(from, to) : '',
@@ -183,10 +199,11 @@ class Reader {
       ...this.text.slice(from, to).matchAll(/\\part(?![a-zA-Z])/g),
     ].map(({ index }) => from + index)
     return starts.map((start, index) => {
-      const { option, next } = this.afterCommand(start + 5)
+      const { option, next } = this.afterCommand(this.marksAt(start + 5))
       const { text, blocks } = this.blocks(next, starts[index + 1] ?? to)
       const part = { ...newPart(text), marks: readMarks(option) }
-      return blocks.length > 0 ? { ...part, ...this.space(blocks[0]) } : part
+      const space = blocks.find(({ name }) => name in LOOKS)
+      return space ? { ...part, ...this.space(space) } : part
     })
   }
 
@@ -217,7 +234,9 @@ class Reader {
   }
 
   question(at: number, to: number): Question {
-    const { option, next } = this.afterCommand(at + '\\question'.length)
+    const { option, next } = this.afterCommand(
+      this.marksAt(at + '\\question'.length)
+    )
     const { text, blocks } = this.blocks(next, to)
     const question: Question = {
       ...newQuestion('open'),
@@ -420,11 +439,19 @@ export function readPaper(source: string): ReadPaper | null {
     classOptions: classOptions ?? '',
     preamble: ownPreamble(source.slice(0, body), names),
   }
-  if (!items.some(isQuestion)) return { paper: read, lost: [] }
   const again = withoutSpace(writePaper(read).code)
+  // a line that is there twice has to come back twice
+  const left = new Map<string, number>()
   const lost = source
     .split('\n')
-    .filter(line => line.trim() && !again.includes(withoutSpace(line)))
+    .filter(line => {
+      const words = withoutSpace(line)
+      if (!words) return false
+      const from = left.get(words) ?? 0
+      const at = from === -1 ? -1 : again.indexOf(words, from)
+      left.set(words, at === -1 ? -1 : at + words.length)
+      return at === -1
+    })
     .map(line => line.trim())
   return { paper: read, lost }
 }

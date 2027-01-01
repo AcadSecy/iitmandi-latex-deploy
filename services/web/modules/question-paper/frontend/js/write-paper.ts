@@ -382,8 +382,13 @@ export function writePaper(paper: Paper): {
       : []),
     '\\firstpagefooter{}{Page \\thepage\\ of \\numpages}{}',
     '\\runningfooter{}{Page \\thepage\\ of \\numpages}{}',
-    '\\pointsinrightmargin',
-    '\\bracketedpoints',
+    // not over what somebody chose by hand in the preamble
+    ...(/\\(?:no)?points(?:in|dropped)/.test(own)
+      ? []
+      : ['\\pointsinrightmargin']),
+    ...(/\\(?:no)?(?:boxed|bracketed)points/.test(own)
+      ? []
+      : ['\\bracketedpoints']),
     ...(hasSections ? SECTION_LINES : []),
     ...(isMixed ? ['', MIX_START, MIX_LINES] : []),
     '',

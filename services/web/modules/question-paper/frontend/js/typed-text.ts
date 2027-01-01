@@ -285,16 +285,20 @@ export function typedToLatex(typed: string, hasBlanks = true): Converted {
       .join('\n\n')
   })
   let tex = ''
+  let isAfterBlock = false
   found.tokens.forEach(({ type }, index) => {
-    const isAfterBlock = found.tokens[index - 1]?.type === 'block'
     const piece = pieces[index]
     if (type === 'block') {
       tex = tex.replace(/[^\S\n]+$/, '')
       tex += (tex && !tex.endsWith('\n') ? '\n' : '') + piece
-    } else if (isAfterBlock) {
-      const text = piece.replace(/^[^\S\n]+/, '')
-      tex += (text && !text.startsWith('\n') ? '\n' : '') + text
-    } else tex += piece
+      isAfterBlock = true
+      return
+    }
+    // some environments for code drop what stands on the line of their end
+    const text = isAfterBlock ? piece.replace(/^[^\S\n]+/, '') : piece
+    if (isAfterBlock && !text) return
+    tex += (isAfterBlock && !text.startsWith('\n') ? '\n' : '') + text
+    isAfterBlock = false
   })
   return { tex: tex.trim(), problem }
 }
@@ -386,12 +390,17 @@ export function latexToTyped(tex: string): string {
       i = end + close.length
     } else if (two in PLAIN) {
       // {\bf words} would be read as a group
-      typed += two === '\\{' && text[i + 2] === '\\' ? '{ ' : PLAIN[two]
+      typed += /^\\\{\\[a-zA-Z]/.test(text.slice(i, i + 4)) ? '{ ' : PLAIN[two]
       i += 2
     } else if (char === '\\') {
       const name = /^\\(?:[a-zA-Z@]+|[^])/.exec(text.slice(i, i + 60))![0]
       const after = i + name.length
-      if (name in NAMED) {
+      const verb = /^\\verb\*?([^a-zA-Z\s*])/.exec(text.slice(i, i + 8))
+      const verbEnd = verb ? text.indexOf(verb[1], i + verb[0].length) : -1
+      if (verbEnd !== -1) {
+        typed += text.slice(i, verbEnd + 1)
+        i = verbEnd + 1
+      } else if (name in NAMED) {
         typed += NAMED[name]
         i = text.startsWith('{}', after) ? after + 2 : after
       } else if (name === '\\texthindi' && text[after] === '{') {

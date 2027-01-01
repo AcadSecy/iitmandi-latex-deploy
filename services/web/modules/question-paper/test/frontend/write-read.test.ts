@@ -235,4 +235,86 @@ describe('question paper: empty files', function () {
       isEmptyFile(blank.replace('\\title', '\\newcommand{\\x}{y}\n\\title'))
     ).to.equal(false)
   })
+
+  const inText = (text: string) =>
+    writePaper(
+      samplePaper({
+        items: [
+          question('open', text, { space: { look: 'lines', cm: 3 } }),
+          question('open', 'The last one'),
+        ],
+      })
+    ).code
+
+  it('reads back code, space and braces in the middle of a text', function () {
+    for (const text of [
+      'What does \\verb|printf("%d\\n", x);| print?',
+      'Look at this.\n\n\\vspace{1cm}\n\nWhat do you see?',
+      'The set {} is empty, {\\alpha} is not.',
+      '\\begin{lstlisting}\na = 1 % 2\n\\end{lstlisting}\n$a$ is what?',
+    ]) {
+      const code = inText(text)
+      const read = readPaper(code)!
+      expect(read.lost).to.deep.equal([])
+      expect(again(code)).to.equal(code)
+    }
+  })
+
+  it('starts a new line after code', function () {
+    expect(
+      inText('\\begin{lstlisting}\na\n\\end{lstlisting}\n$a$ is what?')
+    ).to.include('\\end{lstlisting}\n$a$ is')
+  })
+
+  it('names a lost line that is there in another place too', function () {
+    const { code } = writePaper(
+      samplePaper({
+        items: [
+          question('open', 'One\n\n\\newpage\n\nTwo'),
+          question('choice', 'Pick', { options: options('a', '*b') }),
+        ],
+      })
+    )
+    expect(readPaper(code)!.lost).to.deep.equal([])
+    const changed = code.replace('\\end{choices}', '\\end{choices}\n\\newpage')
+    expect(readPaper(changed)!.lost).to.deep.equal(['\\newpage'])
+  })
+
+  it('names the questions when it can read none of them', function () {
+    const { lost } = readPaper(
+      inText('One').replaceAll('\\question', '\\titledquestion{Name}')
+    )!
+    expect(lost).to.include('\\titledquestion{Name}[2] One')
+  })
+
+  it('reads marks after a space', function () {
+    const code = inText('One').replace(
+      '\\question[2] One',
+      '\\question [7] One'
+    )
+    expect(again(code)).to.include('\\question[7] One')
+  })
+
+  it('keeps the look of the marks that somebody chose', function () {
+    const code = inText('One').replace(
+      '\\pointsinrightmargin\n\\bracketedpoints',
+      '\\pointsinmargin\n\\boxedpoints'
+    )
+    expect(readPaper(code)!.lost).to.deep.equal([])
+    expect(again(code)).to.include('\\pointsinmargin')
+    expect(again(code)).not.to.match(/pointsinrightmargin|bracketedpoints/)
+  })
+
+  it('leaves choices in a part out, and says so', function () {
+    const code = inText('One').replace(
+      'One\n',
+      'One\n\\begin{parts}\n\\part[1] a\n\\begin{choices}\n\\choice p\n\\end{choices}\n\\end{parts}\n'
+    )
+    const { lost, paper } = readPaper(code)!
+    expect(lost).to.include('\\choice p')
+    const [first] = paper.items
+    expect(first.type === 'question' && first.parts[0].space.look).to.equal(
+      'none'
+    )
+  })
 })
