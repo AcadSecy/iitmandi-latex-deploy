@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import {
@@ -99,10 +100,12 @@ export function useInsertTool({
         inMath ? to : freePlace(view.state, to),
         code,
         preambleChanges(doc, needs),
-        avoidBlocks
+        avoidBlocks,
+        inMath
       )
       view.dispatch({
         changes,
+        annotations: isolateHistory.of('full'),
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
         userEvent: `input.${tool}`,

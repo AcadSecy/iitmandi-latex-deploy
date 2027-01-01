@@ -59,7 +59,7 @@ export async function savePicture(
       url: `/project/${projectId}/upload?folder_id=${encodeURIComponent(folder._id)}`,
       blob: file,
       fileName: draft,
-      fields: { name: draft, type: file.type },
+      fields: { name: draft, type: file.type, noOverwrite: 'true' },
       headers: uploadRequestHeaders(),
     })
   } catch {

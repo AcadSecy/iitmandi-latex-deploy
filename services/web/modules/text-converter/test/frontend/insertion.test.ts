@@ -120,6 +120,15 @@ describe('The change that inserts a result', function () {
     expect(after).to.contain('\\usetikzlibrary{arrows.meta}\n\\begin{document}')
   })
 
+  it('loads the packages before cleveref even when it shares a line', function () {
+    const before =
+      '\\documentclass{article}\\usepackage{cleveref}\\begin{document}Hello\\end{document}'
+    const after = apply(before, preambleFor(before, NEEDS, false))
+    expect(after).to.contain(
+      '\\documentclass{article}\n\\usepackage{amsmath}\n\\usepackage{hyperref}\n\\usepackage{cleveref}'
+    )
+  })
+
   it('does not overlap body insertion on a single-line document', function () {
     const before =
       '\\documentclass{article}\\usepackage{foo}\\begin{document}Hello\\end{document}'

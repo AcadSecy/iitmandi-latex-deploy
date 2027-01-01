@@ -290,8 +290,10 @@ function bracePairs(text: string) {
       const end = text.indexOf('\n', i)
       if (end < 0) break
       i = end
-    } else if (char === '{') stack.push(i)
-    else if (char === '}' && stack.length > 0) pairs.set(stack.pop()!, i + 1)
+    } else if (char === '{') {
+      stack.push(i)
+      pairs.set(i, -1)
+    } else if (char === '}' && stack.length > 0) pairs.set(stack.pop()!, i + 1)
   }
   return pairs
 }
@@ -309,7 +311,8 @@ function groupEnd(
   const limit = Math.min(text.length, at + 40000)
   if (cache?.pairs && open === '{') {
     const end = cache.pairs.get(at)
-    return end !== undefined && end <= limit ? end : -1
+    // An inline literal can have a percent before a real group on this line.
+    if (end !== undefined) return end <= limit ? end : -1
   }
   const entry = cache?.[close]
   if (entry) {
@@ -338,7 +341,7 @@ function groupEnd(
       i = end - 1
     }
   }
-  if (cache && open === '{' && limit - at > 1000) {
+  if (cache && !cache.pairs && open === '{' && limit - at > 1000) {
     cache.pairs = bracePairs(text)
   }
   return -1
@@ -742,7 +745,7 @@ export function scanLatex(source: string, definitions: Definitions) {
         if (name !== 'verb') read.optional()
         if (name === 'mintinline') read.braced()
         const mark = text[read.at]
-        if (mark === '{') read.braced()
+        if (name !== 'verb' && mark === '{') read.braced()
         else if (mark && !missingMarks.has(mark)) {
           const end = text.indexOf(mark, read.at + 1)
           if (end < 0) missingMarks.add(mark)

@@ -56,6 +56,24 @@ describe('notebook: reading the file', function () {
     expect(pictures[0].data).to.equal(PNG)
   })
 
+  it('keeps one picture for repeated references to a cell attachment', function () {
+    const { cells, pictures } = parseNotebook(
+      notebook([
+        {
+          ...markdown(
+            '![First](attachment:chart.png)\n\n![Again](attachment:chart.png)'
+          ),
+          attachments: { 'chart.png': { 'image/png': PNG } },
+        },
+      ]),
+      'lab.ipynb'
+    )
+    expect(pictures).to.have.length(1)
+    expect(cells[0].source).to.equal(
+      '![First](notebook/picture-1)\n\n![Again](notebook/picture-1)'
+    )
+  })
+
   it('takes pictures out of text, also those of Colab', function () {
     const { cells, pictures } = parseNotebook(
       notebook([

@@ -1,10 +1,9 @@
 import {
-  documentBodyStart,
   ensurePackage,
   hasPackage,
   lineChanges,
-  maskComments,
   narrowChanges,
+  packageStart,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
 import {
@@ -31,15 +30,8 @@ export function preambleFor(
 ): TextChange[] {
   let text = doc
   // cleveref stops when hyperref or amsmath come after it
-  const bodyStart = documentBodyStart(text)
-  const preamble =
-    bodyStart === -1 ? '' : maskComments(text.slice(0, bodyStart))
-  const line = hasPackage(text, ['cleveref'])
-    ? /^[^\S\n]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\bcleveref\b[^{}]*\}/m.exec(
-        preamble
-      )
-    : null
-  if (line) {
+  const cleveref = packageStart(text, 'cleveref')
+  if (cleveref !== undefined) {
     const libraries = needs.tikzLibraries ?? []
     const packages = [...(needs.packages ?? [])]
     if (libraries.length > 0 && !packages.some(({ name }) => name === 'tikz')) {
@@ -52,10 +44,15 @@ export function preambleFor(
       ({ name, alternatives }) =>
         ensurePackage(text, name, alternatives) !== text
     )
-    text =
-      text.slice(0, line.index) +
-      missing.map(({ name }) => `\\usepackage{${name}}\n`).join('') +
-      text.slice(line.index)
+    if (missing.length > 0) {
+      const lineStart = text.lastIndexOf('\n', cleveref - 1) + 1
+      const alone = text.slice(lineStart, cleveref).trim() === ''
+      const at = alone ? lineStart : cleveref
+      const lines = missing
+        .map(({ name }) => `\\usepackage{${name}}\n`)
+        .join('')
+      text = text.slice(0, at) + (alone ? '' : '\n') + lines + text.slice(at)
+    }
     if (libraries.length > 0) {
       text = apply(text, preambleChanges(text, { tikzLibraries: libraries }))
     }

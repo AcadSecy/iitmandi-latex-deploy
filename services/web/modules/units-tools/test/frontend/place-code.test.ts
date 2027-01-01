@@ -75,12 +75,21 @@ describe('putting code at the cursor', function () {
 
   it('leaves comments, verbatim and the preamble', function () {
     expect(put(main('a % b ¦ c'))).to.equal(loaded('a % b  c\nXX¦'))
-    const literal = '\\begin{verbatim}\na ¦ b\n\\end{verbatim}'
-    expect(put(main(literal))).to.equal(
-      loaded(`${literal.replace('¦', '')}\nXX¦`)
-    )
+    for (const name of ['verbatim', 'BVerbatim']) {
+      const literal = `\\begin{${name}}\na ¦ b\n\\end{${name}}`
+      expect(put(main(literal))).to.equal(
+        loaded(`${literal.replace('¦', '')}\nXX¦`)
+      )
+    }
     expect(put(`¦${main('a')}`)).to.contain('\\begin{document}\nXX¦\na')
     expect(put(`${main('a')}¦`)).to.contain('a\nXX¦\n\\end{document}')
+  })
+
+  it('keeps inline quantities out of a listing with options', function () {
+    const listing = '\\lstinline[language=TeX]|a ¦b|'
+    expect(put(main(listing))).to.equal(
+      loaded(`${listing.replace('¦', '')}\nXX¦`)
+    )
   })
 
   it('puts a block on lines of its own, after a formula', function () {

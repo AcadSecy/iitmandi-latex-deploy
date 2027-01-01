@@ -1,7 +1,9 @@
 import { expect } from 'chai'
+import sinon from 'sinon'
 import { openFile } from '../../frontend/js/read-file'
 import { FileProblem, MAX_ROWS } from '../../frontend/js/sheet'
 import { firstRows } from '../../frontend/js/xlsx'
+import { Zip } from '../../frontend/js/zip'
 import { makeXlsx, makeZip, rowsXml } from './make-file'
 
 const read = async (bytes: Uint8Array, index = 0, name = 'a.xlsx') =>
@@ -23,6 +25,30 @@ const STYLES = `<numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;₹&
 <cellXfs><xf numFmtId="0" fontId="0"/><xf numFmtId="0" fontId="1"><alignment horizontal="center"/></xf><xf numFmtId="14" fontId="0"/><xf numFmtId="164" fontId="2"/><xf numFmtId="10" fontId="0"/></cellXfs>`
 
 describe('reading a spreadsheet file', function () {
+  it('stops feeding packed data when only a prefix is needed', async function () {
+    let fed = 0
+    const mock = sinon.stub(globalThis, 'DecompressionStream').returns(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          fed += chunk.byteLength
+          controller.enqueue(chunk)
+        },
+      })
+    )
+    try {
+      const tokens = Array.from({ length: 20_000 }, (_, i) =>
+        i.toString(36).padStart(4, '0')
+      ).join(' ')
+      const packed = makeZip({ cells: tokens })
+      const part = await new Zip(packed).read('cells', 20)
+      expect(part?.isCut).to.equal(true)
+      expect(part?.bytes).to.have.length(20)
+      expect(fed).to.be.below(16 * 1024)
+    } finally {
+      mock.restore()
+    }
+  })
+
   it('reads shared and inline strings, numbers, dates and bold', async function () {
     const sheet = await read(
       makeXlsx(

@@ -35,6 +35,22 @@ const write = (
 }
 
 describe('another language: the lines for it', function () {
+  it('keeps preamble changes separate from the sample on a one-line document', function () {
+    const doc = '\\documentclass{article}\\begin{document}Hello.\\end{document}'
+    const planForFrench = plan(doc, 'french')
+    const { changes } = languageChanges(
+      doc,
+      'french',
+      planForFrench,
+      doc.indexOf('Hello.') + 3
+    )
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(
+      changes.slice(0, -1).every(change => change.to <= bodyStart)
+    ).to.equal(true)
+    expect(write(doc, 'french')).to.include('Hello.\n\\foreignlanguage{french}')
+  })
+
   it('writes an Indian script with polyglossia, after the class', function () {
     expect(write(main('\\usepackage{hyperref}\n'), 'tamil')).to.equal(
       '\\documentclass{article}\n' +

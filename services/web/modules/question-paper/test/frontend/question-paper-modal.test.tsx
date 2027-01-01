@@ -220,9 +220,9 @@ describe('<QuestionPaperModal/>', function () {
       expect(onAdded.firstCall?.args).to.deep.equal(['question-paper-2.tex'])
     )
     const [upload] = fetchMock.callHistory.calls(/\/upload/)
-    const name = atob(
-      String((upload.options.body as unknown as FormData).get('name'))
-    )
+    const form = upload.options.body as unknown as FormData
+    expect(form.get('noOverwrite')).to.equal('true')
+    const name = atob(String(form.get('name')))
     expect(name).to.match(/^question-paper-[a-z0-9]{10,}\.tex$/)
     expect(text).to.include('My report')
   })

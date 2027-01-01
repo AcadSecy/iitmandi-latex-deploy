@@ -21,7 +21,13 @@ const one = (text: string) => {
   expect(rest).to.have.length(0)
   return member as Substance
 }
-const atoms = (text: string) => Object.fromEntries(one(text).atoms)
+const atoms = (text: string) =>
+  Object.fromEntries(
+    [...one(text).atoms].map(([name, { n, d }]) => [
+      name,
+      Number(n) / Number(d),
+    ])
+  )
 const sides = (text: string) =>
   read(text).sides.map(side =>
     side.map(member =>

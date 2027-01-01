@@ -5,6 +5,7 @@ import {
   plainInline,
 } from '../../../text-converter/frontend/js/model'
 import { parseMarkdown } from '../../../text-converter/frontend/js/markdown'
+import { decodeEntities } from '../../../text-converter/frontend/js/markdown-inline'
 import {
   Level,
   Target,
@@ -279,6 +280,7 @@ const PARTS: [RegExp, string][] = [
   [/\\begin\{tabulary\}/, 'tabulary'],
   [/\\(?:num|qty|SI|si|unit)\{/, 'siunitx'],
   [/\\begin\{threeparttable\}/, 'threeparttable'],
+  [/\\(?:href|url)(?![a-zA-Z])/, 'hyperref'],
 ]
 
 /** A finished table in LaTeX that may be taken as it is */
@@ -292,6 +294,9 @@ function isSoundTable(latex: string) {
   }
   if (
     /\\(?:input|include|write|openout|read|def|edef|gdef|let|csname|catcode|usepackage|documentclass|newcommand|renewcommand|special|immediate|begin\{document\}|end\{document\})(?![a-zA-Z])/.test(
+      latex
+    ) ||
+    /\\(?:href|url)(?![a-zA-Z])(?:\s*\[[^\]]*\])?\s*\{(?!(?:https?:\/\/|mailto:|ftp:\/\/))/i.test(
       latex
     ) ||
     /(?:^|[^\\])%|[^\n\t -~]/.test(latex)
@@ -312,9 +317,14 @@ function isSoundTable(latex: string) {
 }
 
 const uniquePrefix = (base: string, texts: string[]) => {
-  let prefix = base
-  while (texts.some(text => text.includes(prefix))) prefix += 'Q'
-  return prefix
+  const used = new Set<string>()
+  const mark = new RegExp(base + '(\\d+)Q', 'g')
+  for (const text of texts) {
+    for (const [, index] of decodeEntities(text).matchAll(mark)) used.add(index)
+  }
+  let index = 0
+  while (used.has(String(index))) index++
+  return base + index + 'Q'
 }
 
 class Writer {
@@ -337,6 +347,7 @@ class Writer {
   private parts: string[] = []
   private partMark: string
   private used = new Map<string, UsedPicture>()
+  private picturePlacements = 0
   private page: Page
   usesCode = false
   usesResults = false
@@ -446,7 +457,7 @@ class Writer {
     const label = `fig:${this.options.folder
       .split('/')
       .pop()!
-      .replace(/-pictures(?:-\d+)?$/, '')}-${this.used.size}`
+      .replace(/-pictures(?:-\d+)?$/, '')}-${++this.picturePlacements}`
     return this.part(
       caption
         ? [
@@ -555,7 +566,11 @@ class Writer {
         ]
       }
       if (block.type !== 'paragraph') return [block]
-      const mark = markPattern.exec(plainInline(block.children))
+      const [only] = block.children
+      const mark =
+        block.children.length === 1 &&
+        only.type === 'text' &&
+        markPattern.exec(only.text)
       if (mark && tables[Number(mark[1])]) return [tables[Number(mark[1])]]
       return this.splitAtPictures(block.children)
     })

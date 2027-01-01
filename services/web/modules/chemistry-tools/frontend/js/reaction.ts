@@ -2,11 +2,15 @@
 // MnO4- + Fe2+ + H+ -> Mn2+ + Fe3+ + H2O, CuSO4.5H2O (s), Fe + O2 ->[heat] Fe2O3
 
 import {
+  add,
   isOne,
+  isZero,
+  mul,
   ONE,
   parseRational,
   rational,
   Rational,
+  ZERO,
 } from '../../../matrix-tools/frontend/js/rational'
 import { isCommon, isElement } from './elements'
 
@@ -16,7 +20,7 @@ export type Substance = {
   coefficient: Rational
   hasCoefficient: boolean
   /** How often each element is in it; empty for an electron */
-  atoms: Map<string, number>
+  atoms: Map<string, Rational>
   charge: number
   /** The formula without its charge, for \ce */
   core: string
@@ -241,14 +245,14 @@ class FormulaError extends Error {
 
 /** Counts the atoms of a formula such as Ca(OH)2, [Cu(NH3)4] or CuSO4.5H2O */
 function countAtoms(core: string, formula: string) {
-  const atoms = new Map<string, number>()
+  const atoms = new Map<string, Rational>()
   const fail = (kind: 'brackets' | 'number' | 'sign') => {
     throw new FormulaError({ kind, formula })
   }
   const parts = core.split('.')
   for (let i = 0; i < parts.length; i++) {
     let text = parts[i].trim()
-    let times = 1
+    let times = ONE
     if (i > 0) {
       // keep a decimal hydrate multiplier such as CaSO4.0.5H2O together
       if (/^\d+$/.test(text) && /^\d/.test(parts[i + 1] ?? '')) {
@@ -258,21 +262,21 @@ function countAtoms(core: string, formula: string) {
       if (number) {
         text = text.slice(number[0].length)
         const value = parseRational(number[1])
-        times = value ? Number(value.n) / Number(value.d) : 0
+        times = value ?? ZERO
       }
     }
-    if (!text || !times) fail('number')
-    const stack = [new Map<string, number>()]
+    if (!text || isZero(times)) fail('number')
+    const stack = [new Map<string, bigint>()]
     const open: string[] = []
-    const add = (to: Map<string, number>, symbol: string, count: number) =>
-      to.set(symbol, (to.get(symbol) ?? 0) + count)
+    const addCount = (to: Map<string, bigint>, symbol: string, count: bigint) =>
+      to.set(symbol, (to.get(symbol) ?? 0n) + count)
     let at = 0
     const count = () => {
       const digits = /^\d+/.exec(text.slice(at))?.[0]
-      if (!digits) return 1
+      if (!digits) return 1n
       at += digits.length
       if (/^0/.test(digits) || digits.length > 5) fail('number')
-      return Number(digits)
+      return BigInt(digits)
     }
     while (at < text.length) {
       const ch = text[at]
@@ -286,7 +290,8 @@ function countAtoms(core: string, formula: string) {
         const inner = stack.pop()!
         if (inner.size === 0) fail('brackets')
         const size = count()
-        for (const [symbol, n] of inner) add(stack.at(-1)!, symbol, n * size)
+        for (const [symbol, n] of inner)
+          addCount(stack.at(-1)!, symbol, n * size)
       } else if (/[-=#]/.test(ch) && at > 0 && /^[A-Z([]/.test(text[at + 1])) {
         // a bond, as in CH3-CH3
         at++
@@ -301,7 +306,7 @@ function countAtoms(core: string, formula: string) {
           throw new FormulaError({ kind: 'unknown', symbol: letters, formula })
         }
         at += symbol.length
-        add(stack.at(-1)!, symbol, count())
+        addCount(stack.at(-1)!, symbol, count())
       } else if (/\p{L}/u.test(ch)) {
         const symbol = /^\p{L}+/u.exec(text.slice(at))![0]
         throw new FormulaError({ kind: 'lower', symbol, formula })
@@ -310,7 +315,9 @@ function countAtoms(core: string, formula: string) {
       }
     }
     if (open.length > 0) fail('brackets')
-    for (const [symbol, n] of stack[0]) add(atoms, symbol, n * times)
+    for (const [symbol, n] of stack[0]) {
+      atoms.set(symbol, add(atoms.get(symbol) ?? ZERO, mul(rational(n), times)))
+    }
   }
   return atoms
 }

@@ -260,8 +260,16 @@ export default class PdfSearch {
     controller.onIsPageVisible = (pageNumber: number) =>
       this.onIsPageVisible?.(pageNumber) ?? true
 
+    let pendingCloses = 0
+    bus.on('findbarclose', () => {
+      // PDF.js reports the old match in a microtask, even if the bar reopened.
+      pendingCloses++
+      queueMicrotask(() => {
+        pendingCloses--
+      })
+    })
     bus.on('updatetextlayermatches', ({ pageIndex }: { pageIndex: number }) => {
-      if (current && this.active) {
+      if (current && this.active && pendingCloses === 0) {
         this.redraw(pageIndex)
       }
     })
@@ -269,7 +277,7 @@ export default class PdfSearch {
       state?: number
       matchesCount: { current: number; total: number }
     }) => {
-      if (!current || !this.active) {
+      if (!current || !this.active || pendingCloses > 0) {
         return
       }
       const { pageIdx } = controller.selected!

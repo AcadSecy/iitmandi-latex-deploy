@@ -14,6 +14,15 @@ function write(html: string) {
 }
 
 describe('help page as LaTeX', function () {
+  it('has a Hindi font when FreeSerif is missing', function () {
+    const { lines } = write('<p>परिचय</p>')
+    expect(lines.map(line => line.text).join('\n')).to.include(
+      '\\IfFontExistsTF{FreeSerif.otf}\n' +
+        '  {\\newfontfamily\\devanagarifont[Script=Devanagari]{FreeSerif.otf}}\n' +
+        '  {\\newfontfamily\\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}}'
+    )
+  })
+
   it('writes headings, questions and links between them', function () {
     const { body } = write(
       '<h1>Help</h1><h2 id="faq">Questions</h2>' +
@@ -38,9 +47,9 @@ describe('help page as LaTeX', function () {
     expect(write('<p>50% &amp; <code>\\a{b}_#$~^</code></p>').body).to.equal(
       '50\\% \\& \\texttt{\\textbackslash{}a\\{b\\}\\_\\#\\$\\textasciitilde{}\\textasciicircum{}}'
     )
-    expect(write('<p><a href="https://a.in/?b=1&c=%20">x</a></p>').body).to.equal(
-      '\\href{https://a.in/?b=1\\&c=\\%20}{x}'
-    )
+    expect(
+      write('<p><a href="https://a.in/?b=1&c=%20">x</a></p>').body
+    ).to.equal('\\href{https://a.in/?b=1\\&c=\\%20}{x}')
   })
 
   it('keeps code blocks as they are', function () {

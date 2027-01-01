@@ -3,6 +3,11 @@ import {
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
 import { escapeLatex } from '@/features/source-editor/utils/escape-latex'
+import {
+  documentEnd,
+  firstBodyPlace,
+  LITERAL,
+} from '../../../iitmandi-logo/frontend/js/logo-insertion'
 import type { HindiSetup } from './hindi-setup'
 
 const HINDI = /[\u0900-\u097f]/
@@ -82,9 +87,6 @@ function shortLines(text: string, width = 90) {
   return [...lines, line].join('\n')
 }
 
-const LITERAL =
-  'verbatim\\*?|Verbatim|lstlisting|minted|comment|tikzpicture|circuitikz|filecontents\\*?'
-
 /** The open brace of a command that takes a name, and no text */
 const NAMES =
   /\\(?:begin|end|label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|input|include|includegraphics|usepackage|bibliography|url)\*?\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\]\s*)*\{[^{}]*$/
@@ -107,18 +109,25 @@ export function textPlace(doc: string, cursor: number) {
         doc.slice(line.start, at)
       )
     if (at < bodyEnd && !isArgument) {
-      const { end } = lineOf(bodyEnd)
-      return { at: Math.min(end + 1, doc.length), ownLine: true }
+      return { at: firstBodyPlace(doc, bodyEnd), ownLine: true }
     }
-    const documentEnd = doc.lastIndexOf('\\end{document}')
-    if (documentEnd > bodyEnd && at > documentEnd) {
-      return { at: documentEnd, ownLine: true }
+    const end = documentEnd(doc, bodyEnd)
+    if (end !== -1 && at > end) {
+      return { at: end, ownLine: true }
     }
   }
   // the last block of code that starts before the cursor
-  const blocks = new RegExp(`\\\\begin\\{(${LITERAL})\\}`, 'g')
+  const blocks = /\\begin\s*\{([^{}\n]+)\}/g
   for (const match of doc.slice(0, at).matchAll(blocks)) {
-    const closing = `\\end{${match[1]}}`
+    const name = match[1]
+    if (
+      !LITERAL.test(name) &&
+      name !== 'tikzpicture' &&
+      name !== 'circuitikz'
+    ) {
+      continue
+    }
+    const closing = `\\end{${name}}`
     const end = doc.indexOf(closing, match.index)
     if (end !== -1 && end + closing.length > at) {
       return { at: lineOf(end + closing.length).end, ownLine: true }
@@ -173,10 +182,14 @@ export function hindiInsertion(
   setup: HindiSetup,
   preamble: TextChange[] = []
 ): Insertion {
-  const place =
-    from === to ? textPlace(doc, from) : { at: from, ownLine: false }
-  const at = place.at
-  const end = from === to ? at : to
+  const place = textPlace(doc, to)
+  const replaces =
+    from !== to &&
+    !place.ownLine &&
+    place.at === to &&
+    textPlace(doc, from).at === from
+  const at = replaces ? from : place.at
+  const end = replaces ? to : at
   const commands = place.ownLine ? [] : openCommands(doc, at)
   const opener = setup.wrap?.open.trim().replace(/^\{?(\\[a-zA-Z]+).*$/, '$1')
   const inside =

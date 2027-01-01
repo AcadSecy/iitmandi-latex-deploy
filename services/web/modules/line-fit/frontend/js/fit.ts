@@ -78,7 +78,11 @@ type Straight = {
 // The best line for points that have errors in x, in y or in both, by the
 // method of York (Am. J. Phys. 72, 367, 2004). Without errors in x it is the
 // weighted least squares line, and with equal weights the ordinary one.
-function bestLine(points: Point[], throughOrigin: boolean): Straight | null {
+function bestLine(
+  points: Point[],
+  throughOrigin: boolean,
+  xOffset = 0
+): Straight | null {
   const n = points.length
   const hasErrorsInX = points.some(({ vx }) => vx > 0)
   const average = (w: number[], values: number[]) => {
@@ -145,7 +149,7 @@ function bestLine(points: Point[], throughOrigin: boolean): Straight | null {
   const shift = throughOrigin ? 0 : average(w, beta)
   const spread = sum(beta.map((value, i) => w[i] * (value - shift) ** 2))
   const vb = 1 / spread
-  const va = throughOrigin ? 0 : 1 / all + (mx + shift) ** 2 * vb
+  const va = throughOrigin ? 0 : 1 / all + (xOffset + mx + shift) ** 2 * vb
   const suu = sum(u.map((value, i) => w[i] * value * value))
   const svv = sum(v.map((value, i) => w[i] * value * value))
   const suv = sum(u.map((value, i) => w[i] * value * v[i]))
@@ -302,13 +306,23 @@ export function fitLine(
   // near 1, so that the squares of huge and tiny values stay in range
   const sx = largest(values.map(({ x }) => x)) || 1
   const sy = largest(values.map(({ y }) => y)) || 1
+  const xStart = throughOrigin ? 0 : values[0].x
+  const yStart = throughOrigin ? 0 : values[0].y
+  // Subtract the offset before scaling so close readings keep their distance.
+  const centred = (value: number, start: number, scale: number) => {
+    const difference = value - start
+    return Number.isFinite(difference)
+      ? difference / scale
+      : value / scale - start / scale
+  }
   const points = values.map(({ x, y, ex, ey }) => ({
-    x: x / sx,
-    y: y / sy,
+    x: centred(x, xStart, sx),
+    y: centred(y, yStart, sy),
     vx: (ex / sx) ** 2,
     vy: isWeighted ? (ey / sy) ** 2 : 1,
   }))
-  const straight = bestLine(points, throughOrigin)
+  const xOffset = xStart / sx
+  const straight = bestLine(points, throughOrigin, xOffset)
   if (!straight) return { problem: { kind: inX ? 'flat' : 'range' } }
 
   const freedom = n - (throughOrigin ? 1 : 2)
@@ -319,10 +333,24 @@ export function fitLine(
   const xSpread = throughOrigin ? 1 : Math.max(...xs) - Math.min(...xs)
   const ySpread = throughOrigin ? 1 : Math.max(...ys) - Math.min(...ys)
   const scaleTiny = tiny * (ySpread || 1)
+  const rounding =
+    4 *
+    Number.EPSILON *
+    Math.max(largest(ys), Math.abs(straight.b) * largest(xs))
+  const agreesWithoutScaling = () => {
+    // Check the readings before scaling changes the last digit of a residual.
+    const end =
+      values[
+        xs.reduce((end, x, i) => (Math.abs(x) > Math.abs(xs[end]) ? i : end), 0)
+      ]
+    const slope = (end.y - yStart) / (end.x - xStart)
+    return values.every(({ x, y }) => y === yStart + slope * (x - xStart))
+  }
   const isExact = isWeighted
     ? straight.residuals.every(
         (r, i) => Math.abs(r) * Math.sqrt(straight.w[i]) <= tiny
-      )
+      ) ||
+      (largest(straight.residuals) <= rounding && agreesWithoutScaling())
     : ySpread === 0 || largest(straight.residuals) <= scaleTiny
   const squares = isExact
     ? 0
@@ -341,7 +369,10 @@ export function fitLine(
       sy) /
     sx
   const slopeError = ub === null ? null : (ub * sy) / sx
-  const a = (isExact && Math.abs(straight.a) <= scaleTiny ? 0 : straight.a) * sy
+  const interceptAtZero = straight.a + yStart / sy - straight.b * xOffset
+  const a =
+    (isExact && Math.abs(interceptAtZero) <= scaleTiny ? 0 : interceptAtZero) *
+    sy
   const aError = ua === null ? null : ua * sy
   const intercept = logY ? Math.exp(a) : a
   const interceptError =

@@ -1,8 +1,11 @@
 import { expect } from 'chai'
+import fetchMock from 'fetch-mock'
 import { history, undo } from '@codemirror/commands'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { includeAt } from '../../frontend/js/include-target'
+import { savePicture } from '../../frontend/js/save-picture'
+import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
 import {
   followInclude,
   insertFigure,
@@ -12,6 +15,44 @@ import {
 const DOC =
   '\\documentclass{article}\n\\begin{document}\n' +
   'A \\includegraphics[width=5cm]{pump} B\n\\end{document}\n'
+
+describe('saving an edited picture', function () {
+  it('asks the upload to keep an existing file if the draft name is taken', async function () {
+    resetMeta()
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      maxUploadSize: 100,
+    } as any)
+    const url = '/project/test/upload?folder_id=folder-id'
+    fetchMock.post(url, { status: 422, body: { error: 'duplicate_file_name' } })
+    try {
+      const folder = {
+        _id: 'folder-id',
+        name: 'figures',
+        docs: [],
+        fileRefs: [],
+        folders: [],
+      }
+      let error: unknown
+      try {
+        await savePicture(
+          'test',
+          folder,
+          new Blob(['picture']),
+          'pump.png',
+          'png'
+        )
+      } catch (problem) {
+        error = problem
+      }
+      expect(error).to.have.property('code', 'duplicate_file_name')
+      const form = fetchMock.callHistory.lastCall(url)!.options.body as FormData
+      expect(form.get('noOverwrite')).to.equal('true')
+    } finally {
+      fetchMock.removeRoutes().clearHistory()
+      resetMeta()
+    }
+  })
+})
 
 describe('the new picture in the text', function () {
   const open = (doc = DOC, cursor = doc.indexOf('{pump')) => {

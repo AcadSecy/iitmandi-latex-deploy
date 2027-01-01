@@ -18,9 +18,9 @@ export function molarMass({
   let value = 0
   let decimals = 3
   const oneIsotope: string[] = []
-  for (const [symbol, count] of atoms) {
+  for (const [symbol, { n, d }] of atoms) {
     const weight = ELEMENTS.get(symbol)!
-    value += weight.value * count
+    value += weight.value * (Number(n) / Number(d))
     decimals = Math.min(decimals, weight.decimals)
     if (weight.isOneIsotope) oneIsotope.push(symbol)
   }

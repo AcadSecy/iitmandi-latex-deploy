@@ -21,6 +21,8 @@ export type Place = {
   line: number
   from: number
   to: number
+  /** The exact text that a fill would replace */
+  original: string
   /** what is there now, and what would be there; null without that detail */
   before: string
   after: string | null
@@ -276,7 +278,7 @@ const CALL = new RegExp(
 const isSimple = (latex: string) =>
   !/\\[a-zA-Z\\]|#/.test(latex.replace(/\\text[a-z]+\{\}|\\#/g, ''))
 
-type Found = Omit<Place, 'id' | 'line'>
+type Found = Omit<Place, 'id' | 'line' | 'original'>
 
 type Places = {
   places: Place[]
@@ -288,6 +290,8 @@ export function findPlaces(source: string, details: Details): Places {
   const text = maskHidden(source)
   const found: Found[] = []
   let filled = 0
+  const hasHidden = ({ from, to }: { from: number; to: number }) =>
+    source.slice(from, to) !== text.slice(from, to)
 
   const add = (
     wanted: Wanted,
@@ -304,7 +308,6 @@ export function findPlaces(source: string, details: Details): Places {
       known?: boolean
     } = {}
   ) => {
-    if (found.some(item => item.from < range.to && item.to > range.from)) return
     const value = valueOf(wanted, details)
     const now = plain(before)
     if (value && now.toLowerCase() === value.toLowerCase()) {
@@ -318,6 +321,21 @@ export function findPlaces(source: string, details: Details): Places {
       return
     }
     if (!isTemplate && !value) return
+    if (hasHidden(range)) return
+    const overlaps = (item: Found) =>
+      item.from < range.to && item.to > range.from
+    if (
+      found.some(
+        item => overlaps(item) && (!isTemplate || item.state === 'placeholder')
+      )
+    ) {
+      return
+    }
+    if (isTemplate) {
+      for (let i = found.length - 1; i >= 0; i--) {
+        if (overlaps(found[i])) found.splice(i, 1)
+      }
+    }
     const after = value ? toLatex(value) : null
     found.push({
       detail: detailOf(wanted),
@@ -367,7 +385,14 @@ export function findPlaces(source: string, details: Details): Places {
     }
     if (name === 'institute' || !isSimple(argument)) continue
     const wanted = CALLED[name]
-    if (!short) {
+    const shortText = short ? plain(text.slice(short.from, short.to)) : ''
+    if (
+      !short ||
+      hasHidden({ from: short.from, to: group.from }) ||
+      (shortText !== plain(argument) &&
+        !isPlaceholder(wanted, shortText) &&
+        !(wanted === 'school' && shortText === 'SCEE'))
+    ) {
       add(wanted, `\\${name}`, group)
       continue
     }
@@ -421,7 +446,12 @@ export function findPlaces(source: string, details: Details): Places {
       const key = `${place.command}/${place.detail}/${place.before}`
       const nth = counts.get(key) ?? 0
       counts.set(key, nth + 1)
-      return { ...place, line, id: `${key}/${nth}` }
+      return {
+        ...place,
+        line,
+        id: `${key}/${nth}`,
+        original: source.slice(place.from, place.to),
+      }
     }),
   }
 }
@@ -449,7 +479,7 @@ export function fillIn(
   const beforeCounts = before ? countByKey(before) : null
   const nowCounts = before ? countByKey(current) : null
   const changes: { from: number; to: number; insert: string }[] = []
-  for (const { id, insert } of chosen) {
+  for (const { id, insert, original } of chosen) {
     const key = id.slice(0, id.lastIndexOf('/'))
     if (
       beforeCounts &&
@@ -459,7 +489,14 @@ export function fillIn(
       return null
     }
     const place = now.get(id)
-    if (!place || place.insert === null || place.insert !== insert) return null
+    if (
+      !place ||
+      place.insert === null ||
+      place.insert !== insert ||
+      place.original !== original
+    ) {
+      return null
+    }
     changes.push({ from: place.from, to: place.to, insert: place.insert })
   }
   return changes.sort((a, b) => a.from - b.from)

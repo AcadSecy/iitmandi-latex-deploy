@@ -101,7 +101,7 @@ export function readRow(typed: Row): ReadRow | { problem: RowProblem } {
       // as it was typed, when that is in the same power of ten
       written =
         !percent && (own.exponent ?? 0) === (number.exponent ?? 0)
-          ? own.value!.replace('-', '')
+          ? (own.value ?? '1').replace('-', '')
           : decimal(size)
     }
   }
@@ -243,6 +243,20 @@ const some = (one: Expression, test: (one: Expression) => boolean): boolean =>
     ? some(one.of, test)
     : 'a' in one && (some(one.a, test) || some(one.b, test)))
 
+const multipliesBy100 = (one: Expression): boolean => {
+  if (one.type === 'product') {
+    const is100 = (term: Expression) =>
+      term.type === 'number' && term.value === 100
+    return (
+      is100(one.a) ||
+      is100(one.b) ||
+      multipliesBy100(one.a) ||
+      multipliesBy100(one.b)
+    )
+  }
+  return one.type === 'quotient' && multipliesBy100(one.a)
+}
+
 /**
  * The factor from the unit that the formula gives to the one that was typed.
  * Null when nothing can be said: the two differ in kind, or the values have
@@ -256,8 +270,21 @@ export function resultRatio(
 ): number | null {
   const ratio = unitRatio(own, typed)
   if (ratio === null || ratio === 1 || own.length > 0) return ratio
-  // an angle comes out in radians, unless the formula itself changes that
   const isAngle = typed.length === 1 && typed[0].symbol in ANGLES
+  if (!isAngle) {
+    // Units can cancel, but bare numbers may already be in the requested unit.
+    if (
+      typed.length === 1 &&
+      typed[0].symbol === '%' &&
+      multipliesBy100(expression)
+    ) {
+      return 1
+    }
+    return [...rows.values()].some(row => !row.isAngle && row.unit.length > 0)
+      ? ratio
+      : 1
+  }
+  // an angle comes out in radians, unless the formula itself changes that
   const gives =
     [...rows.values()].some(row => row.isAngle) ||
     some(
@@ -268,7 +295,7 @@ export function resultRatio(
     expression,
     one => one.type === 'number' && (one.value === 180 || one.value === 360)
   )
-  return isAngle && gives && !has180 ? ratio : 1
+  return gives && !has180 ? ratio : 1
 }
 
 /** The quantity in a sine that looks like degrees, but has no unit */

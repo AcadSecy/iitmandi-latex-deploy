@@ -17,6 +17,7 @@ import { propagate } from '../../frontend/js/propagation'
 import { parseUnit, typedUnit, Unit } from '../../frontend/js/unit-names'
 import {
   resultLatex,
+  resultOf,
   stepNumber,
   widthOf,
   Work,
@@ -160,6 +161,13 @@ describe('the rows of measured values', function () {
     expect(readRow(row('1', 'x'))).to.deep.equal({ problem: 'error' })
     expect(readRow(row('1', '1', 'm/('))).to.deep.equal({ problem: 'unit' })
   })
+
+  it('reads a bare power of ten as an uncertainty', function () {
+    expect(readRow(row('5e2', '10^2', 'm'))).to.include({
+      value: 500,
+      error: 100,
+    })
+  })
 })
 
 describe('the unit of the result', function () {
@@ -250,6 +258,37 @@ describe('the unit of the result', function () {
     expect(ratio(workOf('100*x', x), '%')).to.equal(1)
     expect(ratio(workOf('2*x', x), 'm')).to.equal(null)
   })
+
+  it('converts a dimensionless ratio to a percentage', function () {
+    const work = workOf('p = x/y', {
+      x: ['2', '0.1', 'm'],
+      y: ['4', '', 'm'],
+    })
+    const unit = unitOf('%')
+    const ratio = resultRatio(work.formula, work.rows, work.unit, unit)
+    expect(ratio).to.equal(100)
+    const result = resultOf({
+      ...work,
+      unit,
+      change: { from: work.unit, ratio: ratio! },
+    })
+    expect(result.value).to.equal(50)
+    expect(result.error).to.be.closeTo(2.5, 1e-12)
+  })
+
+  it('keeps a ratio the formula has already multiplied by 100', function () {
+    const rows: Record<string, [string, string, string]> = {
+      x: ['2', '0.1', 'm'],
+      y: ['4', '', 'm'],
+    }
+    for (const formula of ['100*x/y', 'x/y*100']) {
+      const work = workOf(formula, rows)
+      expect(
+        resultRatio(work.formula, work.rows, work.unit, unitOf('%'))
+      ).to.equal(1)
+    }
+  })
+
   it('notices an angle that looks like degrees', function () {
     const bare = (text: string, x: [string, string, string]) => {
       const { formula, rows } = workOf(text, { x })

@@ -285,17 +285,19 @@ function pastArguments(
 
 /** In these a percent sign begins no comment */
 const COMMENT_TOKEN =
-  /\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])|\\(?:url|path|nolinkurl|href)\s*\{[^{}\n]*\}|(^|[^\\])((?:\\\\\\\\)*)%[^\n]*/gm
+  /\\verb\*?([^\sa-zA-Z*])|\\lstinline\*?(?:[^\S\n]*\[[^\]\n]*\])?[^\S\n]*([^\sa-zA-Z*{[])|\\(?:url|path|nolinkurl|href)\s*\{[^{}\n]*\}|\\[^]|%[^\n]*/g
 
 /** Blanks comments; a line with nothing else does not end a paragraph */
 function withoutComments(text: string) {
+  if (!text.includes('%')) return text
   const missingMarks = new Set<string>()
   let lineEnd = -2
   const out: string[] = []
   let done = 0
-  const pattern = new RegExp(COMMENT_TOKEN.source, 'gm')
+  const pattern = new RegExp(COMMENT_TOKEN)
   for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-    const [whole, mark, before, slashes] = match
+    const [whole, verb, listing] = match
+    const mark = verb ?? listing
     if (mark !== undefined) {
       if (missingMarks.has(mark)) continue
       const from = pattern.lastIndex
@@ -308,15 +310,13 @@ function withoutComments(text: string) {
       }
       continue
     }
-    if (before === undefined) continue
+    if (whole[0] !== '%') continue
     const offset = match.index
-    const start = text.lastIndexOf('\n', offset + before.length) + 1
-    const alone =
-      text.slice(start, offset + before.length + slashes.length).trim() === ''
-    const keep = offset + before.length + slashes.length
+    const start = text.lastIndexOf('\n', offset - 1) + 1
+    const alone = text.slice(start, offset).trim() === ''
     out.push(
-      text.slice(done, keep),
-      (alone ? '\uE005' : ' ').padEnd(offset + whole.length - keep, ' ')
+      text.slice(done, offset),
+      (alone ? '\uE005' : ' ').padEnd(whole.length, ' ')
     )
     done = offset + whole.length
   }
@@ -478,7 +478,7 @@ export function readProse(
           )
         const mark = text[from]
         let close = 0
-        if (mark === '{') {
+        if (name !== 'verb' && mark === '{') {
           close = groupEnd(text, from, '{', '}', closeCache)
         } else if (mark && !missingMarks.has(mark)) {
           close = text.indexOf(mark, from + 1) + 1

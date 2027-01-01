@@ -56,6 +56,7 @@ describe('<MailMergeModal/>', function () {
   const uploaded = async () => {
     const [call] = fetchMock.callHistory.calls(/\/upload/)
     const form = call.options.body as unknown as FormData
+    expect(form.get('noOverwrite')).to.equal('true')
     const file = (form.get('qqfile') ?? form.get('file')) as File
     return await new Promise<string>(resolve => {
       const reader = new window.FileReader()

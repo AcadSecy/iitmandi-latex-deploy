@@ -1,4 +1,5 @@
 import type { EditorState } from '@codemirror/state'
+import { LITERAL } from '../../../iitmandi-logo/frontend/js/logo-insertion'
 import {
   blockInsertion,
   packageChanges,
@@ -54,13 +55,13 @@ const joined = (first: string, second: string) =>
 /** Whether text at this place is printed as it stands, or not at all */
 export function isLiteral(doc: string, at: number) {
   const pattern =
-    /%|\\begin\s*\{([vV]erbatim\*?|lstlisting|minted|comment)\}|\\(?:verb\*?|lstinline)(?=[^a-zA-Z\s])|\\[^]/g
+    /%|\\begin\s*\{([^{}\n]+)\}|\\(?:verb\*?|lstinline(?:\[[^\]\n]*\])?)(?=[^a-zA-Z\s])|\\[^]/g
   for (let match; (match = pattern.exec(doc)) && match.index < at; ) {
     let end = pattern.lastIndex
     if (match[0] === '%') {
       end = doc.indexOf('\n', match.index)
       if (end === -1 || at <= end) return true
-    } else if (match[1]) {
+    } else if (match[1] && LITERAL.test(match[1])) {
       const close = `\\end{${match[1]}}`
       end = doc.indexOf(close, end)
       if (end === -1 || at < end + close.length) return true
@@ -114,7 +115,8 @@ export function placeCode(
     isWholeMath(started) &&
     (isInline || !isInFormula(state))
   const inBody = (at: number) =>
-    blockInsertion(doc, at, text).changes[0].from === at && !isLiteral(doc, at)
+    blockInsertion(doc, at, text, [], false, true).changes[0].from === at &&
+    !isLiteral(doc, at)
 
   if (isInline && inBody(to) && (!replaces || inBody(from))) {
     const start = replaces ? from : to

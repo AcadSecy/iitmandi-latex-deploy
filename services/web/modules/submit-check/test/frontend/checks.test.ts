@@ -1,4 +1,5 @@
 import { expect } from 'chai'
+import { maskLatex } from '../../frontend/js/document-text'
 import {
   findLeftovers,
   findPrintedNotes,
@@ -22,6 +23,18 @@ const inBody = (body: string, head?: string) =>
   findAll(article(body, head), { compile: old() }).then(found => found.slice(1))
 
 describe('ready to submit: the checks', function () {
+  it('ends a comment at its own newline after unfinished inline code', function () {
+    const source =
+      '\\lstinline[language=TeX, % option\n mathescape=true]|unfinished\nNext'
+    const { comments } = maskLatex(source)
+    expect(comments.map(comment => comment.text)).to.deep.equal([' option'])
+  })
+
+  it('keeps a comment after inline verbatim with a brace delimiter', function () {
+    const { comments } = maskLatex('\\verb{% example{% comment\nNext')
+    expect(comments.map(comment => comment.text)).to.deep.equal([' comment'])
+  })
+
   describe('leftover text', function () {
     const texts = (text: string) => findLeftovers(text).map(item => item.text)
 

@@ -19,14 +19,15 @@ function escapeLatexText(text) {
 
 const DEVANAGARI_WORDS =
   /[\p{Script=Devanagari}\u0964\u0965\u200c\u200d]+(?: +[\p{Script=Devanagari}\u0964\u0965\u200c\u200d]+)*/gu
+const DEVANAGARI = /[\p{Script=Devanagari}\u0964\u0965]/u
 // Pictures, with the signs that join or colour them. Digits, # and * are
 // emoji too by the book, and stay.
 const EMOJI =
-  /(?:(?![©®™])\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}\uFE0F\u20E3])(?:\u200d(?=\p{Extended_Pictographic}))?/gu
+  /(?:(?![©®™])\p{Extended_Pictographic}(?:\uFE0E|[\u{E0020}-\u{E007F}]+)?|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}\uFE0F\u20E3])(?:\u200d(?=\p{Extended_Pictographic}))?/gu
 
 /** Whether the text has Hindi letters, which need a font of their own */
 function hasDevanagari(text) {
-  return /\p{Script=Devanagari}/u.test(String(text ?? ''))
+  return DEVANAGARI.test(String(text ?? ''))
 }
 
 /**
@@ -35,7 +36,9 @@ function hasDevanagari(text) {
  */
 function printedName(text) {
   const words = escapeLatexText(String(text ?? '').replace(EMOJI, '')).trim()
-  return words.replace(DEVANAGARI_WORDS, '\\texthindi{$&}')
+  return words.replace(DEVANAGARI_WORDS, part =>
+    DEVANAGARI.test(part) ? '\\texthindi{' + part + '}' : part
+  )
 }
 
 export default { escapeLatexText, hasDevanagari, printedName }

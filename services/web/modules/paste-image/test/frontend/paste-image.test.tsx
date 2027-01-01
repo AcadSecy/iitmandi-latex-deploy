@@ -212,6 +212,7 @@ describe('paste-image', function () {
         headers[UPLOAD_METADATA_ENCODING_HEADER.toLowerCase()]
     ).to.equal(UPLOAD_ENCODING_BASE64)
     expect(decodeB64(body.get('name'))).to.equal(`${NAME}.png`)
+    expect(body.get('noOverwrite')).to.equal('true')
     const qqfile = body.get('qqfile') as File
     expect(qqfile).to.be.an.instanceof(File)
     expect(decodeB64(qqfile.name)).to.equal(`${NAME}.png`)

@@ -53,6 +53,17 @@ function insert(
 }
 
 describe('Hindi in LaTeX', function () {
+  it('moves from a one-line preamble into the document body', function () {
+    expect(
+      insert(
+        '\\document¦class{article}\\begin{document}Hello\\end{document}',
+        'एक'
+      )
+    ).to.equal(
+      '\\documentclass{article}\\begin{document}\n\\texthindi{एक}¦\nHello\\end{document}'
+    )
+  })
+
   it('takes Hindi and English apart', function () {
     expect(splitScripts('यह IIT Mandi है, 25% सही।')).to.deep.equal([
       { hindi: true, text: 'यह ' },
@@ -150,6 +161,25 @@ describe('Hindi in LaTeX', function () {
     expect(insert('\\sec¦tion{a}', 'एक')).to.contain('\\section ')
     expect(insert('Hello \\\\sec¦tion{Title}', 'एक')).to.equal(
       'Hello \\\\sec \\texthindi{एक}¦ tion{Title}'
+    )
+  })
+
+  it('leaves selected words in a listing or comment', function () {
+    expect(
+      insert('\\begin{BVerbatim}\na ¦hello¦\n\\end{BVerbatim}', 'एक')
+    ).to.equal(
+      '\\begin{BVerbatim}\na hello\n\\end{BVerbatim}\n\\texthindi{एक}¦'
+    )
+    expect(insert('a % ¦hello¦\nb', 'एक')).to.equal(
+      'a % hello\n\\texthindi{एक}¦\nb'
+    )
+  })
+
+  it('moves from notes after the real end back into the document', function () {
+    const body = '\\documentclass{article}\n\\begin{document}\nHello\n'
+    const notes = '\\end{document}\n% \\end{document}\nNotes'
+    expect(insert(body + notes + '¦', 'एक')).to.equal(
+      body + '\\texthindi{एक}¦\n' + notes
     )
   })
 

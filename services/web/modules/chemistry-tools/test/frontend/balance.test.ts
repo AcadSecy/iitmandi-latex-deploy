@@ -64,7 +64,10 @@ describe('balancing', function () {
       const total = new Map<string, number>()
       balanced.sides.forEach((side, i) =>
         side.filter(isSubstance).forEach(({ atoms, charge, coefficient }) => {
-          for (const [name, n] of [...atoms, ['charge', charge] as const]) {
+          const counts = [...atoms].map(
+            ([name, { n, d }]) => [name, Number(n) / Number(d)] as const
+          )
+          for (const [name, n] of [...counts, ['charge', charge] as const]) {
             total.set(
               name,
               (total.get(name) ?? 0) + Number(coefficient.n) * n * (i ? -1 : 1)
@@ -78,6 +81,11 @@ describe('balancing', function () {
 
   it('does not mind the numbers that are there', function () {
     expect(numbers('7 H2 + 3 O2 -> 1/2 H2O')).to.equal('2 1 2')
+  })
+
+  it('balances hydrate fractions without rounding their atom counts', function () {
+    expect(numbers('CuSO4.1/101H2O -> CuSO4 + H2O')).to.equal('101 101 1')
+    expect(numbers('CuSO4.0.001H2O -> CuSO4 + H2O')).to.equal('1000 1000 1')
   })
 
   it('says when there is no way or more than one', function () {

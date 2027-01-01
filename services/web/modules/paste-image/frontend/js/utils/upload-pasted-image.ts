@@ -125,6 +125,7 @@ export async function uploadPastedImage(
       fields: {
         name,
         type: file.type,
+        noOverwrite: 'true',
       },
       headers: uploadRequestHeaders(),
     })

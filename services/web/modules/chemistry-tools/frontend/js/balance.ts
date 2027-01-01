@@ -6,6 +6,7 @@ import {
   equal,
   isZero,
   mul,
+  neg,
   rational,
   Rational,
   sign,
@@ -35,16 +36,6 @@ export type Balance =
   | { kind: 'wrong_side' | 'unused'; formulas: string[] }
   | { kind: 'not_one_arrow' }
 
-const fraction = (value: number) => {
-  // atoms in hydrates such as CaSO4.1/2H2O come in fractions
-  for (let d = 1; d <= 100; d++) {
-    if (Math.abs(value * d - Math.round(value * d)) < 1e-9) {
-      return rational(Math.round(value * d), d)
-    }
-  }
-  return rational(Math.round(value * 1000), 1000)
-}
-
 const sidesOf = (reaction: Reaction) =>
   reaction.sides.map(side => side.filter(isSubstance)) as Substance[][]
 
@@ -54,14 +45,11 @@ export function countSides(reaction: Reaction): Row[] | null {
   const [left, right] = sidesOf(reaction)
   const all = [...left, ...right]
   const elements = [...new Set(all.flatMap(({ atoms }) => [...atoms.keys()]))]
-  const total = (side: Substance[], amount: (one: Substance) => number) =>
-    side.reduce(
-      (sum, one) => add(sum, mul(one.coefficient, fraction(amount(one)))),
-      ZERO
-    )
+  const total = (side: Substance[], amount: (one: Substance) => Rational) =>
+    side.reduce((sum, one) => add(sum, mul(one.coefficient, amount(one))), ZERO)
   const row = (
     element: string | null,
-    amount: (one: Substance) => number
+    amount: (one: Substance) => Rational
   ): Row => {
     const sums = [total(left, amount), total(right, amount)]
     return {
@@ -72,10 +60,10 @@ export function countSides(reaction: Reaction): Row[] | null {
     }
   }
   const rows = elements.map(element =>
-    row(element, one => one.atoms.get(element) ?? 0)
+    row(element, one => one.atoms.get(element) ?? ZERO)
   )
   return all.some(({ charge }) => charge !== 0)
-    ? [...rows, row(null, one => one.charge)]
+    ? [...rows, row(null, one => rational(one.charge))]
     : rows
 }
 
@@ -93,12 +81,15 @@ export function balance(reaction: Reaction): Balance {
   )
   if (oneSided.length > 0) return { kind: 'one_side', elements: oneSided }
 
-  const equation = (amount: (one: Substance) => number) =>
-    all.map((one, i) => fraction(i < left.length ? amount(one) : -amount(one)))
+  const equation = (amount: (one: Substance) => Rational) =>
+    all.map((one, i) => {
+      const value = amount(one)
+      return i < left.length ? value : neg(value)
+    })
   const atoms = elements.map(element =>
-    equation(one => one.atoms.get(element) ?? 0)
+    equation(one => one.atoms.get(element) ?? ZERO)
   )
-  const charge = equation(one => one.charge)
+  const charge = equation(one => rational(one.charge))
   const ways = nullSpace([...atoms, charge])
   if (ways.length === 0) {
     return atoms.length > 0 && nullSpace(atoms).length > 0

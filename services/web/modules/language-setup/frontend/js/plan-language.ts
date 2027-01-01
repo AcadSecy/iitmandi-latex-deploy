@@ -2,6 +2,7 @@
 // for the compiler that it is made with.
 import {
   lineChanges,
+  narrowChanges,
   readPageSetup,
   type TextChange,
 } from '../../../page-setup/frontend/js/preamble'
@@ -682,7 +683,7 @@ export function languageChanges(
   plan: Pick<Plan, 'text' | 'wrap'>,
   sampleAt: number | null
 ): { changes: TextChange[]; cursor: number | null } {
-  const changes = lineChanges(doc, plan.text)
+  const changes = narrowChanges(doc, lineChanges(doc, plan.text))
   if (sampleAt === null) return { changes, cursor: null }
   return blockInsertion(doc, sampleAt, sampleCode(id, plan), changes, true)
 }

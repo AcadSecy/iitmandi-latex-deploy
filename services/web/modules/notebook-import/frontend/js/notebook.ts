@@ -231,6 +231,7 @@ class Reader {
       (_, mime: string, data: string) => PLACE + this.picture(mime, data)
     )
     if (!isObject(attachments)) return text
+    const used = new Map<Json, string>()
     text = text.replace(
       /attachment:([^\s"'<>)\]]+)/g,
       (whole: string, name: string) => {
@@ -242,8 +243,13 @@ class Reader {
         }
         const file = attachments[name] ?? attachments[plain]
         if (!isObject(file)) return whole
+        const previous = used.get(file)
+        if (previous) return PLACE + previous
         const mime = PICTURES.find(mime => textOf(file[mime]))
-        return mime ? PLACE + this.picture(mime, textOf(file[mime])) : whole
+        if (!mime) return whole
+        const id = this.picture(mime, textOf(file[mime]))
+        used.set(file, id)
+        return PLACE + id
       }
     )
     return text

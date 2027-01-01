@@ -64,6 +64,7 @@ describe('IIT Mandi logo insertion', function () {
   for (const environment of [
     'verbatim',
     'verbatim*',
+    'BVerbatim',
     'lstlisting',
     'minted',
     'comment',
@@ -88,6 +89,7 @@ describe('IIT Mandi logo insertion', function () {
     '\\verb|\\end{document}|',
     '\\verb*+\\end{document}+',
     '\\verb%\\end{document}%',
+    '\\lstinline[language=TeX]|\\end{document}|',
   ]) {
     it(`ignores the inline literal ${literal}`, function () {
       const doc =
@@ -122,6 +124,7 @@ describe('IIT Mandi logo insertion', function () {
     expect(insertAt(doc, doc.length)).to.equal(
       doc.replace('Hi', `Hi\n${BLOCK}\n`)
     )
+    expect(insertAt(doc, 0)).to.equal(doc.replace('Hi', `\n${BLOCK}\nHi`))
   })
 
   it('adds graphicx to a document written on one line', function () {

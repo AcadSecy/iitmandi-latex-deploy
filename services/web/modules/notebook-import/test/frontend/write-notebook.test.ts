@@ -205,6 +205,7 @@ describe('notebook: LaTeX', function () {
       `\\begin{center}\n${table}\n\\end{center}`
     )
     for (const bad of [
+      '\\begin{tabular}{l} \\href{data:text/plain,notes}{Notes} \\end{tabular}',
       '\\begin{tabular}{l} \\input{/etc/passwd} \\end{tabular}',
       '\\begin{tabular}{l} { \\end{tabular}',
       '\\begin{tabular}{l} a % b \\end{tabular}',
@@ -228,6 +229,18 @@ describe('notebook: LaTeX', function () {
     )
     expect(latex).to.include("{é}{{\\'{e}}}1")
     expect(latex).to.include('[style=notebook-error]\nE: a\nb\n')
+  })
+
+  it('loads hyperref for a web link kept in a LaTeX table', async function () {
+    const table =
+      '\\begin{tabular}{l} \\href{https://example.invalid/notes}{Notes} \\end{tabular}'
+    const { latex, needs } = await run(
+      notebook([code('', [shown({ 'text/latex': table })])]),
+      { result: 'file' }
+    )
+    expect(latex).to.include(table)
+    expect(latex).to.include('\\usepackage[hidelinks]{hyperref}')
+    expect(needs.packages).to.deep.include({ name: 'hyperref' })
   })
 
   it('reads HTML in text cells', async function () {
@@ -344,6 +357,43 @@ describe('notebook: what nobody expects', function () {
     )
     expect(latex).to.include('See NBPART0X here')
     expect(latex).to.include('print("hi")')
+  })
+
+  it('keeps literal marks produced by decoding Markdown text', async function () {
+    const { latex } = await run(
+      notebook([
+        code('print("hi")'),
+        markdown('See NBP&#65;RT0X and NBP&#65;RT0Q0X here'),
+      ])
+    )
+    expect(latex).to.include('See NBPART0X and NBPART0Q0X here')
+  })
+
+  it('keeps formatted text that resembles a table marker', async function () {
+    const { latex } = await run(
+      notebook([
+        markdown('NBT**ABLE0Q0X**\n\n<table><tr><td>1</td></tr></table>'),
+      ])
+    )
+    expect(latex).to.include('NBT\\textbf{ABLE0Q0X}')
+    expect(latex.match(/\\begin\{tabular\}/g)).to.have.length(1)
+  })
+
+  it('gives repeated uses of one attachment separate figure labels', async function () {
+    const { latex, pictures } = await run(
+      notebook([
+        {
+          ...markdown(
+            '![First chart](attachment:a.png)\n\n![Second chart](attachment:a.png)'
+          ),
+          attachments: { 'a.png': { 'image/png': PNG } },
+        },
+      ])
+    )
+    expect(pictures).to.have.length(1)
+    const labels = latex.match(/\\label\{fig:[^}]+\}/g) ?? []
+    expect(labels).to.have.length(2)
+    expect(new Set(labels).size).to.equal(2)
   })
 
   it('does not insert \\input inside a verbatim block that mentions \\bibliography', function () {

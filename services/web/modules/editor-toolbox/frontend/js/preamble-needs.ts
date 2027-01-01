@@ -23,7 +23,7 @@ export type PreambleNeeds = {
 export function loadedTikzLibraries(doc: string) {
   const bodyStart = documentBodyStart(doc)
   if (bodyStart === -1) return []
-  const preamble = maskComments(doc.slice(0, bodyStart))
+  const preamble = maskComments(doc.slice(0, bodyStart), true)
   return [
     ...preamble.matchAll(/\\usetikzlibrary\s*[{[]([^}\]]*)[}\]]/g),
   ].flatMap(match => splitList(match[1]))

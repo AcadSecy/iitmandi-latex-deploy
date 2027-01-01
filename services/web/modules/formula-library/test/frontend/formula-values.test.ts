@@ -2411,6 +2411,14 @@ describe('formula library: values', function () {
       sigma: -1.2e8,
       E: 2e11,
     })
+    check('thermal-stress', {
+      'Delta L': -1.2e-3,
+      alpha: -1.2e-5,
+      L: 2,
+      'Delta T': 50,
+      sigma: 1.2e8,
+      E: 2e11,
+    })
     check('shear-stress', { tau: 50, V: 100, A: 2, G: 25, gamma: 2 })
     check('poisson-ratio', {
       nu: 0.3,

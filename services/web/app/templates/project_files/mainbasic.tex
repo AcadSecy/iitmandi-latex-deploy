@@ -1,5 +1,5 @@
 \documentclass{article}
-<% if (hindi) { %>\usepackage{polyglossia} % Hindi, with the XeLaTeX compiler
+<% if (typeof hindi !== 'undefined' && hindi) { %>\usepackage{polyglossia} % Hindi, with the XeLaTeX compiler
 \setotherlanguage{hindi}
 \newfontfamily\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}
 <% } %>\usepackage{graphicx} % Required for inserting images

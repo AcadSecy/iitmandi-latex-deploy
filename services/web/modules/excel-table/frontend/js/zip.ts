@@ -123,11 +123,18 @@ async function inflate(data: Uint8Array, most: number) {
   } catch {
     throw new FileProblem('old_browser')
   }
-  const writer = unpacker.writable.getWriter()
-  // errors of the data come up where it is read
-  writer.write(data as BufferSource).catch(() => {})
-  writer.close().catch(() => {})
-  const reader = unpacker.readable.getReader()
+  // One transform can inflate everything it is handed before we read it.
+  // Feed small pieces so cancellation also limits the work in that transform.
+  let offset = 0
+  const packed = new ReadableStream<BufferSource>({
+    pull(controller) {
+      const end = Math.min(data.length, offset + 4096)
+      controller.enqueue(data.subarray(offset, end) as BufferSource)
+      offset = end
+      if (offset === data.length) controller.close()
+    },
+  })
+  const reader = packed.pipeThrough(unpacker).getReader()
   const chunks: Uint8Array[] = []
   let size = 0
   let isCut = false

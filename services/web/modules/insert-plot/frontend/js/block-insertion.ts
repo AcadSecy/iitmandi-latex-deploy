@@ -8,6 +8,8 @@ import {
 } from '../../../page-setup/frontend/js/preamble'
 import {
   documentEnd,
+  firstBodyPlace,
+  LITERAL,
   outsideBlocks,
 } from '../../../iitmandi-logo/frontend/js/logo-insertion'
 
@@ -16,6 +18,11 @@ export type { TextChange }
 const LISTS = /^(?:itemize|enumerate|description)$/
 const LISTS_AND_FIGURES =
   /^(?:itemize|enumerate|description|(?:wrap|sub)?(?:figure|table)\*?)$/
+const MATH =
+  /^(?:math|displaymath|equation|eqnarray|align|alignat|flalign|gather|multline)\*?$/
+const HOLDS_BLOCK = {
+  test: (name: string) => !LITERAL.test(name) && !MATH.test(name),
+}
 
 /** Whether the text is a main file, with a preamble that packages can go in */
 export function hasPreamble(doc: string) {
@@ -52,32 +59,37 @@ export function packageChanges(
  * or inside \begin{document} moves to the start of the document body, and a
  * cursor after \end{document} moves to just before it. In a comment it moves to
  * the end of the line, so that the rest of the comment does not become text.
- * When `avoidBlocks` is set, a cursor inside literal text or a similar block
- * moves to just after it, and out of a figure when the block brings its own.
+ * A cursor in a listing moves outside it. `avoidBlocks` also moves the
+ * cursor out of a figure when the block brings its own.
  */
 export function blockInsertion(
   doc: string,
   cursor: number,
   block: string,
   preamble: TextChange[] = [],
-  avoidBlocks = false
+  avoidBlocks = false,
+  isInline = false
 ): { changes: TextChange[]; cursor: number } {
   let at = cursor
   const bodyStart = documentBodyStart(doc)
   if (bodyStart !== -1 && cursor <= doc.indexOf('}', bodyStart)) {
-    const newline = doc.indexOf('\n', bodyStart)
-    at = newline === -1 ? doc.length : newline + 1
+    at = firstBodyPlace(doc, doc.indexOf('}', bodyStart) + 1)
   }
   const end = bodyStart === -1 ? -1 : documentEnd(doc, bodyStart)
   if (end !== -1 && at > end) {
     at = end
   }
-  if (avoidBlocks) {
+  if (!isInline) {
+    const holds = avoidBlocks
+      ? block.includes('\\begin{figure}')
+        ? LISTS
+        : LISTS_AND_FIGURES
+      : HOLDS_BLOCK
     at = outsideBlocks(
       end === -1 ? doc : doc.slice(0, end),
       bodyStart === -1 ? 0 : doc.indexOf('}', bodyStart) + 1,
       at,
-      block.includes('\\begin{figure}') ? LISTS : LISTS_AND_FIGURES
+      holds
     )
   }
   const lineStart = doc.lastIndexOf('\n', at - 1) + 1

@@ -283,4 +283,86 @@ describe('ways to fit a table', function () {
       '\\begin{ta¦bular}{ll}\n\\lstinline[language=Python]|a & b| & c \\\\\nd & e\n\\end{tabular}'
     expect(fit(document(doc)).measured.table.rows).to.have.length(2)
   })
+
+  it('removes labels after an escaped percent from a repeated head', function () {
+    const source = [
+      '\\begin{ta¦bular}{ll}',
+      '50\\% \\label{head} & B \\\\',
+      'c & d \\\\',
+      'e & f',
+      '\\end{tabular}',
+    ].join('\n')
+    const pages = fit(document(source), { headRows: 1 }).code('pages')
+    const heads = pages.split('\\endfirsthead')
+    expect(heads).to.have.length(2)
+    expect(pages.match(/\\label\{head\}/g)).to.have.length(1)
+    expect(heads[1]).to.contain('50\\%')
+  })
+
+  it('keeps comments in expanded specifications once and on their own line', function () {
+    const source = [
+      '\\begin{ta¦bular}{>{\\bfseries % keep this modifier',
+      '}*{3}{l % a column can also be >{\\itshape}l',
+      '}}',
+      'a & b & c \\\\',
+      'd & e & f',
+      '\\end{tabular}',
+    ].join('\n')
+    const wrapped = fit(document(source), { wrapped: [1] }).code('wrap')
+    expect(wrapped.match(/% keep this modifier/g)).to.have.length(1)
+    expect(wrapped).to.contain('% a column can also be >{\\itshape}l\n')
+  })
+
+  it('keeps a comment between a column modifier and its argument', function () {
+    const source = [
+      '\\begin{ta¦bular}{>% column note',
+      '{\\bfseries}ll}',
+      'a & b \\\\',
+      'c & d',
+      '\\end{tabular}',
+    ].join('\n')
+    const wrapped = fit(document(source), { wrapped: [0] }).code('wrap')
+    expect(wrapped).to.contain('% column note\n')
+    expect(wrapped).to.contain('\\bfseries')
+  })
+
+  it('keeps the original number of comments when a column modifier repeats', function () {
+    const source = [
+      '\\begin{ta¦bular}{*{3}{>{\\bfseries % bold column',
+      '}l}}',
+      'a & b & c \\\\',
+      'd & e & f',
+      '\\end{tabular}',
+    ].join('\n')
+    const wrapped = fit(document(source), { wrapped: [1] }).code('wrap')
+    expect(wrapped.match(/% bold column/g)).to.have.length(1)
+    expect(wrapped.match(/\\bfseries/g)).to.have.length(3)
+  })
+
+  it('keeps a trailing column comment exactly once', function () {
+    const source = [
+      '\\begin{ta¦bular}{ll % column note  ',
+      '}',
+      'a & b \\\\',
+      'c & d',
+      '\\end{tabular}',
+    ].join('\n')
+    const wrapped = fit(document(source), { wrapped: [0] }).code('wrap')
+    expect(wrapped.match(/% column note[^\n]*/g)).to.deep.equal([
+      '% column note  ',
+    ])
+  })
+
+  it('keeps a header comment in the first copy only', function () {
+    const source = [
+      '\\begin{ta¦bular}{ll}',
+      'A \\label{head}% header note',
+      'continued & B \\\\',
+      'c & d',
+      '\\end{tabular}',
+    ].join('\n')
+    const pages = fit(document(source), { headRows: 1 }).code('pages')
+    expect(pages.match(/% header note/g)).to.have.length(1)
+    expect(pages.split('\\endfirsthead')[1]).to.contain('A %\ncontinued')
+  })
 })
