@@ -169,6 +169,13 @@ export function mergeFile(plan: Plan) {
   const columns = columnsOf(plan)
   const argument = (column: number) => `#${columns.indexOf(column) + 1}`
   const tex = (text: string) => withFields(text, list.heads, toTex, argument)
+  // a line of fields alone may be empty for somebody, and \\ cannot end nothing
+  const startLines = (lines: string[]) =>
+    lines.map((line, i) =>
+      i === 0 && lines.length > 1 && /^(?:\{\{[^{}]*\}\}\s*)+$/.test(line)
+        ? `\\leavevmode ${tex(line)}`
+        : tex(line)
+    )
   const allWords = [
     ...usedWords(plan),
     ...people.flatMap(row => columns.map(column => row[column])),
@@ -271,7 +278,7 @@ export function mergeFile(plan: Plan) {
       paragraphs.forEach((paragraph, i) =>
         lines.push(
           ...wrap(
-            paragraph.map(tex).join('\\\\ ') +
+            startLines(paragraph).join('\\\\ ') +
               (i < paragraphs.length - 1 ? '\\par' : '}\\par'),
             '      '
           )
@@ -364,8 +371,8 @@ export function mergeFile(plan: Plan) {
     if (from.length > 0) {
       lines.push(
         '  \\begin{flushright}',
-        ...from.map(
-          (line, i) => `    ${tex(line)}${i < from.length - 1 ? '\\\\' : ''}`
+        ...startLines(from).map(
+          (line, i) => `    ${line}${i < from.length - 1 ? '\\\\' : ''}`
         ),
         '  \\end{flushright}'
       )
@@ -382,18 +389,18 @@ export function mergeFile(plan: Plan) {
       lines.push(`  \\textbf{${tex(words.subject.trim())}}\\par\\vspace{2mm}`)
     }
     for (const paragraph of paragraphsOf(words.letter)) {
-      lines.push(...wrap(`${paragraph.map(tex).join('\\\\ ')}\\par`, '  '))
+      lines.push(...wrap(`${startLines(paragraph).join('\\\\ ')}\\par`, '  '))
     }
     const closing = linesOf(words.closing)
     if (closing.length > 0) {
-      const [first, ...rest] = closing
+      const [first, ...rest] = startLines(closing)
       lines.push(
         '  \\vspace{5mm}',
         rest.length > 0
-          ? `  ${tex(first)}\\\\[16mm] % room to sign by hand`
-          : `  ${tex(first)}`,
+          ? `  ${first}\\\\[16mm] % room to sign by hand`
+          : `  ${first}`,
         ...rest.map(
-          (line, i) => `  ${tex(line)}${i < rest.length - 1 ? '\\\\' : ''}`
+          (line, i) => `  ${line}${i < rest.length - 1 ? '\\\\' : ''}`
         )
       )
     }

@@ -49,6 +49,24 @@ const balance = (text: string) =>
 const listIn = (code: string) =>
   code.split('\\begin{document}\n')[1].split('\n\\end{document}')[0].split('\n')
 
+describe('one for each name: empty fields', function () {
+  it('can end a first line that is empty for somebody', function () {
+    const base = plan()
+    const code = mergeFile({
+      ...base,
+      design: 'letter',
+      words: {
+        ...base.words,
+        from: '{{department}}\nMandi',
+        letter: '{{department}}\nline two\n\n{{name}}',
+        closing: '{{name}}\nMe',
+      },
+    })
+    // three first lines; a paragraph of one line ends by itself
+    expect(code.split('\\leavevmode #').length - 1).to.equal(3)
+  })
+})
+
 describe('one for each name: words in LaTeX', function () {
   it('prints every sign as it was typed', function () {
     expect(toTex('50% & a_b #1 $5 {x} \\ ~ ^')).to.equal(
