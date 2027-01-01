@@ -375,6 +375,8 @@ export default function ChartDialog({
         return t('chart_problem_ends')
       case 'nothing_to_see':
         return t('chart_problem_nothing')
+      case 'too_fast':
+        return t('chart_problem_waves')
       case 'close_values':
         return t('chart_problem_close', { axis: problem.axis })
     }

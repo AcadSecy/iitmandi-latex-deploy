@@ -73,9 +73,9 @@ export function boxOf(
   const sorted = [...values].sort(byValue)
   const [q1, median, q3] = quartiles(sorted, method)
   const reach = toEnds ? Infinity : 1.5 * (q3 - q1)
+  const noise = 1e-11 * Math.max(Math.abs(q1), Math.abs(q3))
   const near = sorted.filter(
-    value =>
-      value >= clean(q1 - reach) - 1e-12 && value <= clean(q3 + reach) + 1e-12
+    value => value >= q1 - reach - noise && value <= q3 + reach + noise
   )
   return {
     count: sorted.length,
@@ -152,7 +152,7 @@ export function classesOf(
   if (values.length < 2 || span === 0) return null
   // the last place that the readings have: narrower classes would stay empty
   const place = Number(
-    `1e-${Math.min(12, Math.max(...values.map(decimalsOf)))}`
+    `1e-${Math.min(300, Math.max(...values.map(decimalsOf)))}`
   )
   const fits = (width: number, start: number, n: number) =>
     start <= smallest + 1e-9 * width &&

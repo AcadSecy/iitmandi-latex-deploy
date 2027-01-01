@@ -79,6 +79,8 @@ export type BarPlan = Frame & {
   series: { name: string; values: (string | null)[]; fill: Fill }[]
   /** The decimals of the values written on the bars; null for none */
   decimals: number | null
+  /** Whether these values are written with powers of ten */
+  inPowers: boolean
 }
 
 export type HistogramPlan = Frame & {
@@ -171,6 +173,7 @@ export type PlanProblem =
   | { kind: 'not_positive'; axis: 'x' | 'y' }
   | { kind: 'range' }
   | { kind: 'nothing_to_see' }
+  | { kind: 'too_fast' }
   | { kind: 'close_values'; axis: 'x' | 'y' }
 
 export type Planned<P extends Plan> = { plan: P } | { problem: PlanProblem }
@@ -264,9 +267,12 @@ export function planBars(
         series.reduce((sum, { values }) => sum + Number(values[i] ?? 0), 0)
       )
     : all
+  // three digits that count, also of a value such as 0.00025
+  const sizes = all.map(Math.abs).filter(size => size > 0)
+  const enough = Math.max(4, 2 - Math.floor(Math.log10(Math.min(1, ...sizes))))
   const decimals = hasValues
     ? Math.min(
-        4,
+        enough,
         Math.max(
           ...series.flatMap(({ values }) =>
             values.map(v => decimalsOf(v ?? ''))
@@ -274,6 +280,7 @@ export function planBars(
         )
       )
     : null
+  const inPowers = decimals !== null && decimals > 7
   return {
     plan: {
       kind: 'bar',
@@ -294,7 +301,8 @@ export function planBars(
         ...one,
         fill: fillOf(i, style.palette, style.patterns, isStacked && hasValues),
       })),
-      decimals,
+      decimals: inPowers ? 2 : decimals,
+      inPowers,
       legend:
         series.length > 1
           ? legendFor(
@@ -491,6 +499,38 @@ function usualRange(values: number[]): [number, number] {
 const SAMPLES = 101
 const MORE_SAMPLES = 301
 
+/**
+ * How many points show every wave of a function; null when there are more
+ * waves than can be seen. With too few points, sin(100πx) is a flat line.
+ */
+function samplesFor(at: (part: number) => number): number | null {
+  const COUNT = 4000
+  let most = 0
+  const ys: number[] = []
+  for (let i = 0; i < COUNT; i++) {
+    // uneven steps, which no wave can keep time with
+    const y = at((i + 0.8 * ((i * 0.618034) % 1)) / COUNT)
+    if (!Number.isFinite(y)) continue
+    ys.push(y)
+    most = Math.max(most, Math.abs(y))
+  }
+  let turns = 0
+  let way = 0
+  let last = ys[0]
+  for (const y of ys) {
+    // less is the noise of the arithmetic
+    if (Math.abs(y - last) <= 1e-9 * most) continue
+    const next = Math.sign(y - last)
+    if (way !== 0 && next !== way) turns++
+    way = next
+    last = y
+  }
+  if (turns > 200) return null
+  return (
+    [SAMPLES, MORE_SAMPLES, 601].find(samples => samples > 12 * turns) ?? 1001
+  )
+}
+
 export function planCurves(
   input: CurveInput[],
   options: {
@@ -562,6 +602,8 @@ export function planCurves(
     return { problem: { kind: 'close_values', axis: 'x' } }
   }
 
+  const placeIn = (from: number, to: number, part: number) =>
+    logX ? from * (to / from) ** part : from + (to - from) * part
   const sample = (samples: number) =>
     input.map((curve): CurvePlan => {
       if (curve.kind === 'data') {
@@ -574,15 +616,22 @@ export function planCurves(
       return {
         ...curve,
         drawn: Array.from({ length: samples }, (_, i) => {
-          const part = i / (samples - 1)
-          const at = logX
-            ? from * (to / from) ** part
-            : from + (to - from) * part
-          return [at, valueOf(expression, at)]
+          const at = placeIn(from, to, i / (samples - 1))
+          // sin²(x) + cos²(x) is 1, without the noise of the arithmetic
+          return [at, Number(valueOf(expression, at).toPrecision(12))]
         }),
       }
     })
   let samples = SAMPLES
+  for (const curve of input) {
+    if (curve.kind !== 'function') continue
+    const { from, to, expression } = curve
+    const needed = samplesFor(part =>
+      valueOf(expression, placeIn(from, to, part))
+    )
+    if (needed === null) return { problem: { kind: 'too_fast' } }
+    samples = Math.max(samples, needed)
+  }
   let curves = sample(samples)
   const inSight = ([at, y]: [number, number]) =>
     at >= x.min && at <= x.max && Number.isFinite(y) && (!logY || y > 0)
@@ -637,7 +686,7 @@ export function planCurves(
     cut = [y.min - 4 * reach, y.max + 4 * reach].map(end =>
       Number(end.toPrecision(3))
     ) as [number, number]
-    samples = MORE_SAMPLES
+    samples = Math.max(samples, MORE_SAMPLES)
     curves = sample(samples)
     // no line from the top to the bottom at a pole, as in tan(x)
     for (const { kind, drawn } of curves) {

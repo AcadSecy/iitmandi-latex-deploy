@@ -52,6 +52,14 @@ describe('chart statistics', function () {
     })
   })
 
+  it('works with readings as small as the charge of an electron', function () {
+    const values = [1.6, 3.2, 4.8, 1.61, 1.58, 99].map(v => Number(`${v}e-19`))
+    expect(boxOf(values, 'inclusive', false).far).to.deep.equal([99e-19])
+    expect(
+      classesOf(values.slice(0, 5), null)!.counts.length
+    ).to.be.greaterThan(2)
+  })
+
   it('chooses classes with easy edges', function () {
     const heights = [
       151, 154, 156, 158, 159, 160, 161, 162, 163, 163, 164, 165, 165, 166, 167,

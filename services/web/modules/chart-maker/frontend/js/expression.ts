@@ -275,6 +275,9 @@ class Parser {
         while (this.take(','))
       })
       this.close(')')
+    } else if (this.bars === 0 && this.next?.text === '|') {
+      // ln|x|
+      args.push(this.value())
     } else {
       args.push(this.withoutBrackets(name))
     }

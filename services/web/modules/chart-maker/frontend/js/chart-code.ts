@@ -197,6 +197,7 @@ const OUTLINE = 'draw=black!70'
 
 function bars(plan: BarPlan, texts: Texts) {
   const { horizontal, stacked, names, axis, barWidth, series, decimals } = plan
+  const look = plan.inPowers ? 'sci' : 'fixed'
   const [along, across] = horizontal
     ? (['y', 'x'] as const)
     : (['x', 'y'] as const)
@@ -210,7 +211,7 @@ function bars(plan: BarPlan, texts: Texts) {
       : [
           'nodes near coords',
           // the numbers stay readable on a pattern
-          `every node near coord/.append style={font=\\footnotesize,${stacked && series[0].fill.pattern ? ' fill=white, inner sep=1.5pt,' : ''}\n${IN}/pgf/number format/.cd, fixed, precision=${decimals}, 1000 sep={}}`,
+          `every node near coord/.append style={font=\\footnotesize,${stacked && series[0].fill.pattern ? ' fill=white, inner sep=1.5pt,' : ''}\n${IN}/pgf/number format/.cd, ${look}, precision=${decimals}, 1000 sep={}}`,
         ]),
   ]
   const plots = series.flatMap(({ name, values, fill }, i) => {

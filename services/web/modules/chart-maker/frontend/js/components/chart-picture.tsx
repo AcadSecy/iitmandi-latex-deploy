@@ -576,8 +576,14 @@ function rowWidth(legend: NonNullable<CurvesPlan['legend']>) {
   return widths.reduce((sum, width) => sum + width, 0)
 }
 
-const numberText = (value: number, decimals: number) =>
-  String(Number(value.toFixed(decimals))).replace('-', '−')
+const numberText = (value: number, decimals: number, inPowers = false) => {
+  const [digits, exponent] = (
+    inPowers ? value.toExponential(decimals) : value.toFixed(decimals)
+  ).split('e')
+  const short = digits.includes('.') ? digits.replace(/\.?0+$/, '') : digits
+  const text = (short === '-0' ? '0' : short).replace('-', '−')
+  return exponent ? `${text}·10${superscript(Number(exponent))}` : text
+}
 
 function Bars({
   plan,
@@ -625,7 +631,7 @@ function Bars({
             const d = horizontal
               ? box(low, middle - size / 2, high - low, size)
               : box(middle - size / 2, height - high, size, high - low)
-            const shown = numberText(value, decimals ?? 4)
+            const shown = numberText(value, decimals ?? 4, plan.inPowers)
             const [x, y] = horizontal
               ? [
                   stacked ? (low + high) / 2 : value < 0 ? low - 5 : high + 5,

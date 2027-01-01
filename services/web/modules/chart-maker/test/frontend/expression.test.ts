@@ -58,6 +58,7 @@ describe('chart expression', function () {
 
   it('has no value where the function has none', function () {
     expect(at('ln(x)', -1)).to.be.NaN
+    expect(at('2 ln|x| + 1', -Math.E)).to.be.closeTo(3, 1e-12)
     expect(Number.isFinite(at('1/x', 0))).to.equal(false)
   })
 

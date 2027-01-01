@@ -129,6 +129,42 @@ describe('chart code', function () {
     expect(chartNeeds(latex).tikzLibraries).to.deep.equal(['patterns'])
   })
 
+  it('writes small values on the bars without losing them', function () {
+    const withValues = (values: string[]) =>
+      planBars(
+        { names: ['a', 'b'], series: [{ name: '', values }], bad: [] },
+        { ...BARS, hasValues: true },
+        STYLE
+      )
+    expect(code(withValues(['0.00025', '0.00031']))).to.contain(
+      'fixed, precision=5'
+    )
+    expect(code(withValues(['1.23456789', '7']))).to.contain(
+      'fixed, precision=4'
+    )
+    expect(code(withValues(['1.6e-19', '3.25e-19']))).to.contain(
+      'sci, precision=2'
+    )
+  })
+
+  it('takes enough points for a fast wave', function () {
+    const samples = (text: string, to: string) => {
+      const curve = { ...newCurve([], 'function', []), text, to }
+      const { planned } = workOut(
+        { ...newDraft(), kind: 'curves', curves: [curve] },
+        { other: '', count: '', percent: '' }
+      )
+      if ('problem' in planned) return planned.problem.kind
+      const { plan } = planned
+      return plan.kind === 'curves' && [plan.samples, plan.y.max > 0.9]
+    }
+    expect(samples('sin(x)', '10')).to.deep.equal([101, true])
+    // with 101 points it would be a flat line
+    expect(samples('sin(100pi x)', '1')).to.deep.equal([1001, true])
+    expect(samples('sin(100pi x)', '10')).to.equal('too_fast')
+    expect(samples('sin^2 x + cos^2 x', '10')).to.deep.equal([101, true])
+  })
+
   it('writes a histogram that ends at the last edge', function () {
     const values = ['1', '2', '2', '3', '3', '3', '4', '9']
     const latex = code(
