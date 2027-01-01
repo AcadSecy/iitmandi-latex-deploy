@@ -195,6 +195,20 @@ export function readGuide(html: string): Section[] {
     }
   }
   close()
+  // what this dialog does not have opens in the page itself
+  const ids = new Set(sections.map(({ id }) => id))
+  const mend = (blocks: Block[]) => {
+    for (const block of blocks) {
+      if (block.type === 'list') block.items.forEach(mend)
+      if (block.type !== 'text') continue
+      for (const run of block.runs) {
+        if (!run.section || ids.has(run.section)) continue
+        run.href = `${GUIDE_URL}#${run.section}`
+        delete run.section
+      }
+    }
+  }
+  sections.forEach(({ blocks }) => mend(blocks))
   return sections
 }
 

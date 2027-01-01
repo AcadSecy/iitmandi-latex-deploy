@@ -67,6 +67,23 @@ describe('search the guide: reading the page', function () {
     })
   })
 
+  it('has no button that leads nowhere', function () {
+    const [section] = readGuide(
+      '<div class="help-article"><h2 id="a">A</h2><ul><li><a href="#top">Up</a> <a href="#a">A</a></li></ul></div>'
+    )
+    const [list] = section.blocks
+    expect(list.type === 'list' && list.items[0]).to.deep.equal([
+      {
+        type: 'text',
+        runs: [
+          { text: 'Up', href: '/learn#top' },
+          { text: ' ' },
+          { text: 'A', section: 'a' },
+        ],
+      },
+    ])
+  })
+
   it('takes no scripts and no odd addresses', function () {
     const [section] = readGuide(
       '<div class="help-article"><h2 id="a">A</h2><p>x<script>alert(1)</script><a href="javascript:alert(1)">b</a><a href="//evil.example">c</a></p></div>'

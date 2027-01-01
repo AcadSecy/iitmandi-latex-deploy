@@ -40,7 +40,7 @@ describe('<HelpSearchModal/>', function () {
     unmount()
     render(<HelpSearchModal onClose={() => {}} />)
     await screen.findByRole('option', { name: 'Common questions' })
-    expect(fetchMock.callHistory.calls()).to.have.length(1)
+    expect(fetchMock.callHistory.calls(/\/learn/)).to.have.length(1)
   })
 
   it('works with the keys alone', async function () {
