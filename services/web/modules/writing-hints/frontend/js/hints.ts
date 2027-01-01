@@ -3,6 +3,7 @@
 import { endOfSentence } from '../../../slides-maker/frontend/js/sentences'
 import { resolvePath } from '../../../project-map/frontend/js/read-document'
 import {
+  codeEnvironments,
   isEnglish,
   MARK,
   Piece,
@@ -51,7 +52,12 @@ export type Hint = {
   words?: number
 }
 
-export type TextFile = { path: string; text: string }
+export type TextFile = {
+  path: string
+  text: string
+  /** Settings and commands, with no words of the text */
+  isSetup?: boolean
+}
 
 export const MOST_WORDS = 40
 
@@ -72,11 +78,12 @@ export function documentFiles(
     return all.map(path => ({ path, text: files.get(path)! }))
   }
   const found = new Map<string, TextFile>()
-  const visit = (path: string) => {
+  const visit = (path: string, isSetup = false) => {
     if (found.has(path)) return
     const text = files.get(path)!
-    found.set(path, { path, text })
+    found.set(path, { path, text, ...(isSetup ? { isSetup } : {}) })
     const code = text.replace(/(^|[^\\])%[^\n]*/gm, '$1')
+    const begin = code.search(/\\begin\s*\{document\}/)
     for (const match of code.matchAll(
       /\\(?:input|include|subfile|subfileinclude|(?:sub)?import\*?\s*\{([^{}]*)\})\s*\{([^{}]*)\}/g
     )) {
@@ -91,10 +98,13 @@ export function documentFiles(
         match[2].trim(),
         ['.tex']
       )
-      if (next && TEX.test(next)) visit(next)
+      if (next && TEX.test(next)) visit(next, isSetup || match.index < begin)
     }
   }
   visit(root)
+  for (const path of files.keys()) {
+    if (/\.(?:sty|cls)$/i.test(path)) visit(path, true)
+  }
   return [...found.values()]
 }
 
@@ -125,6 +135,10 @@ function doubled({ from, text }: Piece, source: string): Found[] {
     const [whole, first, gap, second] = match
     const word = first.toLowerCase()
     if (MAY_REPEAT.has(word) || (word.length === 1 && word !== 'a')) continue
+    // "AC ac" and "in In" are two words
+    if (second !== first && (second !== word || first !== capital(word))) {
+      continue
+    }
     // names such as "Baden Baden", and "A a" in a list of letters
     if (/^\p{Lu}/u.test(second) && (word.length > 3 || word.length === 1)) {
       continue
@@ -175,6 +189,10 @@ function long({ from, text }: Piece): Found[] {
 
 const BEFORE_THE =
   /^\s+(?:the|these|those|our|its|their|them|all|this|his|her|my|your)\b/i
+/** What "most" and "many" cannot stand before, or after */
+const NOT_A_GROUP =
+  /^\s+(?:wh\w+|us|it|you|each|what|votes?|one|\p{L}+['’]s?)(?![\p{L}\p{N}])|^\s+[^\s\p{L}]/iu
+const BEFORE_A_GROUP = /(?<!\p{L})(?:such|too|so|by|simple|absolute)\s+$/iu
 const FILLER_PATTERN = new RegExp(
   `(?<![\\p{L}\\p{N}\\-'’])(${[...FILLERS]
     .sort((a, b) => b.words.length - a.words.length)
@@ -188,6 +206,8 @@ function filler({ from, text }: Piece, source: string): Found[] {
   const found: Found[] = []
   for (const match of text.matchAll(FILLER_PATTERN)) {
     const at = from + match.index
+    // the change before takes the first letter of this one
+    if (at < (found.at(-1)?.to ?? 0)) continue
     let end = at + match[0].length
     const written = source.slice(at, end)
     const entry = FILLER_OF.get(match[0].toLowerCase().replace(/\s+/g, ' '))
@@ -199,13 +219,23 @@ function filler({ from, text }: Piece, source: string): Found[] {
       continue
     }
     const rest = text.slice(match.index + match[0].length)
+    if (
+      entry.beforeThe &&
+      (NOT_A_GROUP.test(rest) ||
+        BEFORE_A_GROUP.test(
+          text.slice(Math.max(0, match.index - 20), match.index)
+        ))
+    ) {
+      continue
+    }
     let insert = likeCase(
       entry.beforeThe && BEFORE_THE.test(rest) ? entry.beforeThe : entry.short,
       // "In order to" gives "To"
       /^\p{Lu}/u.test(written) ? 'Xx' : 'xx'
     )
     if (!entry.short) {
-      const next = /^\s+(\p{L})/u.exec(rest)
+      // not pH or mRNA, which begin no sentence as PH
+      const next = /^\s+(\p{L})(?!\p{Ll}*\p{Lu})/u.exec(rest)
       if (!next) continue
       const letter = source[end + next[0].length - 1]
       if (letter !== next[1]) continue
@@ -260,8 +290,8 @@ function quotes({ from, text }: Piece): Found[] {
   return found
 }
 
-function units({ from, text }: Piece): Found[] {
-  return Array.from(
+function units({ from, text }: Piece, source: string): Found[] {
+  const found = Array.from(
     text.matchAll(
       new RegExp(
         `(?<![\\p{L}\\p{N}.,\\-_/:=+\\uE000\\uE001])(\\d+(?:[.,]\\d+)?)(${UNITS})(?![\\p{L}\\p{N}\\-_])`,
@@ -279,6 +309,16 @@ function units({ from, text }: Piece): Found[] {
       }
     }
   )
+  return found.filter(({ from, to }) => {
+    const before = source.slice(Math.max(0, from - 40), from)
+    // a length for TeX, such as \vskip 5mm or {5mm}
+    return !(
+      /\\(?!item)[a-zA-Z@]+\s*$/.test(before) ||
+      (/[{([,]\s*$/.test(before) &&
+        /[cm]m$/.test(source.slice(from, to)) &&
+        /^\s*[}\]),]/.test(source.slice(to, to + 9)))
+    )
+  })
 }
 
 function dots({ from, text }: Piece): Found[] {
@@ -376,6 +416,13 @@ function spelling(files: File[], add: Collector) {
               : ize
             : null
       if (!list) continue
+      // the Gray code has its name from a person
+      if (
+        /^(?:Gr[ae]y$|gr[ae]y\s+codes?\b)/.test(
+          text.slice(match.index, match.index + (/^G/.test(word) ? 4 : 12))
+        )
+      )
+        continue
       // "Centre for ..." and "Department of Defense" are names
       if (/^[A-Z]/.test(word) && !beginsSentence(text, match.index)) continue
       const use = {
@@ -604,9 +651,12 @@ export async function findHints(
   off: ReadonlySet<Kind> = new Set(),
   pause: () => Promise<void> | void = () => {}
 ): Promise<Hint[]> {
+  const everything = texts.map(({ text }) => text).join('\n')
+  const code = codeEnvironments(everything)
   const files: File[] = []
-  for (const { path, text } of texts) {
-    const prose = readProse(text)
+  for (const { path, text, isSetup } of texts) {
+    if (isSetup) continue
+    const prose = readProse(text, code)
     const starts = [0]
     for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) {
       starts.push(i + 1)
@@ -634,7 +684,6 @@ export async function findHints(
       text: file.text.slice(found.from, found.to),
     })
   }
-  const everything = texts.map(({ text }) => text).join('\n')
   const superscript = SUPERSCRIPT.test(everything)
   const shorthands = SHORTHANDS.test(everything)
   for (const file of files) {
@@ -644,7 +693,7 @@ export async function findHints(
         ...long(piece),
         ...filler(piece, file.text),
         ...(shorthands ? [] : quotes(piece)),
-        ...units(piece),
+        ...units(piece, file.text),
         ...dots(piece),
       ]) {
         add(file, found)

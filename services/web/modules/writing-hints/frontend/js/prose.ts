@@ -20,7 +20,23 @@ export type Prose = {
 }
 
 const HIDDEN =
-  /^(?:verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|comment|filecontents|tcblisting|algorithm|algorithm2e|algorithmic|algorithmicx|pseudocode|tikzpicture|circuitikz|tikzcd|pspicture|picture|forest|ganttchart|axis|tabular|tabularx|tabulary|tblr|longtblr|longtable|array|tabbing|thebibliography|equation|align|alignat|flalign|gather|multline|eqnarray|IEEEeqnarray|displaymath|math|dmath|subequations|prooftree|titlepage|otherlanguage|hindi|sanskrit|nomenclature|abbreviations|acronym|CJK)\*?$/
+  /^(?:verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|comment|filecontents|tcblisting|algorithm|algorithm2e|algorithmic|algorithmicx|pseudocode|tikzpicture|circuitikz|tikzcd|pspicture|picture|forest|ganttchart|axis|tabular|tabularx|tabulary|tblr|longtblr|longtable|array|tabbing|thebibliography|equation|align|alignat|flalign|gather|multline|eqnarray|IEEEeqnarray|displaymath|math|dmath|subequations|prooftree|titlepage|otherlanguage|hindi|sanskrit|nomenclature|abbreviations|acronym|CJK|tabu|longtabu|xltabular|supertabular|mpsupertabular|NiceTabular|NiceTabularX|NiceArray|empheq|numcases|subnumcases|dgroup|dseries|darray|code|Code|CodeInput|CodeOutput|Highlighting|python|pycode|pyconsole|pyblock|pyverbatim|sageblock|sagesilent|sageexample|Sinput|Soutput|jllisting|textblock)\*?$/
+
+/** The environments for code that a document defines itself */
+export function codeEnvironments(source: string): Set<string> {
+  const names = new Set<string>()
+  for (const [, name] of source.matchAll(
+    /\\(?:lstnewenvironment|newtcblisting|NewTCBListing|DeclareTCBListing|DefineVerbatimEnvironment)\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g
+  )) {
+    names.add(name.trim())
+  }
+  for (const [, name, language] of source.matchAll(
+    /\\newminted\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/g
+  )) {
+    names.add(name?.trim() || `${language.trim()}code`)
+  }
+  return names
+}
 
 /** Commands whose arguments are no text, and how many there are */
 const SILENT: Record<string, number> = {
@@ -216,11 +232,16 @@ function pastArguments(text: string, at: number, count: number) {
   }
 }
 
+/** In these a percent sign begins no comment */
+const LITERAL =
+  /\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])[^\n]*?\1|\\(?:url|path|nolinkurl|href)\s*\{[^{}\n]*\}/
+
 /** Blanks comments; a line with nothing else does not end a paragraph */
 function withoutComments(text: string) {
   return text.replace(
-    /(^|[^\\])((?:\\\\)*)%[^\n]*/gm,
-    (whole, before: string, slashes: string, offset: number) => {
+    new RegExp(`${LITERAL.source}|(^|[^\\\\])((?:\\\\\\\\)*)%[^\\n]*`, 'gm'),
+    (whole, _, before: string | undefined, slashes: string, offset: number) => {
+      if (before === undefined) return whole
       const start = text.lastIndexOf('\n', offset + before.length) + 1
       const alone =
         text.slice(start, offset + before.length + slashes.length).trim() === ''
@@ -236,7 +257,15 @@ function withoutComments(text: string) {
   )
 }
 
-export function readProse(source: string): Prose {
+// What looks like words, but would break with another letter in it: addresses,
+// names of files, and names with an underscore, which stands here as " _"
+const NAMES =
+  /(?:https?:\/\/|www\.)[^\s\uE000-\uE005]*[^\s\uE000-\uE005.,;:!?)]|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w-])[\w-]*(?: _[\w-]+)+(?:\.\w+)*|(?<![\w/.~-])(?:~|\.{1,2})?(?:\/?[\w-]+\/)*[\w-]{2,}(?:\.\w+)*\.[a-z][a-z0-9]{1,4}(?![\p{L}\p{N}_-])/gu
+
+export function readProse(
+  source: string,
+  code: ReadonlySet<string> = new Set()
+): Prose {
   const text = withoutComments(source)
   const main = text.split('')
   const notes: string[] = Array.from({ length: text.length }, (_, i) =>
@@ -253,7 +282,7 @@ export function readProse(source: string): Prose {
   let start = 0
   if (begin) start = begin.index + begin[0].length
   else if (
-    /\\(?:documentclass|ProvidesPackage|ProvidesClass)/.test(
+    /\\(?:documentclass|usepackage|ProvidesPackage|ProvidesClass)/.test(
       visible.split(/\\(?:chapter|section)(?![a-zA-Z])/)[0]
     )
   ) {
@@ -312,7 +341,7 @@ export function readProse(source: string): Prose {
           const close = text.indexOf(symbol === '(' ? '\\)' : '\\]', next)
           hide(close === -1 ? next : close + 2, symbol === '(' ? THING : BREAK)
         } else if (symbol === '\\') {
-          fill(at, next, ' ')
+          hide(pastArguments(text, next, 0), ' ')
         } else if (/[%&#_$]/.test(symbol)) {
           main[at] = ' '
         } else if (/[`'^"~=.]/.test(symbol)) {
@@ -328,23 +357,27 @@ export function readProse(source: string): Prose {
         const env = /^\s*\{([^{}]*)\}/.exec(text.slice(next, next + 80))
         if (!env) continue
         const inner = next + env[0].length
-        if (HIDDEN.test(env[1].trim())) {
+        if (HIDDEN.test(env[1].trim()) || code.has(env[1].trim())) {
           const tag = `\\end{${env[1]}}`
           const close = text.indexOf(tag, inner)
           hide(close === -1 ? end : close + tag.length, BREAK)
         } else {
-          hide(
-            pastArguments(
-              text,
-              inner,
-              /^(?:minipage|multicols|spacing|wrapfigure|subfigure|column|adjustwidth|tcolorbox)$/.test(
-                env[1]
-              )
-                ? 2
-                : 0
-            ),
-            BREAK
+          let past = pastArguments(
+            text,
+            inner,
+            /^(?:minipage|multicols|spacing|wrapfigure|subfigure|column|adjustwidth|tcolorbox)$/.test(
+              env[1]
+            )
+              ? 2
+              : 0
           )
+          // widths and the like, such as {r}{5cm}
+          while (text[past] === '{') {
+            const close = groupEnd(text, past, '{', '}')
+            if (close === -1 || /\s/.test(text.slice(past, close))) break
+            past = pastArguments(text, close, 0)
+          }
+          hide(past, BREAK)
         }
       } else if (name === 'end') {
         hide(pastArguments(text, next, 1), BREAK)
@@ -368,9 +401,34 @@ export function readProse(source: string): Prose {
       } else if (name === 'def' || name === 'gdef' || name === 'let') {
         const line = text.indexOf('\n', next)
         hide(line === -1 ? end : line, BREAK)
+      } else if (name === 'foreach') {
+        const list = /^[^{}]*?\sin\s*(?=\{)/.exec(text.slice(next, next + 200))
+        const open = next + (list?.[0].length ?? 0)
+        const close = list ? groupEnd(text, open, '{', '}') : -1
+        hide(close === -1 ? next : close, BREAK)
+      } else if (name === 'tikz') {
+        const open = skipSpace(text, pastArguments(text, next, 0))
+        const close =
+          text[open] === '{'
+            ? groupEnd(text, open, '{', '}')
+            : text.indexOf(';', open) + 1
+        hide(close > open ? close : next, THING)
+      } else if (name === 'tt' || name === 'ttfamily') {
+        // to the end of the group or the paragraph
+        let close = next
+        let depth = 0
+        for (; close < end; close++) {
+          const char = text[close]
+          if (char === '\\') close++
+          else if (char === '{') depth++
+          else if (char === '}' && --depth < 0) break
+          else if (/^\n[ \t]*\n/.test(text.slice(close, close + 40))) break
+        }
+        hide(Math.min(close, end), THING)
       } else if (CITES.test(name) || REFS.test(name)) {
         links.push({ from: at, command: name })
-        hide(pastArguments(text, next, /range$/.test(name) ? 2 : 1), MARK)
+        const count = /range$/.test(name) ? 2 : /cites$/.test(name) ? 9 : 1
+        hide(pastArguments(text, next, count), MARK)
       } else if (
         name === 'footnote' ||
         name === 'footnotetext' ||
@@ -406,8 +464,11 @@ export function readProse(source: string): Prose {
         for (let open = tokens.lastIndex; text[open] === '{'; ) {
           const close = groupEnd(text, open, '{', '}')
           if (close === -1) break
-          const words = text.slice(open, close).match(/\p{L}{2,}/gu)
-          if (words && words.length > 3) break
+          const group = text.slice(open, close)
+          const words = group.match(/\p{L}{2,}/gu)
+          // but not a list of settings
+          if (words && words.length > 3 && !/^\{\s*[\w\s/.-]+=/.test(group))
+            break
           hide(close, MARK)
           // from where it is on, not from the command again
           fill(at, open, ' ')
@@ -450,6 +511,7 @@ export function readProse(source: string): Prose {
       stream
         .join('')
         .replace(/\uE005[^\n]*\n?/g, line => ' '.repeat(line.length))
+        .replace(NAMES, name => THING.repeat(name.length))
     ),
     links,
   }

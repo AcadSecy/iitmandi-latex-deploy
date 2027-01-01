@@ -298,6 +298,99 @@ describe('writing hints: what is read', function () {
     }
   })
 
+  it('leaves lengths for TeX as they are', async function () {
+    for (const text of [
+      'One.\\\\[5mm] Two \\\\*[2cm] three.',
+      '\\vskip 5mm Text \\hskip 3cm text \\kern2mm text',
+      '\\begin{wraptable}{r}{5cm}Text\\end{wraptable} \\begin{subtable}{5cm}x\\end{subtable}',
+      '\\begin{textblock*}{5cm}(1cm,2cm) Text \\end{textblock*}',
+      '\\begin{NiceTabular}{p{5cm}l} a & b \\end{NiceTabular}',
+      '\\tikz \\draw (0,0) -- (1cm,0) node {5kg ...}; here',
+      '\\foreach \\i in {1, 2, ..., 5} {\\includegraphics{a\\i}}',
+    ]) {
+      expect(pairs(await hintsOf(text)), text).to.deep.equal([])
+    }
+    expect(pairs(await hintsOf('\\textbf{5kg} and\n5mm wide.'))).to.deep.equal([
+      ['5kg', '5~kg'],
+      ['5mm', '5~mm'],
+    ])
+  })
+
+  it('leaves code in environments of other packages alone', async function () {
+    const code = 'print("the the", ...) # color 5kg'
+    for (const [env, preamble] of [
+      ['Highlighting', ''],
+      ['python', '\\lstnewenvironment{python}[1][]{\\lstset{#1}}{}'],
+      ['matlabcode', '\\newminted{matlab}{}'],
+      ['mine', '\\newminted[mine]{c}{}'],
+      ['Shell', '\\DefineVerbatimEnvironment{Shell}{Verbatim}{}'],
+    ]) {
+      expect(
+        pairs(
+          await hintsOf(
+            `The colour.\n\\begin{${env}}\n${code}\n\\end{${env}}`,
+            undefined,
+            preamble
+          )
+        ),
+        env
+      ).to.deep.equal([])
+    }
+    for (const text of [
+      '{\\ttfamily print("x")} and {\\tt the the} end',
+      '\\verb|%| and \\verb|"a"| end',
+    ]) {
+      expect(pairs(await hintsOf(text)), text).to.deep.equal([])
+    }
+  })
+
+  it('leaves addresses, files, names and settings alone', async function () {
+    expect(
+      pairs(
+        await hintsOf(
+          'The colour. See https://www.color.org/organize, color.py, data/color/a-color.csv, a@center.com and color\\_map. \\url{http://a.b/c%20color} \\autocites{a}{gray-color}{color} \\setbeamercolor{title}{fg=white, bg=gray, a=b}',
+          'spelling'
+        )
+      )
+    ).to.deep.equal([])
+    expect(
+      pairs(await hintsOf('The colour. Gray code is a gray code.', 'spelling'))
+    ).to.deep.equal([])
+  })
+
+  it('does not read the settings in front of the document', async function () {
+    const files = new Map([
+      [
+        'main.tex',
+        '\\documentclass{article}\\input{setup}\\begin{document}\\input{a}\\end{document}',
+      ],
+      [
+        'setup.tex',
+        '\\newtcolorbox{x}{colback=gray!5, a "quoted" title}\\lstnewenvironment{py}{}{}',
+      ],
+      ['a.tex', 'The colour. \\begin{py}a "b" c\\end{py}'],
+    ])
+    expect(
+      pairs(await findHints(documentFiles(files, 'main.tex')))
+    ).to.deep.equal([])
+  })
+
+  it('shortens no phrase where it would be wrong', async function () {
+    for (const text of [
+      'It is important to note that pH matters. It must be noted that mRNA is.',
+      "We asked ten, the majority of whom left. The majority of India's towns. Such a large number of cells. By a majority of 60 votes.",
+    ]) {
+      expect(pairs(await hintsOf(text, 'filler')), text).to.deep.equal([])
+    }
+    // one after the other, as both want the same letter
+    expect(
+      pairs(await hintsOf('It should be noted that in order to win we ran.'))
+    ).to.deep.equal([['It should be noted that i', 'I']])
+    expect(
+      pairs(await hintsOf('The AC ac unit has In in it, in In wires.'))
+    ).to.deep.equal([['In in', 'In']])
+  })
+
   it('goes through a long text in good time', async function () {
     const paragraph =
       'We analyse the "signal" of the low-pass filter in Fig.~\\ref{a}, which weighs 5kg, in order to find the the noise $x^2$ of it... and more.\n\n'
