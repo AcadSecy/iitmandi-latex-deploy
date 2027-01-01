@@ -19,6 +19,8 @@ import { folderAt, freeSlidesName } from '../../frontend/js/add-slides'
 import { files } from './report'
 
 const ROOT = '5e74f1a7ce17ae0041dfd056'
+const ADDED = { success: true, entity_id: 'new-id', entity_type: 'doc' }
+const RENAME = 'glob:*/project/*/doc/new-id/rename'
 const folder = (docs: string[], folders: Folder[] = []) =>
   ({
     _id: 'root-folder-id',
@@ -75,8 +77,14 @@ describe('<SlidesMakerModal/>', function () {
     return { name: atob(String(form.get('name'))), text, url: call.url }
   }
 
+  const renames = () =>
+    fetchMock.callHistory
+      .calls(/\/rename/)
+      .map(({ options }) => JSON.parse(options.body as string).name)
+
   it('shows the slides, and makes a new file of the chosen ones', async function () {
-    fetchMock.post('glob:*/project/*/upload?*', { success: true })
+    fetchMock.post('glob:*/project/*/upload?*', ADDED)
+    fetchMock.post(RENAME, 204)
     show(['main.tex', 'slides.tex'])
     await screen.findByRole('button', {
       name: 'Slide 1: Slopes & Rain (title)',
@@ -89,7 +97,9 @@ describe('<SlidesMakerModal/>', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Make slides-2.tex' }))
     await screen.findByRole('heading', { name: 'slides-2.tex is ready' })
     const { name, text, url } = await uploaded()
-    expect(name).to.equal('slides-2.tex')
+    // an upload would replace a file that has the same name by now
+    expect(name).to.match(/^slides-[a-z0-9]{10,}\.tex$/)
+    expect(renames()).to.deep.equal(['slides-2.tex'])
     expect(url).to.include('folder_id=root-folder-id')
     expect(text).to.match(/\\documentclass\[aspectratio=169.*\{beamer\}/)
     expect(text).not.to.include('\\begin{frame}{Introduction}')
@@ -97,7 +107,8 @@ describe('<SlidesMakerModal/>', function () {
   })
 
   it('renames a slide and leaves a sentence out', async function () {
-    fetchMock.post('glob:*/project/*/upload?*', { success: true })
+    fetchMock.post('glob:*/project/*/upload?*', ADDED)
+    fetchMock.post(RENAME, 204)
     show()
     fireEvent.click(
       await screen.findByRole('button', {
@@ -172,6 +183,51 @@ describe('<SlidesMakerModal/>', function () {
     screen.getByRole('button', { name: 'Make slides.tex' })
   })
 
+  it('takes the next name when somebody else has just made slides.tex', async function () {
+    fetchMock.post('glob:*/project/*/upload?*', ADDED)
+    fetchMock.post(RENAME, ({ options }) =>
+      JSON.parse(options.body as string).name === 'slides-3.tex' ? 204 : 400
+    )
+    show()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Make slides.tex' })
+    )
+    await screen.findByRole('heading', { name: 'slides-3.tex is ready' })
+    expect(renames()).to.deep.equal([
+      'slides.tex',
+      'slides-2.tex',
+      'slides-3.tex',
+    ])
+  })
+
+  it('sends the same file again after a failure, not a second one', async function () {
+    fetchMock.postOnce('glob:*/project/*/upload?*', { throws: new Error('x') })
+    show()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Make slides.tex' })
+    )
+    await screen.findByText(/could not be added/)
+    fetchMock.post('glob:*/project/*/upload?*', ADDED).post(RENAME, 204)
+    fireEvent.click(screen.getByRole('button', { name: 'Make slides.tex' }))
+    await screen.findByRole('heading', { name: 'slides.tex is ready' })
+    const names = fetchMock.callHistory
+      .calls(/\/upload/)
+      .map(({ options }) => (options.body as FormData).get('name'))
+    expect(names).to.have.length(2)
+    expect(names[0]).to.equal(names[1])
+  })
+
+  it('says that code is left out', async function () {
+    sources = new Map([
+      [
+        'main.tex',
+        '\\documentclass{article}\\begin{document}\\section{A}\\begin{lstlisting}\nx\n\\end{lstlisting}\\begin{algorithm}y\\end{algorithm}\\end{document}',
+      ],
+    ])
+    show()
+    await screen.findByText(/^2 algorithms or code listings are not here/)
+  })
+
   it('says what is missing', async function () {
     sources = new Map([
       [
@@ -190,8 +246,8 @@ describe('<SlidesMakerModal/>', function () {
 
 describe('slides: the name of the file', function () {
   it('never takes a name that is there', function () {
-    expect(freeSlidesName(folder(['main.tex']))).to.equal('slides.tex')
-    expect(freeSlidesName(folder(['Slides.tex', 'slides-2.tex']))).to.equal(
+    expect(freeSlidesName(['main.tex'])).to.equal('slides.tex')
+    expect(freeSlidesName(['Slides.tex', 'slides-2.tex'])).to.equal(
       'slides-3.tex'
     )
   })

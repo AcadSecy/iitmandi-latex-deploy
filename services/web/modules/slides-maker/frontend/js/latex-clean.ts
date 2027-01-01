@@ -228,7 +228,7 @@ function writeOutReferences(tex: string, targets: Map<string, Target>) {
 }
 
 const TEXT_COMMANDS = new Set(
-  'textbf textit emph texttt textsc textsf textrm textup textmd textnormal underline textsubscript textsuperscript textcolor color text mbox bf it em tt sc rm sf bfseries itshape scshape ttfamily rmfamily sffamily upshape normalfont SI si num qty unit ang numrange qtyrange SIrange numlist ce ch LaTeX TeX LaTeXe XeLaTeX LuaLaTeX BibTeX ldots dots textdegree degree celsius url href enquote ensuremath textendash textemdash textquoteleft textquoteright textquotedblleft textquotedblright textasciitilde textbackslash textless textgreater textbar textmu textohm texteuro textregistered texttrademark copyright pounds dag ddag S P ss o O l L ae AE oe OE aa AA i j c v u H k r b d t quad qquad thinspace and xspace hologo nicefrac sfrac slash today relax space uline sout hl ul'.split(
+  'textbf textit emph texttt textsc textsf textrm textup textmd textnormal underline textsubscript textsuperscript textcolor color text mbox bf it em tt sc rm sf bfseries itshape scshape ttfamily rmfamily sffamily upshape normalfont SI si num qty unit ang numrange qtyrange SIrange numlist ce ch LaTeX TeX LaTeXe XeLaTeX LuaLaTeX BibTeX ldots dots textdegree degree celsius url href enquote ensuremath textendash textemdash textquoteleft textquoteright textquotedblleft textquotedblright textasciitilde textbackslash textless textgreater textbar textmu textohm texteuro textregistered texttrademark copyright pounds dag ddag S P ss o O l L ae AE oe OE aa AA i j c v u H k r b d t quad qquad thinspace and xspace hologo texthindi textsanskrit textmarathi textenglish nicefrac sfrac slash today relax space uline sout hl ul'.split(
     ' '
   )
 )
@@ -289,6 +289,14 @@ export function toPoint(source: string, context: CleanContext): Point | null {
     return null
   }
   if (unknownCommands(tex, context.macros).length > 0) return null
+  // as in file_name, which TeX takes for a formula
+  const words = replaceCommand(
+    tex.replace(MATH, ' '),
+    /ensuremath|url|href|ce|ch|SI|si|qty|unit|num|ang/,
+    1,
+    () => ''
+  ).replace(/\\(?:SI|qty)\s*(?:\[[^\]]*\])?(?:\{[^{}]*\}){2}/g, '')
+  if (/(?<!\\)[_^]/.test(words)) return null
   const plain = plainText(tex, [...context.macros.values()])
   return plain
     ? { tex, plain, cites: cited.cites, refers: referred.refers }

@@ -33,8 +33,8 @@ import {
   pauser,
   readProjectFiles,
 } from '../../../../project-map/frontend/js/project-files'
-import { PasteImageError } from '../../../../paste-image/frontend/js/utils/upload-pasted-image'
-import { addSlides, folderAt, freeSlidesName } from '../add-slides'
+import { namesIn } from '../../../../paste-image/frontend/js/utils/upload-pasted-image'
+import { addSlides, draftName, folderAt, freeSlidesName } from '../add-slides'
 import {
   change,
   choose,
@@ -96,6 +96,7 @@ export default function SlidesMakerModal({ onClose }: { onClose: () => void }) {
   const [showsOne, setShowsOne] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const draft = useRef(draftName())
 
   // Read once, with the project as it is when the dialog opens
   const inputs = useRef({ projectSnapshot, project, name, pathInFolder })
@@ -143,7 +144,12 @@ export default function SlidesMakerModal({ onClose }: { onClose: () => void }) {
 
   const report = state.status === 'ready' ? state.report : null
   const fileName = useMemo(
-    () => (report ? freeSlidesName(folderAt(fileTreeData, report.folder)) : ''),
+    () =>
+      report
+        ? freeSlidesName(
+            namesIn(folderAt(fileTreeData, report.folder) ?? undefined)
+          )
+        : '',
     [fileTreeData, report]
   )
   const chosen = useMemo(() => (deck ? chosenSlides(deck) : []), [deck])
@@ -200,14 +206,17 @@ export default function SlidesMakerModal({ onClose }: { onClose: () => void }) {
     }
     try {
       const code = slidesFile(deck, report, options)
-      const name = await addSlides(projectId, fileTreeData, report.folder, code)
+      const name = await addSlides(
+        projectId,
+        fileTreeData,
+        report.folder,
+        code,
+        draft.current
+      )
       setState({ status: 'done', name, path: report.folder + name })
     } catch (error) {
       debugConsole.error(error)
-      setProblem(
-        (error instanceof PasteImageError && error.serverMessage) ||
-          t('slides_maker_not_added')
-      )
+      setProblem(t('slides_maker_not_added'))
     } finally {
       setBusy(false)
     }
@@ -421,6 +430,7 @@ function LeftOut({ report: { leftOut } }: { report: Report }) {
       t('slides_maker_large_tables', { count: leftOut.tables }),
     leftOut.drawings > 0 &&
       t('slides_maker_large_drawings', { count: leftOut.drawings }),
+    leftOut.code > 0 && t('slides_maker_left_code', { count: leftOut.code }),
   ].filter(Boolean)
   if (lines.length === 0) return null
   return <p className="slides-maker-left-out">{lines.join(' ')}</p>

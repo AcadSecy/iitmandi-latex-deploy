@@ -118,6 +118,7 @@ describe('slides: reading the report', function () {
       pictures: 1,
       tables: 1,
       drawings: 0,
+      code: 0,
     })
   })
 
@@ -182,6 +183,100 @@ describe('slides: reading the report', function () {
       const report = await read(wrap(body))
       slidesFile(everything(makeDeck(report)), report, options)
     }
+  })
+
+  it('takes tables and pictures outside a table or figure too', async function () {
+    const report = await read(
+      wrap(
+        '\\section{A}\n\\begin{center}\\begin{tabular}{lr} A & B \\\\ 1 & 2 \\end{tabular}\\end{center}\n\\begin{tabular}{lr} C & D \\\\ 3 & 4 \\end{tabular}\n\\begin{center}\\includegraphics{p}\\end{center}\n\\begin{longtable}{l}' +
+          'a \\\\ '.repeat(40) +
+          '\\end{longtable}'
+      ),
+      ['main.tex', 'p.png']
+    )
+    expect(
+      report.sections[0].items.map(item =>
+        item.type === 'table' ? item.table.rows[0] : item.type
+      )
+    ).to.deep.equal([['A', 'B'], ['C', 'D'], 'figure'])
+    expect(report.leftOut.tables).to.equal(1)
+  })
+
+  it('counts code, and never takes it for text', async function () {
+    const report = await read(
+      wrap(
+        `\\section{Code}
+The program is short.
+\\begin{verbatim}
+Enter the value of the first number.
+
+It costs $5 and no more than that.
+\\end{verbatim}
+It runs well on every machine.
+\\begin{lstlisting}[language=C]
+// This adds two numbers, \\section{x}.
+\\end{lstlisting}
+\\lstinputlisting[caption={a}]{code/a.py}
+\\inputminted{python}{b.py}
+It also runs on a phone.
+\\begin{algorithm}\\begin{algorithmic}\\State The sum of all the numbers.\\end{algorithmic}\\end{algorithm}
+\\begin{figure}\\begin{minted}{c}
+Now a very long line stands here.
+\\end{minted}\\caption{Code.}\\end{figure}
+\\begin{comment}
+Nobody should read this one here.
+\\end{comment}`
+      )
+    )
+    expect(
+      report.sections.flatMap(({ items }) =>
+        items.flatMap(item =>
+          item.type === 'text' ? item.points.map(({ tex }) => tex) : [item.type]
+        )
+      )
+    ).to.deep.equal([
+      'The program is short.',
+      'It runs well on every machine.',
+      'It also runs on a phone.',
+    ])
+    expect(report.leftOut.code).to.equal(6)
+  })
+
+  it('makes two slides of a figure with many pictures', async function () {
+    const report = await read(
+      wrap(
+        `\\section{A}\\begin{figure}${Array.from({ length: 8 }, (_, i) => `\\includegraphics{p${i}}`).join('')}\\caption{C}\\end{figure}`
+      ),
+      ['main.tex', ...Array.from({ length: 8 }, (_, i) => `p${i}.png`)]
+    )
+    expect(
+      only(makeDeck(report), 'figure').map(
+        ({ figure }) => figure.pictures.length
+      )
+    ).to.deep.equal([6, 2])
+  })
+
+  it('names every paper, however many there are', async function () {
+    const keys = Array.from({ length: 14 }, (_, i) => `k${i}`)
+    const sources = wrap(
+      `\\section{A}${keys.map(key => `\n\nThis is known since long~\\cite{${key}}.`).join('')}\\bibliography{r}`
+    )
+    sources.set(
+      'r.bib',
+      keys
+        .map(
+          key => `@book{${key}, author={Rao ${key}}, title={T}, year={2001}}`
+        )
+        .join('\n')
+    )
+    const report = await read(sources)
+    const deck = makeDeck(report)
+    for (const slide of only(deck, 'points')) {
+      slide.lines = slide.lines.map(line => ({ ...line, on: true }))
+    }
+    const text = slidesFile(everything(deck), report, options)
+    const count = citedPapers(everything(deck)).length
+    expect(text.match(/\\emph\{T\}/g)).to.have.length(count)
   })
 
   it('reads a long thesis in good time', async function () {
@@ -376,6 +471,63 @@ describe('slides: the file', function () {
         expect(text).to.include('\\usetheme{metropolis}')
       }
     }
+  })
+
+  const fileOf = async (body: string, preamble = '') => {
+    const report = await read(wrap(body, preamble))
+    return slidesFile(everything(makeDeck(report)), report, options)
+  }
+
+  it('compiles with words that TeX would take for something else', async function () {
+    const text = await fileOf(
+      '\\section{My file_name}\nThe file_name stands here now. A\\_b is fine too, and $a_1$ as well.\n\\begin{itemize}\\item {} [old] words\\item {}<5 volts\\end{itemize}'
+    )
+    expect(text).to.include('{My file\\_name}')
+    expect(text).not.to.include('file_name')
+    expect(text).to.include('A\\_b is fine too, and $a_1$ as well.')
+    expect(text).to.include('\\item {}[old] words')
+    expect(text).to.include('\\item {}<5 volts')
+  })
+
+  it('takes styles of drawings along, also the old ones', async function () {
+    const text = await fileOf(
+      '\\section{A}\\begin{figure}\\begin{tikzpicture}\\node[box] {a};\\end{tikzpicture}\\end{figure}',
+      '\\usepackage{tikz}\\tikzstyle{box} = [draw, fill={red!20}]\n\\tikzset{pin/.style={text=#1}}\\newcommand{\\x}[1]{\\tikzset{fill=#1}}'
+    )
+    expect(text).to.include('\\tikzstyle{box} = [draw, fill={red!20}]')
+    expect(text).to.include('\\tikzset{pin/.style={text=#1}}')
+    expect(text).not.to.include('\\tikzset{fill')
+  })
+
+  it('loads the packages for lines in tables', async function () {
+    const text = await fileOf(
+      '\\section{A}\\begin{tabular}{l:l} a & b \\\\ \\hdashline c & d \\\\ \\hhline{--} e & f \\\\ \\specialrule{1pt}{1pt}{1pt}\\end{tabular}\n\\begin{longtable}{ll}\\caption{L}\\label{l}\\\\ A & B \\\\ 1 & 2 \\end{longtable}',
+      '\\usepackage{arydshln,hhline,booktabs,longtable}'
+    )
+    for (const name of ['arydshln', 'hhline', 'booktabs']) {
+      expect(text).to.include(`\\usepackage{${name}}`)
+    }
+    expect(text).to.match(/\\begin\{tabular\}\{ll\}\s+A & B/)
+  })
+
+  it('has no numbers in front of the authors', async function () {
+    const report = await read(
+      wrap(
+        'x',
+        '\\author{\\IEEEauthorblockN{1\\textsuperscript{st} Asha Verma}\\IEEEauthorblockA{City} \\and \\IEEEauthorblockN{2\\textsuperscript{nd} R. Rao}}'
+      )
+    )
+    expect(report.details.author).to.equal('Asha Verma \\and R. Rao')
+  })
+
+  it('keeps Hindi words in their font', async function () {
+    const text = await fileOf(
+      '\\section{A \\texthindi{परिणाम}}\nThe river is \\texthindi{ब्यास} here.',
+      '\\usepackage{polyglossia}\\setotherlanguage{hindi}\\newfontfamily\\devanagarifont{Noto Sans Devanagari}'
+    )
+    expect(text).to.include('\\begin{frame}{A \\texthindi{परिणाम}}')
+    expect(text).to.include('\\item The river is \\texthindi{ब्यास} here.')
+    expect(text).to.include('\\newfontfamily\\devanagarifont')
   })
 
   it('takes the fonts for Hindi from the report', async function () {

@@ -109,6 +109,8 @@ export type LeftOut = {
   pictures: number
   tables: number
   drawings: number
+  /** Algorithms and code listings */
+  code: number
 }
 
 export type Report = {
@@ -145,7 +147,18 @@ const LISTS =
   /^(?:itemize|enumerate|description|compactitem|compactenum|inparaenum)\*?$/
 /** Environments that only change the look of the text in them */
 const LOOK =
-  /^(?:document|quote|quotation|spacing|onehalfspace|doublespace|singlespace|multicols|flushleft|sloppypar|small|large|normalsize|justify|appendices|refsection|refsegment|otherlanguage|linenumbers|landscape|adjustwidth|changemargin|internallinenumbers)\*?$/
+  /^(?:document|quote|quotation|spacing|onehalfspace|doublespace|singlespace|multicols|flushleft|sloppypar|small|large|normalsize|justify|appendices|refsection|refsegment|otherlanguage|linenumbers|landscape|center|flushright|minipage|framed|mdframed|shaded|tcolorbox|samepage|adjustwidth|changemargin|internallinenumbers)\*?$/
+/** Text as it is, which the reader of the notes blanks */
+const VERBATIM =
+  /\\begin\s*\{(verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}[^]*?\\end\s*\{\1\2\}/g
+const CODE =
+  /^(?:algorithm|algorithm2e|algorithmic|algorithmicx|pseudocode|listing|code|codes|Highlighting|Shaded|pythoncode|program|verbatimtab|LVerbatim)\*?$/
+const CODE_IN =
+  /\\begin\s*\{(?:algorithm|pseudocode|lstlisting|minted|verbatim|Verbatim|listing|Highlighting)|\\(?:lstinputlisting|inputminted|verbatiminput)(?![a-zA-Z])/
+const CODE_FILE =
+  /\\(?:lstinputlisting|inputminted|verbatiminput|VerbatimInput)\*?\s*(?:\[[^\]]*\]\s*)?(?:\{[^{}]*\}\s*){1,2}/g
+const TABULARS =
+  /^(?:tabular|tabularx|tabulary|tabu|tblr|NiceTabular|supertabular|xltabular)\*?$/
 const DRAWING =
   /\\begin\s*\{(tikzpicture|circuitikz|tikzcd|pspicture|picture|forest|ganttchart|chemfig|feynmandiagram)\}/
 
@@ -189,7 +202,7 @@ class Reader {
   sections: Section[] = []
   /** What comes before the first heading */
   readonly opening: Section
-  leftOut: LeftOut = { pictures: 0, tables: 0, drawings: 0 }
+  leftOut: LeftOut = { pictures: 0, tables: 0, drawings: 0, code: 0 }
   private current: Section
   private appendix = false
   private steps = 0
@@ -198,6 +211,8 @@ class Reader {
   private equations: { at: number; env: string; args: string; tex: string }[] =
     []
   private lead: Point | null = null
+  /** Where verbatim text is, which says nothing to a reader of sentences */
+  private verbatim: { from: number; to: number; isCode: boolean }[]
   private statements: ReturnType<typeof declaredEnvironments>
 
   constructor(
@@ -211,6 +226,14 @@ class Reader {
     this.opening = this.open(0, '')
     this.current = this.opening
     this.sections = []
+    this.verbatim = Array.from(
+      document.source.code.matchAll(VERBATIM),
+      match => ({
+        from: match.index,
+        to: match.index + match[0].length,
+        isCode: !/^(?:comment|filecontents)$/.test(match[1]),
+      })
+    )
     this.statements = declaredEnvironments(
       document.preamble + document.source.scan,
       macros
@@ -239,11 +262,25 @@ class Reader {
     tokens.lastIndex = from
     let done = from
     const take = (end: number) => {
-      this.text += code.slice(done, end)
+      this.text += code.slice(done, end).replace(CODE_FILE, () => {
+        this.leftOut.code++
+        return FORMULA_END
+      })
     }
     const skipTo = (next: number) => {
       done = next
       tokens.lastIndex = next
+    }
+    const skipVerbatim = (before: number) => {
+      const block = this.verbatim.find(
+        ({ from }) => from >= done && from < before
+      )
+      if (!block) return false
+      take(block.from)
+      this.text += FORMULA_END
+      if (block.isCode) this.leftOut.code++
+      skipTo(block.to)
+      return true
     }
     for (
       let token = tokens.exec(scan);
@@ -253,6 +290,7 @@ class Reader {
       if (++this.steps % PAUSE_EVERY === 0) await this.pause()
       const at = token.index
       const next = tokens.lastIndex
+      if (skipVerbatim(next)) continue
       const [whole, env, heading, command, display] = token
       if (env !== undefined) {
         take(at)
@@ -286,6 +324,7 @@ class Reader {
         skipTo(next)
       }
     }
+    while (skipVerbatim(to));
     take(to)
     this.endParagraph()
   }
@@ -332,13 +371,39 @@ class Reader {
     this.endParagraph()
     if (FIGURES.test(env)) {
       const figure = this.figure(body, at)
-      if (figure) add({ type: 'figure', figure })
+      if (figure) this.addFigure(figure)
       // some put a table in a figure
       else if (/\\begin\s*\{tabular/.test(body)) this.addTable(body)
+      else if (CODE_IN.test(body)) this.leftOut.code++
+      else if (
+        /\\(?:includesvg|input|epsfig|psfig|chemfig|schemestart)(?![a-zA-Z])/.test(
+          body
+        )
+      ) {
+        this.leftOut.drawings++
+      }
       return after
     }
     if (TABLES.test(env)) {
       this.addTable(env.startsWith('longtable') ? code.slice(at, after) : body)
+      return after
+    }
+    if (TABULARS.test(env)) {
+      this.addTable(code.slice(at, after))
+      return after
+    }
+    if (CODE.test(env)) {
+      this.leftOut.code++
+      return after
+    }
+    if (
+      /^(?:center|minipage)$/.test(env) &&
+      this.current !== this.opening &&
+      /\\includegraphics|\\begin\s*\{(?:tikzpicture|circuitikz)/.test(body) &&
+      !/\\begin\s*\{(?:figure|table|tabular|longtable)/.test(body)
+    ) {
+      const figure = this.figure(body, at)
+      if (figure) this.addFigure(figure)
       return after
     }
     if (env === 'abstract') {
@@ -364,7 +429,7 @@ class Reader {
       for (;;) {
         const group =
           readGroup(code, next, '[', ']') ??
-          (/^(?:spacing|multicols|otherlanguage|adjustwidth|changemargin)/.test(
+          (/^(?:spacing|multicols|minipage|otherlanguage|adjustwidth|changemargin)/.test(
             env
           )
             ? readGroup(code, next)
@@ -595,13 +660,24 @@ class Reader {
         caption: pictures[0].caption,
       }
     }
-    return { pictures: pictures.slice(0, 6), drawing: '', caption }
+    return { pictures, drawing: '', caption }
+  }
+
+  /** A slide has room for six pictures */
+  private addFigure(figure: Figure) {
+    const { pictures } = figure
+    for (let from = 0; from === 0 || from < pictures.length; from += 6) {
+      this.current.items.push({
+        type: 'figure',
+        figure: { ...figure, pictures: pictures.slice(from, from + 6) },
+      })
+    }
   }
 
   private addTable(source: string) {
     const table = this.table(source)
     if (table) this.current.items.push({ type: 'table', table })
-    else if (/\\begin\s*\{(?:tab|long|xltab)/.test(source))
+    else if (/\\begin\s*\{(?:tab|tblr|long|xltab|super|Nice)/.test(source))
       this.leftOut.tables++
   }
 
@@ -622,7 +698,7 @@ class Reader {
     if (!spec || spec.next > end) return null
     let body = source.slice(spec.next, end)
     if (env === 'longtable') {
-      body = replaceCommand(body, /caption/, 1, () => '').replace(
+      body = replaceCommand(body, /caption|label/, 1, () => '').replace(
         /^\s*\\\\/,
         ''
       )
@@ -802,7 +878,11 @@ function lastArgument(text: string, name: string) {
 function peopleLine(source: string, context: CleanContext) {
   const text = replaceCommand(
     replaceCommand(
-      source,
+      // 1\textsuperscript{st} Asha Verma
+      source.replace(
+        /\b\d+\s*\\textsuperscript\s*\{(?:st|nd|rd|th)\}[\s~]*/g,
+        ''
+      ),
       /thanks|footnote|inst|orcid|orcidlink|orcidID|IEEEauthorblockA|IEEEmembership|email|textsuperscript|corref|fnref/,
       1,
       () => ''

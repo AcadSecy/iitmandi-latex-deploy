@@ -185,7 +185,7 @@ export function makeDeck(report: Report): Deck {
   for (const section of sections) {
     const isAbstract = section.plain === 'Abstract'
     if (section.level <= top || isAbstract) {
-      if (section.level > 0 && !isAbstract && !section.aside) {
+      if (section.level > 0 && !isAbstract && !section.aside && section.title) {
         groups.push(section.title)
         group = groups.length - 1
         groupTitle = section.plain

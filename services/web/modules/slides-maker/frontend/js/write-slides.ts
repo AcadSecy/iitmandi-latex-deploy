@@ -32,7 +32,20 @@ const begins = (...names: string[]) =>
 const PACKAGES: { name: string; when: RegExp; own?: boolean }[] = [
   {
     name: 'booktabs',
-    when: uses('toprule', 'midrule', 'bottomrule', 'cmidrule', 'addlinespace'),
+    when: uses(
+      'toprule',
+      'midrule',
+      'bottomrule',
+      'cmidrule',
+      'addlinespace',
+      'specialrule'
+    ),
+    own: true,
+  },
+  { name: 'hhline', when: uses('hhline'), own: true },
+  {
+    name: 'arydshln',
+    when: uses('hdashline', 'cdashline', 'firsthdashline', 'lasthdashline'),
     own: true,
   },
   { name: 'multirow', when: uses('multirow'), own: true },
@@ -55,6 +68,7 @@ const PACKAGES: { name: string; when: RegExp; own?: boolean }[] = [
     when: /\\(?:coloneqq|eqqcolon|mathclap|mathllap|mathrlap|prescript|DeclarePairedDelimiterX?|splitfrac|vcentcolon|underbracket|overbracket|smashoperator|adjustlimits|MoveEqLeft|shortintertext)(?![a-zA-Z])|\{(?:dcases|rcases|multlined|[pbvBV]?matrix\*|smallmatrix\*)/,
     own: true,
   },
+  { name: 'unicode-math', when: /\$|\\begin\{(?:eq|al|ga|mu|fl)/ },
   { name: 'bm', when: uses('bm'), own: true },
   { name: 'mathrsfs', when: uses('mathscr'), own: true },
   { name: 'dsfont', when: uses('mathds'), own: true },
@@ -169,7 +183,9 @@ const indent = (text: string, by: string) =>
     .map(line => (line.trim() ? by + line : ''))
     .join('\n')
 
-const item = ({ tex }: Point) => `\\item ${wrap(tex, '      ')}`
+// [ and < after \item would be an option of it
+const item = ({ tex }: Point) =>
+  `\\item ${/^[[<]/.test(tex) ? '{}' : ''}${wrap(tex, '      ')}`
 
 function lineList(lines: Point[], numbered: boolean) {
   const env = numbered ? 'enumerate' : 'itemize'
@@ -334,7 +350,7 @@ export function slideBody(slide: Slide, report: Report, cited: string[]) {
       return [
         ...(cited.length > 5 ? ['\\footnotesize'] : ['\\small']),
         '\\begin{itemize}',
-        ...cited.slice(0, 10).map(key => {
+        ...cited.map(key => {
           const { authors, year, title, entry } = report.papers.get(key)!
           if (entry) return `  \\item ${wrap(escapeEntry(entry), '      ')}`
           const name = escapeEntry(authors)
@@ -368,7 +384,11 @@ function frame(slide: Slide, report: Report, cited: string[]) {
   const body = slideBody(slide, report, cited)
   // & in a drawing is read before beamer sees the frame
   const fragile =
-    slide.kind === 'figure' && slide.figure.drawing ? '[fragile]' : ''
+    slide.kind === 'figure' && slide.figure.drawing
+      ? '[fragile]'
+      : slide.kind === 'references' && cited.length > 8
+        ? '[allowframebreaks]'
+        : ''
   return `\\begin{frame}${fragile}{${wrap(slide.title, '  ')}}\n${indent(body, '  ')}\n\\end{frame}`
 }
 
@@ -385,7 +405,13 @@ function wholeCommands(preamble: string, name: RegExp) {
     )
   )) {
     const group = readGroup(preamble, match.index + match[0].length)
-    if (group && !/#\d/.test(preamble.slice(group.start, group.end))) {
+    const inner = group && preamble.slice(group.start, group.end)
+    // one in the definition of a command says nothing by itself
+    if (
+      group &&
+      inner &&
+      (!/#\d/.test(inner) || /\/\.(?:style|code|pic)/.test(inner))
+    ) {
       found.push(preamble.slice(match.index, group.next).trim())
     }
   }
@@ -419,7 +445,14 @@ function preamble(
 
   const setup: string[] = []
   if (drawings) {
-    setup.push(...wholeCommands(source, /tikzset|ctikzset|pgfplotsset/))
+    setup.push(
+      ...wholeCommands(source, /tikzset|ctikzset|pgfplotsset/),
+      // the old way, which many flowcharts on the web still have
+      ...definitionsOf(
+        source,
+        /\\tikzstyle\s*(?:\{[^{}]*\}|[a-zA-Z ]+)\s*\+?=\s*\[(?:[^[\]{}]|\{[^{}]*\})*\]/g
+      )
+    )
   }
   const columnTypes = tables
     ? Array.from(
@@ -503,6 +536,12 @@ function preamble(
     if (!macros.some(({ name }) => /^(?:SI|qty|si)$/.test(name))) {
       lines.push('\\usepackage{siunitx}')
     }
+  }
+  if (lines.some(line => line.endsWith('{unicode-math}'))) {
+    lines.push(
+      '\\usefonttheme{professionalfonts}',
+      ...wholeCommands(source, /setmathfont/)
+    )
   }
   if (loaded.has('siunitx') && lines.some(line => line.endsWith('{siunitx}'))) {
     lines.push(...wholeCommands(source, /sisetup/))
@@ -620,7 +659,7 @@ function shortForm(tex: string, most: number) {
 function shortTitle(tex: string) {
   if (tex.length <= 36) return ''
   const words = tex.slice(0, 32).replace(/\s\S*$/, '')
-  return /^[^\\{}$[\]]+$/.test(words) ? `[${words} \\dots]` : ''
+  return /^(?:[^\\{}$[\]]|\\[&%#_])+$/.test(words) ? `[${words} \\dots]` : ''
 }
 
 /** The whole file */

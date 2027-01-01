@@ -78,6 +78,10 @@
 .slides-maker-note {
   flex: none;
   margin: var(--spacing-04) var(--spacing-06) 0;
+
+  &.notification {
+    width: auto;
+  }
 }
 
 .slides-maker-main {
