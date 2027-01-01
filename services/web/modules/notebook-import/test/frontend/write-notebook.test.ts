@@ -339,7 +339,35 @@ describe('notebook: what nobody expects', function () {
   })
 
   it('does not stop at a text that looks like its own marks', async function () {
-    const { latex } = await run(notebook([markdown('See NBPART9X here')]))
-    expect(latex).to.include('here')
+    const { latex } = await run(
+      notebook([code('print("hi")'), markdown('See NBPART0X here')])
+    )
+    expect(latex).to.include('See NBPART0X here')
+    expect(latex).to.include('print("hi")')
+  })
+
+  it('does not insert \\input inside a verbatim block that mentions \\bibliography', function () {
+    const doc = [
+      '\\documentclass{article}',
+      '\\begin{document}',
+      '\\begin{verbatim}',
+      '\\bibliography{foo}',
+      '\\end{verbatim}',
+      '\\end{document}',
+      '',
+    ].join('\n')
+    const changes = putInReport(doc, '\\input{nb.tex}', {})
+    expect(changes).to.not.equal(null)
+    const after = [...changes!]
+      .sort((a, b) => b.from - a.from)
+      .reduce(
+        (text, { from, to, insert }) =>
+          text.slice(0, from) + insert + text.slice(to),
+        doc
+      )
+    expect(after).to.include(
+      '\\begin{verbatim}\n\\bibliography{foo}\n\\end{verbatim}'
+    )
+    expect(after).to.include('\\input{nb.tex}\n\n\\end{document}')
   })
 })

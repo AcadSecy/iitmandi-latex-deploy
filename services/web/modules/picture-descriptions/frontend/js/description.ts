@@ -180,6 +180,37 @@ export function withDescription(
     const index = entries.indexOf(old)
     const before = entries[index - 1]
     const after = entries[index + 1]
+    if (
+      before &&
+      source.slice(before.to, old.from) !== masked.slice(before.to, old.from)
+    ) {
+      // Keep comments between the previous option and this one.
+      const comma = masked.lastIndexOf(',', old.from - 1)
+      const lineStart = source.lastIndexOf('\n', old.from - 1) + 1
+      const removeFrom = /^\s*$/.test(source.slice(lineStart, old.from))
+        ? lineStart
+        : old.from
+      const removeTo =
+        removeFrom === lineStart && source[old.to] === '\n'
+          ? old.to + 1
+          : old.to
+      result = result.slice(0, removeFrom) + result.slice(removeTo)
+      if (comma >= before.to) {
+        result = result.slice(0, comma) + result.slice(comma + 1)
+      }
+      continue
+    }
+    if (
+      !before &&
+      after &&
+      source.slice(old.to, after.from) !== masked.slice(old.to, after.from)
+    ) {
+      // Keep comments between this option and the next one.
+      const comma = masked.indexOf(',', old.to)
+      const removeTo = comma >= 0 && comma < after.from ? comma + 1 : old.to
+      result = result.slice(0, old.from) + result.slice(removeTo)
+      continue
+    }
     const [from, to] = before
       ? [before.to, old.to]
       : after

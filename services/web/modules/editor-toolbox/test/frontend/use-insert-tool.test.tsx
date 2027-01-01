@@ -227,6 +227,23 @@ describe('useInsertTool', function () {
     expect(view.state.doc.toString()).to.include('Hello\nBLOCK\n')
   })
 
+  it('moves out of math if the cursor ends up inside math while the dialog is open', function () {
+    setup()
+    show()
+    const start = view.state.doc.toString().indexOf('Hello')
+    view.dispatch({
+      changes: [
+        { from: start, to: start, insert: '$' },
+        { from: start + 5, to: start + 5, insert: '$' },
+      ],
+      selection: { anchor: start + 3 },
+      userEvent: 'other',
+    })
+    ensureSyntaxTree(view.state, view.state.doc.length, 1000)
+    insert('BLOCK')
+    expect(view.state.doc.toString()).to.include('$Hello$\nBLOCK\n')
+  })
+
   it('is there only while it can change an open .tex file', function () {
     const { change } = setup()
     expect(registry.has('insert-test')).to.be.true

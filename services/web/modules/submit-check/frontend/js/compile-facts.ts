@@ -211,6 +211,11 @@ export function readCompile(input: CompileInput): CompileFacts {
           place: toPlace(first.file, first.line),
         }
       : null,
-    saidMissing: name => rawLog.includes(`File \`${name}`),
+    saidMissing: name => {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return new RegExp(
+        `File \`${escaped}(?:\\.(?:pdf|PDF|png|PNG|jpg|JPG|jpeg|JPEG|mps|jbig2|JBIG2|jb2|JB2|eps|EPS|ps|svg|SVG|bmp|BMP))?'`
+      ).test(rawLog)
+    },
   }
 }

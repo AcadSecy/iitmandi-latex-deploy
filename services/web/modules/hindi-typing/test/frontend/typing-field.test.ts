@@ -133,4 +133,13 @@ describe('Hindi typing field', function () {
   it('writes letters with a dot in the way fonts expect', function () {
     expect(finishedText(type('padhai'))).to.equal(plainNukta('पढ़ाई'))
   })
+
+  it('keeps very long pasted ASCII tokens intact and fast', function () {
+    const long = 'a'.repeat(50_000)
+    const start = performance.now()
+    expect(applyEdit(emptyField, long, long.length, OPTIONS).text).to.equal(
+      long
+    )
+    expect(performance.now() - start).to.be.below(1000)
+  })
 })

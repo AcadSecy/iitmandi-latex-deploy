@@ -311,7 +311,11 @@ function isSoundTable(latex: string) {
   return open.length === 0
 }
 
-const MARK = (index: number) => `NBPART${index}X`
+const uniquePrefix = (base: string, texts: string[]) => {
+  let prefix = base
+  while (texts.some(text => text.includes(prefix))) prefix += 'Q'
+  return prefix
+}
 
 class Writer {
   notes = new Notes()
@@ -331,6 +335,7 @@ class Writer {
 
   readonly code: CodeText
   private parts: string[] = []
+  private partMark: string
   private used = new Map<string, UsedPicture>()
   private page: Page
   usesCode = false
@@ -343,6 +348,17 @@ class Writer {
     private options: WriteOptions,
     private target: Target
   ) {
+    this.partMark = uniquePrefix('NBPART', [
+      options.title,
+      options.author,
+      ...Object.values(options.captions),
+      ...notebook.cells.flatMap(({ source, outputs }) => [
+        source,
+        ...outputs.flatMap(output =>
+          output.type === 'latex' ? [output.latex, output.text] : []
+        ),
+      ]),
+    ])
     this.page = target.twoColumns
       ? { width: 240, digit: 5 }
       : options.result === 'file'
@@ -366,13 +382,15 @@ class Writer {
     this.parts.push(latex)
     return {
       type: 'paragraph',
-      children: [{ type: 'text', text: MARK(this.parts.length - 1) }],
+      children: [
+        { type: 'text', text: `${this.partMark}${this.parts.length - 1}X` },
+      ],
     }
   }
 
   fillIn(latex: string) {
     return latex.replace(
-      /^([ \t]*)(.*)NBPART(\d+)X(.*)$/gm,
+      new RegExp(`^([ \\t]*)(.*)${this.partMark}(\\d+)X(.*)$`, 'gm'),
       (_, space: string, before: string, index: string, after: string) => {
         const part = this.parts[Number(index)] ?? ''
         const indented = part.includes('\\begin{lstlisting}')
@@ -496,18 +514,24 @@ class Writer {
 
   text(cell: Cell): Block[] {
     const tables: Block[] = []
+    const tableMark = uniquePrefix('NBTABLE', [cell.source])
     const source = tidyHtml(cell.source, table => {
       const index = tables.length
       tables.push(this.table(table, `${cell.id}-${index}`))
-      return `NBTABLE${index}X`
+      return `${tableMark}${index}X`
     })
     const { blocks, cut } = parseMarkdown(source)
     for (let i = 0; i < cut; i++) this.notes.add('cut')
-    return this.withParts(blocks, tables)
+    return this.withParts(blocks, tables, tableMark)
   }
 
   /** Puts pictures, code and tables where the converter has none */
-  private withParts(blocks: Block[], tables: Block[]): Block[] {
+  private withParts(
+    blocks: Block[],
+    tables: Block[],
+    tableMark: string
+  ): Block[] {
+    const markPattern = new RegExp(`^\\s*${tableMark}(\\d+)X\\s*$`)
     return blocks.flatMap((block): Block[] => {
       if (block.type === 'code') {
         const language = FENCE_LANGUAGES[block.language] ?? null
@@ -515,7 +539,9 @@ class Writer {
         return listing ? [listing] : []
       }
       if (block.type === 'quote') {
-        return [{ ...block, blocks: this.withParts(block.blocks, tables) }]
+        return [
+          { ...block, blocks: this.withParts(block.blocks, tables, tableMark) },
+        ]
       }
       if (block.type === 'list') {
         return [
@@ -523,13 +549,13 @@ class Writer {
             ...block,
             items: block.items.map(item => ({
               ...item,
-              blocks: this.withParts(item.blocks, tables),
+              blocks: this.withParts(item.blocks, tables, tableMark),
             })),
           },
         ]
       }
       if (block.type !== 'paragraph') return [block]
-      const mark = /^\s*NBTABLE(\d+)X\s*$/.exec(plainInline(block.children))
+      const mark = markPattern.exec(plainInline(block.children))
       if (mark && tables[Number(mark[1])]) return [tables[Number(mark[1])]]
       return this.splitAtPictures(block.children)
     })

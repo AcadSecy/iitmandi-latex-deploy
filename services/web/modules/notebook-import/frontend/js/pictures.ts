@@ -43,6 +43,7 @@ export function readPicture(bytes: Uint8Array) {
     for (let at = 8; at + 12 <= bytes.length; ) {
       const length = view.getUint32(at)
       if (view.getUint32(at + 4) === 0x49454e44) {
+        if (bytes.length < 24) return null
         const width = view.getUint32(16)
         const height = view.getUint32(20)
         return width && height

@@ -181,19 +181,21 @@ export function lostCapitals(title: string): Capitals | null {
  * Without the braces that only keep capitals. Those of a command or a formula,
  * as in \emph{...} and {\ss}, stay.
  */
-const withoutBraces = (title: string): string =>
-  piecesOf(title)
-    .map(({ text }, i, all) => {
-      if (text[0] !== '{' || /\\/.test(text)) return text
-      const before = all[i - 1]
-      // \textcolor{red}{...} has two arguments
-      const isArgument =
-        before &&
-        !before.isPlain &&
-        (/^\\/.test(before.text) || /^\{/.test(before.text))
-      return isArgument ? text : withoutBraces(text.slice(1, -1))
-    })
-    .join('')
+const withoutBraces = (title: string, depth = 0): string =>
+  depth > 40
+    ? title
+    : piecesOf(title)
+        .map(({ text }, i, all) => {
+          if (text[0] !== '{' || /\\/.test(text)) return text
+          const before = all[i - 1]
+          // \textcolor{red}{...} has two arguments
+          const isArgument =
+            before &&
+            !before.isPlain &&
+            (/^\\/.test(before.text) || /^\{/.test(before.text))
+          return isArgument ? text : withoutBraces(text.slice(1, -1), depth + 1)
+        })
+        .join('')
 
 /** The title that somebody typed IN CAPITALS, in small letters; or null */
 export function calmedTitle(title: string): string | null {

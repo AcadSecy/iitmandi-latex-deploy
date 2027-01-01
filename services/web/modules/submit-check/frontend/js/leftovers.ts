@@ -277,6 +277,10 @@ export function findPrintedNotes(text: string) {
     kind: 'todo' | 'list' | 'missing-figure'
   }[] = []
   const covered: [number, number][] = []
+  const closeCache = {
+    '}': { from: 0, pos: -2 },
+    ']': { from: 0, pos: -2 },
+  }
   for (const match of text.matchAll(NOTE_COMMAND)) {
     const after = match.index + match[0].length
     const kind =
@@ -285,18 +289,22 @@ export function findPrintedNotes(text: string) {
         : match[1] === 'missingfigure'
           ? 'missing-figure'
           : 'todo'
-    const inner = kind === 'list' ? null : argumentAt(text, after)
+    const inner = kind === 'list' ? null : argumentAt(text, after, closeCache)
     covered.push([match.index, inner?.end ?? after])
     notes.push({ pos: match.index, text: inner?.text ?? '', kind })
   }
+  let coverAt = 0
+  let lineEnd = -2
   for (const match of text.matchAll(NOTE_WORD)) {
     const at = match.index
-    if (covered.some(([from, to]) => at >= from && at < to)) continue
+    while (coverAt < covered.length && covered[coverAt][1] <= at) coverAt++
+    if (coverAt < covered.length && at >= covered[coverAt][0]) continue
     if (IN_NAME.test(text.slice(Math.max(0, at - 120), at))) continue
-    const line = text.indexOf('\n', at)
+    if (lineEnd < at) lineEnd = text.indexOf('\n', at)
+    const end = lineEnd < 0 || lineEnd - at > 200 ? at + 200 : lineEnd
     notes.push({
       pos: at,
-      text: text.slice(at, line < 0 ? at + 200 : line).replace(/\}+\s*$/, ''),
+      text: text.slice(at, end).replace(/\}+\s*$/, ''),
       kind: 'todo',
     })
   }

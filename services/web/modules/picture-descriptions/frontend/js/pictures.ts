@@ -122,10 +122,25 @@ export function wordsInDrawing(code: string) {
     )
     if (/\p{L}/u.test(word)) words.add(word)
   }
-  for (const match of code.matchAll(
-    /\bnode\b(?!\s*\/)[^{;]*(?=\{)|\b(?:title|[xyz]label)\s*=\s*(?=\{)|\\addlegendentry\s*(?=\{)|\bto\s*\[[^\]]*?\bl_?=\s*(?=\{)/g
-  )) {
-    const from = match.index + match[0].length
+  const pattern =
+    /\bnode\b(?!\s*\/)|\b(?:title|[xyz]label)\s*=\s*(?=\{)|\\addlegendentry\s*(?=\{)|\bto\s*\[[^[\]]*?\bl_?=\s*(?=\{)/g
+  let nextBrace = code.indexOf('{')
+  let nextSemi = code.indexOf(';')
+  for (let match; (match = pattern.exec(code)); ) {
+    let from = match.index + match[0].length
+    if (match[0] === 'node') {
+      if (nextBrace >= 0 && nextBrace < from) {
+        nextBrace = code.indexOf('{', from)
+      }
+      if (nextBrace < 0) break
+      if (nextSemi >= 0 && nextSemi < from) nextSemi = code.indexOf(';', from)
+      if (nextSemi >= 0 && nextSemi < nextBrace) {
+        pattern.lastIndex = nextSemi + 1
+        continue
+      }
+      from = nextBrace
+      pattern.lastIndex = nextBrace + 1
+    }
     const end = groupEnd(code, from)
     if (end > 0) add(code.slice(from + 1, end - 1))
     if (words.size >= 12) break

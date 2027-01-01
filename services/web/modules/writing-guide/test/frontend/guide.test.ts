@@ -79,6 +79,9 @@ describe('writing guide: the part at the cursor', function () {
     expect(guessKind('\\documentclass[journal]{IEEEtran}')).to.equal('paper')
     expect(guessKind('\\documentclass{article}')).to.equal(null)
     expect(guessKind('\\section{One}')).to.equal(null)
+    const start = performance.now()
+    expect(guessKind('\\documentclass['.repeat(40_000))).to.equal(null)
+    expect(performance.now() - start).to.be.below(1000)
   })
 })
 

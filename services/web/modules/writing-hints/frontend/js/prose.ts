@@ -191,32 +191,83 @@ const skipSpace = (text: string, at: number) => {
   return at
 }
 
+type CloseCache = Record<string, { from: number; pos: number }> & {
+  pairs?: Map<number, number>
+}
+
+const makeCloseCache = (): CloseCache => ({
+  '}': { from: 0, pos: -2 },
+  ']': { from: 0, pos: -2 },
+})
+
+function bracePairs(text: string) {
+  const pairs = new Map<number, number>()
+  const stack: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\') i++
+    else if (char === '{') stack.push(i)
+    else if (char === '}' && stack.length > 0) pairs.set(stack.pop()!, i + 1)
+  }
+  return pairs
+}
+
 /** The end of the group that opens at `at`, after its closing bracket, or -1 */
-function groupEnd(text: string, at: number, open: string, close: string) {
+function groupEnd(
+  text: string,
+  at: number,
+  open: string,
+  close: string,
+  cache?: CloseCache
+) {
   let depth = 0
   const limit = Math.min(text.length, at + 20_000)
+  if (cache?.pairs && open === '{') {
+    const end = cache.pairs.get(at)
+    return end !== undefined && end <= limit ? end : -1
+  }
+  const entry = cache?.[close]
+  if (entry) {
+    if (
+      entry.pos === -2 ||
+      at < entry.from ||
+      (entry.pos !== -1 && entry.pos < at)
+    ) {
+      entry.from = at
+      entry.pos = text.indexOf(close, at)
+    }
+    if (entry.pos === -1 || entry.pos >= limit) return -1
+  }
   for (let i = at; i < limit; i++) {
     const char = text[i]
     if (char === '\\') i++
     else if (char === open) depth++
     else if (char === close && --depth === 0) return i + 1
   }
+  if (cache && open === '{' && limit - at > 1000) {
+    cache.pairs = bracePairs(text)
+  }
   return -1
 }
 
 /** Past the options and `count` arguments that stand at `at` */
-function pastArguments(text: string, at: number, count: number) {
+function pastArguments(
+  text: string,
+  at: number,
+  count: number,
+  cache?: CloseCache
+) {
   let next = text[at] === '*' ? at + 1 : at
   let left = count
   for (;;) {
     const start = skipSpace(text, next)
     const char = text[start]
     if (char === '[' && (left > 0 || next === start)) {
-      const end = groupEnd(text, start, '[', ']')
+      const end = groupEnd(text, start, '[', ']', cache)
       if (end === -1) return next
       next = end
     } else if (char === '{' && left > 0) {
-      const end = groupEnd(text, start, '{', '}')
+      const end = groupEnd(text, start, '{', '}', cache)
       if (end === -1) return next
       next = end
       left--
@@ -233,28 +284,45 @@ function pastArguments(text: string, at: number, count: number) {
 }
 
 /** In these a percent sign begins no comment */
-const LITERAL =
-  /\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])[^\n]*?\1|\\(?:url|path|nolinkurl|href)\s*\{[^{}\n]*\}/
+const COMMENT_TOKEN =
+  /\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])|\\(?:url|path|nolinkurl|href)\s*\{[^{}\n]*\}|(^|[^\\])((?:\\\\\\\\)*)%[^\n]*/gm
 
 /** Blanks comments; a line with nothing else does not end a paragraph */
 function withoutComments(text: string) {
-  return text.replace(
-    new RegExp(`${LITERAL.source}|(^|[^\\\\])((?:\\\\\\\\)*)%[^\\n]*`, 'gm'),
-    (whole, _, before: string | undefined, slashes: string, offset: number) => {
-      if (before === undefined) return whole
-      const start = text.lastIndexOf('\n', offset + before.length) + 1
-      const alone =
-        text.slice(start, offset + before.length + slashes.length).trim() === ''
-      return (
-        before +
-        slashes +
-        (alone ? '\uE005' : ' ').padEnd(
-          whole.length - before.length - slashes.length,
-          ' '
-        )
-      )
+  const missingMarks = new Set<string>()
+  let lineEnd = -2
+  const out: string[] = []
+  let done = 0
+  const pattern = new RegExp(COMMENT_TOKEN.source, 'gm')
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const [whole, mark, before, slashes] = match
+    if (mark !== undefined) {
+      if (missingMarks.has(mark)) continue
+      const from = pattern.lastIndex
+      if (lineEnd < from) lineEnd = text.indexOf('\n', from)
+      const close = text.indexOf(mark, from)
+      if (close === -1) {
+        missingMarks.add(mark)
+      } else if (lineEnd === -1 || close < lineEnd) {
+        pattern.lastIndex = close + 1
+      }
+      continue
     }
-  )
+    if (before === undefined) continue
+    const offset = match.index
+    const start = text.lastIndexOf('\n', offset + before.length) + 1
+    const alone =
+      text.slice(start, offset + before.length + slashes.length).trim() === ''
+    const keep = offset + before.length + slashes.length
+    out.push(
+      text.slice(done, keep),
+      (alone ? '\uE005' : ' ').padEnd(offset + whole.length - keep, ' ')
+    )
+    done = offset + whole.length
+  }
+  if (done === 0) return text
+  out.push(text.slice(done))
+  return out.join('')
 }
 
 // What looks like words, but would break with another letter in it: addresses,
@@ -293,6 +361,11 @@ export function readProse(
   fill(0, start, BREAK)
   fill(end, text.length, BREAK)
 
+  const closeCache = makeCloseCache()
+  let noCloseParen = false
+  let noCloseBracket = false
+  let noSemicolon = false
+  const missingMarks = new Set<string>()
   const ranges: [number, number][] = []
   const tokens = /\\(?:([a-zA-Z@]+)|([^a-zA-Z@]))|\$\$?|[{}~&]/g
   const scan = (start: number, end: number) => {
@@ -338,10 +411,18 @@ export function readProse(
       }
       if (symbol !== undefined) {
         if (symbol === '(' || symbol === '[') {
-          const close = text.indexOf(symbol === '(' ? '\\)' : '\\]', next)
-          hide(close === -1 ? next : close + 2, symbol === '(' ? THING : BREAK)
+          const isParen = symbol === '('
+          let close = -1
+          if (isParen ? !noCloseParen : !noCloseBracket) {
+            close = text.indexOf(isParen ? '\\)' : '\\]', next)
+            if (close === -1) {
+              if (isParen) noCloseParen = true
+              else noCloseBracket = true
+            }
+          }
+          hide(close === -1 ? next : close + 2, isParen ? THING : BREAK)
         } else if (symbol === '\\') {
-          hide(pastArguments(text, next, 0), ' ')
+          hide(pastArguments(text, next, 0, closeCache), ' ')
         } else if (/[%&#_$]/.test(symbol)) {
           main[at] = ' '
         } else if (/[`'^"~=.]/.test(symbol)) {
@@ -369,18 +450,19 @@ export function readProse(
               env[1]
             )
               ? 2
-              : 0
+              : 0,
+            closeCache
           )
           // widths and the like, such as {r}{5cm}
           while (text[past] === '{') {
-            const close = groupEnd(text, past, '{', '}')
+            const close = groupEnd(text, past, '{', '}', closeCache)
             if (close === -1 || /\s/.test(text.slice(past, close))) break
-            past = pastArguments(text, close, 0)
+            past = pastArguments(text, close, 0, closeCache)
           }
           hide(past, BREAK)
         }
       } else if (name === 'end') {
-        hide(pastArguments(text, next, 1), BREAK)
+        hide(pastArguments(text, next, 1, closeCache), BREAK)
       } else if (
         name === 'verb' ||
         name === 'lstinline' ||
@@ -388,12 +470,20 @@ export function readProse(
       ) {
         let from = text[next] === '*' ? next + 1 : next
         if (name !== 'verb')
-          from = pastArguments(text, from, name === 'mintinline' ? 1 : 0)
+          from = pastArguments(
+            text,
+            from,
+            name === 'mintinline' ? 1 : 0,
+            closeCache
+          )
         const mark = text[from]
-        const close =
-          mark === '{'
-            ? groupEnd(text, from, '{', '}')
-            : text.indexOf(mark, from + 1) + 1
+        let close = 0
+        if (mark === '{') {
+          close = groupEnd(text, from, '{', '}', closeCache)
+        } else if (mark && !missingMarks.has(mark)) {
+          close = text.indexOf(mark, from + 1) + 1
+          if (close === 0) missingMarks.add(mark)
+        }
         hide(close > from ? close : next, THING)
       } else if (name === 'iffalse') {
         const close = text.indexOf('\\fi', next)
@@ -404,14 +494,17 @@ export function readProse(
       } else if (name === 'foreach') {
         const list = /^[^{}]*?\sin\s*(?=\{)/.exec(text.slice(next, next + 200))
         const open = next + (list?.[0].length ?? 0)
-        const close = list ? groupEnd(text, open, '{', '}') : -1
+        const close = list ? groupEnd(text, open, '{', '}', closeCache) : -1
         hide(close === -1 ? next : close, BREAK)
       } else if (name === 'tikz') {
-        const open = skipSpace(text, pastArguments(text, next, 0))
-        const close =
-          text[open] === '{'
-            ? groupEnd(text, open, '{', '}')
-            : text.indexOf(';', open) + 1
+        const open = skipSpace(text, pastArguments(text, next, 0, closeCache))
+        let close = 0
+        if (text[open] === '{') {
+          close = groupEnd(text, open, '{', '}', closeCache)
+        } else if (!noSemicolon) {
+          close = text.indexOf(';', open) + 1
+          if (close === 0) noSemicolon = true
+        }
         hide(close > open ? close : next, THING)
       } else if (name === 'tt' || name === 'ttfamily') {
         // to the end of the group or the paragraph
@@ -428,41 +521,45 @@ export function readProse(
       } else if (CITES.test(name) || REFS.test(name)) {
         links.push({ from: at, command: name })
         const count = /range$/.test(name) ? 2 : /cites$/.test(name) ? 9 : 1
-        hide(pastArguments(text, next, count), MARK)
+        hide(pastArguments(text, next, count, closeCache), MARK)
       } else if (
         name === 'footnote' ||
         name === 'footnotetext' ||
         name === 'thanks'
       ) {
-        const open = pastArguments(text, next, 0)
-        const close = text[open] === '{' ? groupEnd(text, open, '{', '}') : -1
+        const open = pastArguments(text, next, 0, closeCache)
+        const close =
+          text[open] === '{' ? groupEnd(text, open, '{', '}', closeCache) : -1
         fill(at, close === -1 ? next : open + 1, MARK)
         if (close !== -1) {
           ranges.push([open + 1, close - 1])
           tokens.lastIndex = open + 1
         }
       } else if (name in THINGS) {
-        hide(pastArguments(text, next, THINGS[name]), THING)
+        hide(pastArguments(text, next, THINGS[name], closeCache), THING)
       } else if (name in SILENT) {
-        hide(pastArguments(text, next, SILENT[name]), MARK)
+        hide(pastArguments(text, next, SILENT[name], closeCache), MARK)
       } else if (HEADINGS.test(name)) {
-        hide(pastArguments(text, next, name === 'captionof' ? 1 : 0), BREAK)
+        hide(
+          pastArguments(text, next, name === 'captionof' ? 1 : 0, closeCache),
+          BREAK
+        )
         // what follows the heading is a text of its own
         const open = skipSpace(text, tokens.lastIndex)
         if (text[open] === '{' && name !== 'item') {
-          const close = groupEnd(text, open, '{', '}')
+          const close = groupEnd(text, open, '{', '}', closeCache)
           if (close !== -1) ranges.push([-1, close - 1])
         }
       } else if (/^(?:l?dots|textellipsis)$/.test(name)) {
         hide(next, MARK)
       } else if (name === 'href' || name === 'textcolor') {
-        hide(pastArguments(text, next, 1), ' ')
+        hide(pastArguments(text, next, 1, closeCache), ' ')
       } else {
-        hide(pastArguments(text, next, 0), ' ')
+        hide(pastArguments(text, next, 0, closeCache), ' ')
         if (LOOKS.test(name)) continue
         // what other commands get may be a name or a length, unless it is long
         for (let open = tokens.lastIndex; text[open] === '{'; ) {
-          const close = groupEnd(text, open, '{', '}')
+          const close = groupEnd(text, open, '{', '}', closeCache)
           if (close === -1) break
           const group = text.slice(open, close)
           const words = group.match(/\p{L}{2,}/gu)
@@ -482,7 +579,7 @@ export function readProse(
     .slice(0, start)
     .matchAll(/\\title\s*(?:\[[^\]]*\]\s*)?\{/g)) {
     const from = title.index + title[0].length
-    const to = groupEnd(text, from - 1, '{', '}') - 1
+    const to = groupEnd(text, from - 1, '{', '}', closeCache) - 1
     if (to < from || to > start || /#\d/.test(text.slice(from, to))) continue
     for (let i = from; i < to; i++) main[i] = text[i]
     scan(from, to)

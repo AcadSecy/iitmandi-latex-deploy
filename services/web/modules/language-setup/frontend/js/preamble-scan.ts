@@ -21,12 +21,37 @@ export type Command = {
 }
 
 const ARGUMENTS = 2
-const LITERAL =
-  /\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|filecontents\*?)\}[^]*?\\end\s*\{\1\}/g
+const LITERAL_BEGIN =
+  /\\begin\s*\{(verbatim\*?|Verbatim|lstlisting|minted|filecontents\*?)\}/g
 
 /** Blanks comments and literal text; every offset stays the same */
-export const readable = (text: string) =>
-  maskComments(text).replace(LITERAL, found => found.replace(/[^\n]/g, ' '))
+export function readable(text: string) {
+  const masked = maskComments(text)
+  const noEnd = new Set<string>()
+  let result = ''
+  let done = 0
+  const begin = new RegExp(LITERAL_BEGIN)
+  for (let match; (match = begin.exec(masked)); ) {
+    const name = match[1]
+    if (noEnd.has(name)) continue
+    const endRe = new RegExp(
+      `\\\\end\\s*\\{${name.replace(/\*/g, '\\*')}\\}`,
+      'g'
+    )
+    endRe.lastIndex = begin.lastIndex
+    const end = endRe.exec(masked)
+    if (!end) {
+      noEnd.add(name)
+      continue
+    }
+    const to = end.index + end[0].length
+    result += masked.slice(done, match.index)
+    result += masked.slice(match.index, to).replace(/[^\n]/g, ' ')
+    done = to
+    begin.lastIndex = to
+  }
+  return done === 0 ? masked : result + masked.slice(done)
+}
 
 function groupAt(text: string, at: number, open: string, close: string) {
   if (text[at] !== open) return null
@@ -213,22 +238,43 @@ export function changeList(
   drop: (option: string) => boolean,
   add: string[]
 ) {
-  for (;;) {
-    const items = itemsOf(list)
-    const index = items.findIndex(({ from, to }) => drop(list.slice(from, to)))
-    if (index === -1) break
+  const items = itemsOf(list)
+  const cuts: [number, number][] = []
+  for (let index = items.length - 1; index >= 0; index--) {
+    if (!drop(list.slice(items[index].from, items[index].to))) continue
     const { from, to, comma } = items[index]
-    const previous = items[index - 1]?.comma ?? null
+    const previous = index > 0 ? items[index - 1].comma : null
     if (comma !== null) {
-      const space = /^[ \t]*/.exec(list.slice(comma + 1))![0].length
-      list = splice(list, from, comma + 1 + space, '')
+      let end = comma + 1
+      while (end < list.length && (list[end] === ' ' || list[end] === '\t')) {
+        end++
+      }
+      cuts.push([from, end])
     } else {
-      const space = /[ \t]*$/.exec(list.slice(0, from))![0].length
-      list = splice(list, previous === null ? from : from - space, to, '')
-      if (previous !== null) list = splice(list, previous, previous + 1, '')
+      let start = from
+      while (
+        start > 0 &&
+        (list[start - 1] === ' ' || list[start - 1] === '\t')
+      ) {
+        start--
+      }
+      cuts.push([previous === null ? from : start, to])
+      if (previous !== null) {
+        cuts.push([previous, previous + 1])
+        items[index - 1].comma = null
+      }
+    }
+  }
+  if (cuts.length > 0) {
+    cuts.sort((a, b) => a[0] - b[0])
+    let out = ''
+    let done = 0
+    for (const [from, to] of cuts) {
+      if (from > done) out += list.slice(done, from)
+      done = Math.max(done, to)
     }
     // LaTeX stops at an empty line in an option list
-    list = list.replace(/\n[^\S\n]*(?=\n)/g, '')
+    list = (out + list.slice(done)).replace(/\n[^\S\n]*(?=\n)/g, '')
   }
   if (add.length === 0) return list
   const separator = /, /.test(list) && !list.includes('\n') ? ', ' : ','

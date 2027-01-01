@@ -129,4 +129,13 @@ describe('what a picture says about itself', function () {
     const bare = jpeg([0xdb, [1, 2, 3]])
     expect(readPictureInfo(withDensity(bare, 96)).density).to.equal(96)
   })
+
+  it('leaves truncated JPEG and PNG bytes unchanged instead of throwing', function () {
+    const tinyJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xff])
+    const shortJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
+    const tinyPng = new Uint8Array([0x89, 0x50])
+    expect(withDensity(tinyJpeg.buffer, 300)).to.equal(tinyJpeg.buffer)
+    expect(withDensity(shortJpeg.buffer, 300)).to.equal(shortJpeg.buffer)
+    expect(withDensity(tinyPng.buffer, 300)).to.equal(tinyPng.buffer)
+  })
 })

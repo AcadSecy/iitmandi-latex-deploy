@@ -115,7 +115,7 @@ export const transforms: FormulaText[] = [
     name: 'Laplace transforms of powers and exponentials',
     tex: r`\mathcal{L}\{t^n\} = \frac{n!}{s^{n+1}}, \qquad \mathcal{L}\{e^{at}\} = \frac{1}{s - a}`,
     where: r`$n = 0, 1, 2, \dots$ and $a$ is a real number`,
-    holds: r`for $s > 0$ in the first and $s > a$ in the second`,
+    holds: r`for $\operatorname{Re}(s) > 0$ in the first and $\operatorname{Re}(s) > a$ in the second`,
     words: 'table, t^n, e^at, unit step',
   },
   {
@@ -123,7 +123,7 @@ export const transforms: FormulaText[] = [
     name: 'Laplace transforms of sine and cosine',
     tex: r`\mathcal{L}\{\sin\omega t\} = \frac{\omega}{s^2 + \omega^2}, \qquad \mathcal{L}\{\cos\omega t\} = \frac{s}{s^2 + \omega^2}`,
     where: r`$\omega$ is the angular frequency`,
-    holds: r`for $s > 0$`,
+    holds: r`for $\operatorname{Re}(s) > 0$`,
     words: 'table, sin, cos',
   },
   {

@@ -68,7 +68,10 @@ export function findPart(
 /** What kind of text it is, as far as one can see */
 export function guessKind(text: string): DocumentKind | null {
   const code = readable(text)
-  const match = /\\documentclass\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/.exec(code)
+  const match =
+    /\\documentclass\s*(?:\[((?:[^[\]{}]|\{[^{}]*\})*)\]\s*)?\{([^{}]*)\}/.exec(
+      code
+    )
   if (!match) return null
   const [, options = '', name] = match
   if (/thesis/i.test(name)) {

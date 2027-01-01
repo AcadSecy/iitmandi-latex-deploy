@@ -80,4 +80,57 @@ describe('The change that inserts a result', function () {
     ).to.deep.equal(['hyperref'])
     expect(preambleFor('\\chapter{A}\n', NEEDS, true)).to.deep.equal([])
   })
+
+  it('keeps preamble changes before \\begin{document} on a single-line document', function () {
+    const before =
+      '\\documentclass{article}\\begin{document}Hello\\end{document}\n'
+    const changes = preambleFor(before, NEEDS, false)
+    const bodyStart = before.indexOf('\\begin{document}')
+    expect(changes.length).to.be.greaterThan(0)
+    expect(changes.every(change => change.to <= bodyStart)).to.equal(true)
+  })
+
+  it('does not insert before cleveref text inside a verbatim body block', function () {
+    const before = [
+      '\\documentclass{article}',
+      '\\RequirePackage{cleveref}',
+      '\\begin{document}',
+      '\\begin{verbatim}',
+      '\\usepackage{cleveref}',
+      '\\end{verbatim}',
+      '\\end{document}',
+      '',
+    ].join('\n')
+    const after = apply(before, preambleFor(before, NEEDS, false))
+    expect(after).to.contain(
+      '\\usepackage{amsmath}\n\\usepackage{hyperref}\n\\RequirePackage{cleveref}'
+    )
+    expect(after).to.contain(
+      '\\begin{verbatim}\n\\usepackage{cleveref}\n\\end{verbatim}'
+    )
+  })
+
+  it('keeps TikZ libraries when cleveref is loaded', function () {
+    const before = doc('\\usepackage{cleveref}\n')
+    const after = apply(
+      before,
+      preambleFor(before, { tikzLibraries: ['arrows.meta'] }, false)
+    )
+    expect(after).to.contain('\\usepackage{tikz}\n\\usepackage{cleveref}')
+    expect(after).to.contain('\\usetikzlibrary{arrows.meta}\n\\begin{document}')
+  })
+
+  it('does not overlap body insertion on a single-line document', function () {
+    const before =
+      '\\documentclass{article}\\usepackage{foo}\\begin{document}Hello\\end{document}'
+    const at = before.indexOf('Hello')
+    const { changes } = resultInsertion(before, at, 'NEW', NEEDS, true)
+    const bodyStart = before.indexOf('\\begin{document}')
+    for (const change of changes.slice(0, -1)) {
+      expect(change.to).to.be.at.most(bodyStart)
+    }
+    expect(apply(before, changes)).to.contain(
+      '\\begin{document}\nNEW\nHello\\end{document}'
+    )
+  })
 })

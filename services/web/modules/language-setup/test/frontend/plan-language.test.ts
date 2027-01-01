@@ -270,5 +270,22 @@ describe('another language: reading a preamble', function () {
     expect(changeList('a={1,2}, b', () => false, ['c'])).to.equal(
       'a={1,2}, b, c'
     )
+    const many = Array.from({ length: 5000 }, (_, i) => `opt${i}`).join(',')
+    const start = performance.now()
+    expect(changeList(many, () => true, [])).to.equal('')
+    expect(performance.now() - start).to.be.below(1000)
+  })
+
+  it('stays fast on blank lines and unclosed verbatim blocks', function () {
+    const start = performance.now()
+    const blank =
+      '\\documentclass{article}\n' +
+      ' \n'.repeat(100_000) +
+      '\\begin{document}\\end{document}'
+    expect(plan(blank, 'tamil').state).to.equal('add')
+    expect(
+      plan(main('\\begin{verbatim}\n'.repeat(30_000)), 'tamil').state
+    ).to.equal('add')
+    expect(performance.now() - start).to.be.below(1000)
   })
 })

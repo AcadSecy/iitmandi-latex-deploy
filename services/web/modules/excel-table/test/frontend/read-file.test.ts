@@ -227,4 +227,22 @@ describe('reading a spreadsheet file', function () {
     const old = new Uint8Array([0x63, 0x61, 0x66, 0xe9, 0x2c, 0x31])
     expect(texts(await read(old, 0, 'a.csv'))).to.deep.equal([['café', '1']])
   })
+
+  it('keeps rows whose r attribute is invalid or non-positive', async function () {
+    const sheet = await read(
+      makeXlsx({
+        S: '<sheetData><row r="0"><c r="A1"><v>1</v></c></row><row r="-5"><c r="A1"><v>2</v></c></row><row r="abc"><c r="A1"><v>3</v></c></row></sheetData>',
+      })
+    )
+    expect(texts(sheet)).to.deep.equal([['1'], ['2'], ['3']])
+  })
+
+  it('reports a self-closing encryption-data element in an .ods as locked', async function () {
+    const ods = makeZip({
+      'content.xml': '<office:document-content/>',
+      'META-INF/manifest.xml':
+        '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry><manifest:encryption-data/></manifest:file-entry></manifest:manifest>',
+    })
+    expect(await problemOf(ods, 'locked.ods')).to.equal('locked')
+  })
 })

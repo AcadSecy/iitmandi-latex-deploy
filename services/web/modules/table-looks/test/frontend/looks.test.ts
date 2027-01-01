@@ -311,6 +311,15 @@ describe('packages for colours', function () {
       )
     ).to.deep.equal(['\\PassOptionsToPackage{table}{xcolor}'])
   })
+
+  it('keeps package edits before \\begin{document} on a single-line document', function () {
+    const doc =
+      '\\documentclass{article}\\begin{document}\\begin{tabular}{lr}A & B \\\\ 1 & 2 \\\\\\end{tabular}\\end{document}'
+    const changes = packageChanges(doc, ['booktabs'], false)
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes).to.have.length(1)
+    expect(changes[0].to).to.be.at.most(bodyStart)
+  })
 })
 
 describe('contentsOf', function () {
@@ -326,5 +335,14 @@ describe('contentsOf', function () {
         contentsOf(table)
       )
     }
+  })
+
+  it('does not overlap the body when everything is on one line', function () {
+    const doc =
+      '\\documentclass{article}\\begin{document}\\begin{tabular}{c}a\\\\\\end{tabular}\\end{document}\n'
+    const changes = packageChanges(doc, ['booktabs'], false)
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes.length).to.be.greaterThan(0)
+    expect(changes.every(change => change.to <= bodyStart)).to.equal(true)
   })
 })

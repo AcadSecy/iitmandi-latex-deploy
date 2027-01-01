@@ -1,8 +1,10 @@
 import {
+  documentBodyStart,
   ensurePackage,
   hasPackage,
   lineChanges,
   maskComments,
+  narrowChanges,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
 import {
@@ -29,13 +31,24 @@ export function preambleFor(
 ): TextChange[] {
   let text = doc
   // cleveref stops when hyperref or amsmath come after it
+  const bodyStart = documentBodyStart(text)
+  const preamble =
+    bodyStart === -1 ? '' : maskComments(text.slice(0, bodyStart))
   const line = hasPackage(text, ['cleveref'])
-    ? /^[^\S\n]*\\usepackage\s*(?:\[[^\]]*\])?\s*\{[^{}]*\bcleveref\b[^{}]*\}/m.exec(
-        maskComments(text)
+    ? /^[^\S\n]*\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\bcleveref\b[^{}]*\}/m.exec(
+        preamble
       )
     : null
   if (line) {
-    const missing = (needs.packages ?? []).filter(
+    const libraries = needs.tikzLibraries ?? []
+    const packages = [...(needs.packages ?? [])]
+    if (libraries.length > 0 && !packages.some(({ name }) => name === 'tikz')) {
+      packages.push({
+        name: 'tikz',
+        alternatives: ['pgfplots', 'tikz-cd', 'circuitikz', 'pgfgantt'],
+      })
+    }
+    const missing = packages.filter(
       ({ name, alternatives }) =>
         ensurePackage(text, name, alternatives) !== text
     )
@@ -43,11 +56,14 @@ export function preambleFor(
       text.slice(0, line.index) +
       missing.map(({ name }) => `\\usepackage{${name}}\n`).join('') +
       text.slice(line.index)
+    if (libraries.length > 0) {
+      text = apply(text, preambleChanges(text, { tikzLibraries: libraries }))
+    }
   } else {
     text = apply(text, preambleChanges(text, needs))
   }
   if (withHindi) text = apply(text, hindiSetupChanges(text))
-  return lineChanges(doc, text)
+  return narrowChanges(doc, lineChanges(doc, text))
 }
 
 /** The packages that a preamble does not load yet */

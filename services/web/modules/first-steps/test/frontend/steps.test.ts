@@ -173,4 +173,26 @@ Equation~\\ref{eq:energy} shows it.
     readText(text)
     expect(performance.now() - start).to.be.below(500)
   })
+
+  it('handle many labels, refs and unclosed environments quickly', function () {
+    const labels = Array.from(
+      { length: 20_000 },
+      (_, i) => `\\label{l${i}}`
+    ).join('\n')
+    const refs = Array.from({ length: 20_000 }, (_, i) => `\\ref{m${i}}`).join(
+      '\n'
+    )
+    const start = performance.now()
+    expect(
+      readText(BLANK.replace('\\end{d', `${labels}\n${refs}\n\\end{d`))
+        .references
+    ).to.deep.equal([])
+    readText(
+      BLANK.replace('\\end{d', '\\begin{equation}\n'.repeat(30_000) + '\\end{d')
+    )
+    readText(
+      BLANK.replace('\\end{d', '\\begin{itemize}\n'.repeat(30_000) + '\\end{d')
+    )
+    expect(performance.now() - start).to.be.below(1000)
+  })
 })

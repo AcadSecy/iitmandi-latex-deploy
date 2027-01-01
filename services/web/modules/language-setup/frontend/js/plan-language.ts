@@ -108,7 +108,9 @@ function engineOf(compiler: string | undefined, doc: string, all: Command[]) {
   if (compiler === 'xelatex' || compiler === 'lualatex') return compiler
   if (compiler === 'latex') return 'latex'
   const named = doc
-    .match(/^\s*%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*([a-z]+)/im)?.[1]
+    .match(
+      /^[ \t]*%[ \t]*![ \t]*TEX[ \t]+(?:TS-)?program[ \t]*=[ \t]*([a-z]+)/im
+    )?.[1]
     .toLowerCase()
   if (named && /^(?:pdf|xe|lua)?latex$/.test(named)) return named as Engine
   if (loadOf(all, 'luatexja', 'luatexja-fontspec', 'luacode')) return 'lualatex'

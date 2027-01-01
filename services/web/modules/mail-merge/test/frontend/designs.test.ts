@@ -170,6 +170,11 @@ describe('adding a file: its name', function () {
     expect(freeName(['Letters.tex', 'letters-2.tex'], 'letters.tex')).to.equal(
       'letters-3.tex'
     )
+    expect(freeName(['handout'], 'handout')).to.equal('handout-2')
     expect(draftName('a-b.tex')).to.match(/^a-b-[a-z0-9]{10,}\.tex$/)
+    expect(draftName('Certificates.TEX')).to.match(
+      /^Certificates-[a-z0-9]{10,}\.TEX$/
+    )
+    expect(draftName('certificates')).to.match(/^certificates-[a-z0-9]{10,}$/)
   })
 })

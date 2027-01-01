@@ -87,7 +87,7 @@ const LITERAL =
 
 /** The open brace of a command that takes a name, and no text */
 const NAMES =
-  /\\(?:begin|end|label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|input|include|includegraphics|usepackage|bibliography|url)\*?\s*(?:\[[^\]]*\]\s*)*\{[^{}]*$/
+  /\\(?:begin|end|label|[a-zA-Z]*ref|[a-zA-Z]*cite[a-zA-Z]*|input|include|includegraphics|usepackage|bibliography|url)\*?\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\]\s*)*\{[^{}]*$/
 
 /** Where text can go in the body: not in code, a comment or a command's name */
 export function textPlace(doc: string, cursor: number) {
@@ -128,7 +128,7 @@ export function textPlace(doc: string, cursor: number) {
   if (/^(?:[^\\%]|\\[^])*%/.test(doc.slice(line.start, at))) {
     return { at: line.end, ownLine: true }
   }
-  if (/\\[A-Za-z]*$/.test(doc.slice(line.start, at))) {
+  if (/(?<!\\)(?:\\\\)*\\[A-Za-z]*$/.test(doc.slice(line.start, at))) {
     at += /^[A-Za-z]*/.exec(doc.slice(at))![0].length
   }
   // not in the braces of \begin{...} or \label{...}

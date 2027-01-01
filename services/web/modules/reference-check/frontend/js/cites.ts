@@ -118,12 +118,12 @@ export async function findCites(
     bibitems: [],
     bibNames: [],
     usesBiblatex:
-      /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\bbiblatex\b/.test(
+      /\\(?:usepackage|RequirePackage)\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\])?\s*\{[^{}]*\bbiblatex\b/.test(
         plain
       ),
     style:
       /\\bibliographystyle\s*\{([^{}]*)\}/.exec(plain)?.[1].trim() ??
-      /\\usepackage\s*\[[^\]]*\bstyle\s*=\s*([\w-]+)[^\]]*\]\s*\{biblatex/.exec(
+      /\\usepackage\s*\[[^[\]]*\bstyle\s*=\s*([\w-]+)[^[\]]*\]\s*\{biblatex/.exec(
         plain
       )?.[1] ??
       '',

@@ -3,6 +3,7 @@ import {
   hasPackage,
   lineChanges,
   maskComments,
+  narrowChanges,
   readPageSetup,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
@@ -71,7 +72,7 @@ export function linesForHindi(preamble: string): string[] {
     `\\newfontfamily\\${name}[Script=Devanagari]{${family}}`
   // polyglossia and babel do the same job and do not go together
   if (
-    /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\bbabel\b/.test(
+    /\\(?:usepackage|RequirePackage)\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\])?\s*\{[^{}]*\bbabel\b/.test(
       code
     )
   ) {
@@ -123,7 +124,8 @@ export function hindiSetupChanges(doc: string): TextChange[] {
     // polyglossia has to come before biblatex and others that ask for it
     const at = afterDocumentClass(doc)
     if (at === -1) return packageChanges(doc, name, [], rest)
-    return [{ from: at, to: at, insert: ['', load, ...rest].join('\n') }]
+    const tail = at < doc.length && doc[at] !== '\n' ? '\n' : ''
+    return [{ from: at, to: at, insert: ['', load, ...rest].join('\n') + tail }]
   }
   // the package is there: what is missing goes to the end of the preamble
   const code = maskComments(preamble)
@@ -136,13 +138,16 @@ export function hindiSetupChanges(doc: string): TextChange[] {
   const lineStart = doc.lastIndexOf('\n', start - 1) + 1
   const alone = doc.slice(lineStart, start).trim() === ''
   const at = alone ? lineStart : start
-  return lineChanges(
+  return narrowChanges(
     doc,
-    doc.slice(0, at) +
-      (alone ? '' : '\n') +
-      missing.join('\n') +
-      '\n' +
-      doc.slice(at)
+    lineChanges(
+      doc,
+      doc.slice(0, at) +
+        (alone ? '' : '\n') +
+        missing.join('\n') +
+        '\n' +
+        doc.slice(at)
+    )
   )
 }
 
@@ -155,7 +160,9 @@ export type Compiler = 'pdflatex' | 'latex' | 'xelatex' | 'lualatex'
  */
 export function compilerState(compiler: string | undefined, mainText: string) {
   const named = mainText
-    .match(/^\s*%\s*!\s*TEX\s+(?:TS-)?program\s*=\s*([a-z]+)/im)?.[1]
+    .match(
+      /^[ \t]*%[ \t]*![ \t]*TEX[ \t]+(?:TS-)?program[ \t]*=[ \t]*([a-z]+)/im
+    )?.[1]
     .toLowerCase()
   const isUnicode = (name?: string) => name === 'xelatex' || name === 'lualatex'
   if (isUnicode(compiler)) return 'yes'
@@ -182,7 +189,7 @@ export function wholePreamble(
     const next: string[] = []
     for (const text of level) {
       for (const [, command, name] of maskComments(text).matchAll(
-        /\\(input|include|usepackage|RequirePackage|documentclass)\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}/g
+        /\\(input|include|usepackage|RequirePackage|documentclass)\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\])?\s*\{([^{}]*)\}/g
       )) {
         const extension = /package/i.test(command)
           ? '.sty'

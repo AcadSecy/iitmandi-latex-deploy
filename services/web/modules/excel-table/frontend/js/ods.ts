@@ -151,7 +151,7 @@ function readTable(table: Element, looks: Map<string, Look>): Sheet {
 
 export async function openOds(zip: Zip): Promise<Book> {
   const manifest = await zip.text('META-INF/manifest.xml')
-  if (manifest && /<(?:\w+:)?encryption-data[\s>]/.test(manifest)) {
+  if (manifest && /<(?:\w+:)?encryption-data[\s/>]/.test(manifest)) {
     throw new FileProblem('locked')
   }
   const text = await zip.text('content.xml')

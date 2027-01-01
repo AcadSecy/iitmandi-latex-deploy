@@ -4,6 +4,14 @@ block vars
 	- metadata = {title: 'Help'}
 	- isWebsiteRedesign = true
 
+block append css
+	each file in entrypointStyles('modules/landing-page/pages/help-page')
+		link(rel='stylesheet' href=file)
+
+block append foot-scripts
+	each file in entrypointScripts('modules/landing-page/pages/help-page')
+		script(type='text/javascript' nonce=scriptNonce src=file defer=deferScripts)
+
 block content
 	- const hasStorageQuota = settings.storageQuota && settings.storageQuota.defaultMB > 0
 	- const compileTimeoutSeconds = settings.defaultFeatures && settings.defaultFeatures.compileTimeout
@@ -182,6 +190,12 @@ block content
 				nav.help-contents.help-contents-side(aria-labelledby='help-contents-title')
 					p#help-contents-title On this page
 					+helpContents
+				.help-source
+					button.btn.btn-link.btn-inline-link#source-toggle(
+						type='button'
+						aria-expanded='false'
+						aria-controls='source'
+					) Show the source
 				.help-article
 					h1 Help
 					p
@@ -1435,3 +1449,12 @@ block content
 							| For questions, problems with your account, something that is broken or anything this page doesn't answer, contact the Institute's IT support team.
 					p.help-back-to-top
 						a(href='#main-content') Back to top
+
+	aside.landing-source#source(aria-label='LaTeX source of this page')
+		.landing-source-bar
+			strong LaTeX source
+			button.btn.btn-secondary.btn-sm#source-copy(type='button') Copy
+			button.btn.btn-secondary.btn-sm#source-close(type='button') Close
+		p This page, written as a LaTeX document. To compile it, put it in place of everything in main.tex of a blank project. On a laptop, click any part of the page to find its lines.
+		//- Filled in by modules/landing-page/frontend/js/pages/help-page.ts
+		pre#source-lines(tabindex='0' role='region' aria-label='LaTeX source')

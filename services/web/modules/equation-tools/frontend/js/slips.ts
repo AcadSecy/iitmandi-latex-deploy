@@ -57,6 +57,11 @@ const NOT_FUNCTION = new Set([
   'tans',
   'sine',
   'sink',
+  'sech',
+  'sinc',
+  'arcsinh',
+  'arccosh',
+  'arctanh',
 ])
 
 // Words that stand between two parts of a formula

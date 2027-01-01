@@ -144,9 +144,11 @@ export function renamedInclude(
 ): { text: string; dropped: string[] } {
   const open = target.text.lastIndexOf('{')
   const written = target.text.slice(open + 1, -1)
-  const folder = written
-    .replace(/^\s*"?/, '')
-    .slice(0, written.trim().replace(/^"/, '').lastIndexOf('/') + 1)
+  const trimmed = written.trim()
+  const isQuoted =
+    trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
+  const inner = isQuoted ? trimmed.slice(1, -1) : trimmed
+  const folder = inner.slice(0, inner.lastIndexOf('/') + 1)
   const dropped: string[] = []
   const start = target.text
     .slice(0, open)
@@ -161,5 +163,5 @@ export function renamedInclude(
       return text ? `[${text}]` : ''
     })
   const path = change.isSame === false ? fileName : folder + fileName
-  return { text: `${start}{${path}}`, dropped }
+  return { text: `${start}{${isQuoted ? `"${path}"` : path}}`, dropped }
 }

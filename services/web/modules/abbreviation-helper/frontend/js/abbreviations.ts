@@ -206,7 +206,7 @@ export function findAbbreviations(
       pos + match[0].length + 260
     )
     const isPlural =
-      /^[A-Z\d]*[A-Z][A-Z\d]*s$/.test(match[0]) ||
+      /^[A-Z\d]+s$/.test(match[0]) ||
       (/[A-Z]s$/.test(match[0]) && !isFormulaOfChemistry(match[0]))
     const word = isPlural ? match[0].slice(0, -1) : match[0]
     if (!/[A-Z].*[A-Z]/.test(word)) continue
@@ -325,12 +325,26 @@ export const compareShort = (a: string, b: string) =>
   a.localeCompare(b, 'en')
 
 function abstractRanges(plain: string, headings: Heading[]) {
-  const ranges = Array.from(
-    plain.matchAll(
-      /\\begin\s*\{([aA]bstract\*?|synopsis)\}[\s\S]*?\\end\s*\{\1\}/g
-    ),
-    match => ({ from: match.index, to: match.index + match[0].length })
-  )
+  const ranges: { from: number; to: number }[] = []
+  const noEnd = new Set<string>()
+  const begin = /\\begin\s*\{([aA]bstract\*?|synopsis)\}/g
+  for (let match; (match = begin.exec(plain)); ) {
+    const name = match[1]
+    if (noEnd.has(name)) continue
+    const endRe = new RegExp(
+      `\\\\end\\s*\\{${name.replace(/\*/g, '\\*')}\\}`,
+      'g'
+    )
+    endRe.lastIndex = begin.lastIndex
+    const end = endRe.exec(plain)
+    if (!end) {
+      noEnd.add(name)
+      continue
+    }
+    const to = end.index + end[0].length
+    ranges.push({ from: match.index, to })
+    begin.lastIndex = to
+  }
   headings.forEach(({ title, end }, index) => {
     if (/^(?:abstract|synopsis|summary|सार|सारांश)$/i.test(title.trim())) {
       ranges.push({ from: end, to: headings[index + 1]?.pos ?? plain.length })

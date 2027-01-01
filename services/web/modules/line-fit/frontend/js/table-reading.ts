@@ -33,17 +33,17 @@ const plainCell = (cell: string) =>
 export function cleanNumber(cell: string, commas: Commas = 'decimal') {
   let text = plainCell(cell)
   const power =
-    /^(.+?)\s*[x×*·]\s*10\s*(?:\^\s*\{?\s*([+-]?\d+)\s*\}?|([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/i.exec(
+    /^(?:(.+?)\s*[x×*·]\s*|([+-]?))10\s*(?:\^\s*\{?\s*([+-]?\d+)\s*\}?|([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/i.exec(
       text
     )
   if (power) {
     const exponent =
-      power[2] ??
-      power[3]
+      power[3] ??
+      power[4]
         .replace('⁻', '-')
         .replace('⁺', '')
         .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, d => String(SUPERSCRIPTS.indexOf(d)))
-    text = `${power[1]}e${exponent}`
+    text = `${power[1] ?? `${power[2] ?? ''}1`}e${exponent}`
   }
   // the end of a list, and not a decimal number
   if (text.endsWith(',')) return null
@@ -92,9 +92,19 @@ export function commasAreUnclear(cells: string[]) {
   )
 }
 
-/** With a point as decimal sign somewhere, the commas group thousands */
+/** With a point as decimal sign or grouped thousands somewhere, commas group thousands */
 export const usualCommas = (cells: string[]): Commas =>
-  cells.some(cell => /^[+-]?\d*\.\d+(?:e[+-]?\d+)?$/i.test(plainCell(cell)))
+  cells.some(cell => {
+    const text = plainCell(cell)
+    const comma = text.lastIndexOf(',')
+    const dot = text.lastIndexOf('.')
+    return (
+      /^[+-]?\d*\.\d+(?:e[+-]?\d+)?$/i.test(text) ||
+      (comma !== -1 &&
+        GROUPED.test(text) &&
+        (dot > comma || text.indexOf(',') !== comma))
+    )
+  })
     ? 'thousands'
     : 'decimal'
 

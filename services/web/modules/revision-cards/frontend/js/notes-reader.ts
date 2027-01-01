@@ -38,19 +38,64 @@ export const TEX_FILE = /\.(?:tex|ltx|latex|rnw|rtex|lhs)$/i
 const MAX_FILE = 2_000_000
 const MAX_DEPTH = 15
 
-const VERBATIM =
-  /\\begin\s*\{(verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}([^]*?)\\end\s*\{\1\2\}|\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])(.*?)\4/g
+const VERBATIM_OPEN =
+  /\\begin\s*\{(verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}|\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])/g
 
 /** \\input and its relatives: command, {name}, bare name, folder, {name} */
 export const INPUT =
   /\\(input|include|subfile|subfileinclude)(?![a-zA-Z@])\s*(?:\{([^{}]*)\}|([^\s{}\\]+))|\\(?:sub)?(?:import|includefrom|inputfrom)(?![a-zA-Z@])\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g
 
 const PACKAGE =
-  /\\(usepackage|RequirePackage|documentclass|LoadClass)(?:WithOptions)?\s*(?:\[[^\]]*\]\s*)?\{([^{}]*)\}/g
+  /\\(usepackage|RequirePackage|documentclass|LoadClass)(?:WithOptions)?\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\])?\s*\{([^{}]*)\}/g
 
 /** Blanks verbatim text, so that code shown in the notes is not read as LaTeX */
 export function maskVerbatim(text: string) {
-  return text.replace(VERBATIM, match => match.replace(/[^\n]/g, ' '))
+  const opener = new RegExp(VERBATIM_OPEN.source, 'g')
+  const noEnd = new Set<string>()
+  const missingMarks = new Set<string>()
+  let lineEnd = -2
+  const out: string[] = []
+  let done = 0
+  for (let match = opener.exec(text); match; match = opener.exec(text)) {
+    const from = match.index
+    const next = opener.lastIndex
+    let to = -1
+    if (match[1] !== undefined) {
+      const env = match[1] + match[2]
+      if (noEnd.has(env)) continue
+      const closer = new RegExp(
+        `\\\\end\\s*\\{${env.replace('*', '\\*')}\\}`,
+        'g'
+      )
+      closer.lastIndex = next
+      const end = closer.exec(text)
+      if (!end) {
+        noEnd.add(env)
+        continue
+      }
+      to = closer.lastIndex
+    } else {
+      const mark = match[3]
+      if (missingMarks.has(mark)) continue
+      if (lineEnd < next) lineEnd = text.indexOf('\n', next)
+      const close = text.indexOf(mark, next)
+      if (close === -1) {
+        missingMarks.add(mark)
+        continue
+      }
+      if (lineEnd !== -1 && close >= lineEnd) continue
+      to = close + 1
+    }
+    out.push(
+      text.slice(done, from),
+      text.slice(from, to).replace(/[^\n]/g, ' ')
+    )
+    done = to
+    opener.lastIndex = to
+  }
+  if (done === 0) return text
+  out.push(text.slice(done))
+  return out.join('')
 }
 
 /**

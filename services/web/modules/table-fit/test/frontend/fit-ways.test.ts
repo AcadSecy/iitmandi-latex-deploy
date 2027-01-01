@@ -253,4 +253,34 @@ describe('ways to fit a table', function () {
     ])
     expect(changed(after)).to.have.length(2)
   })
+
+  it('keeps multiple >{...} directives once and preserves comments in *{n}{...}', function () {
+    const multi = `\\begin{ta¦bular}{>{\\color{red}}>{\\bfseries}ll}\na & ${'word '.repeat(25)}\\\\c & d\\end{tabular}`
+    const wrapped = fit(document(multi), { wrapped: [0, 1] }).code('wrap')
+    expect(wrapped.match(/\\color\{red\}/g)).to.have.length(1)
+    expect(wrapped.match(/\\bfseries/g)).to.have.length(1)
+
+    const starred = `\\begin{ta¦bular}{*{2}{l % colnote\n}}\na & ${'word '.repeat(25)}\\\\c & d\\end{tabular}`
+    expect(fit(document(starred)).code('wrap')).to.contain('% colnote')
+  })
+
+  it('keeps \\verb commands in a repeated head and keeps \\tabularnewline[2pt] whole', function () {
+    const verbHead =
+      '\\begin{table}\n\\caption{Cap}\n\\begin{ta¦bular}{ll}\n\\verb+\\label{fake}+ & B \\\\\n\\midrule\nc & d \\\\\ne & f\n\\end{tabular}\n\\end{table}'
+    const verbPages = fit(document(verbHead), { headRows: 1 }).code('pages')
+    expect(verbPages.split('\\endfirsthead')[1]).to.contain(
+      '\\verb+\\label{fake}+'
+    )
+
+    const nlOpt =
+      '\\begin{ta¦bular}{ll}\nA & B \\tabularnewline[2pt]\nc & d \\\\\ne & f\n\\end{tabular}'
+    const nlPages = fit(document(nlOpt), { headRows: 1 }).code('pages')
+    expect(nlPages).to.contain('\\tabularnewline[2pt]\n  \\endhead\nc & d')
+  })
+
+  it('reads \\lstinline with options inside a cell', function () {
+    const doc =
+      '\\begin{ta¦bular}{ll}\n\\lstinline[language=Python]|a & b| & c \\\\\nd & e\n\\end{tabular}'
+    expect(fit(document(doc)).measured.table.rows).to.have.length(2)
+  })
 })

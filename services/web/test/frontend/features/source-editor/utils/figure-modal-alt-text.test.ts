@@ -72,6 +72,12 @@ describe('figure modal alt text', function () {
     })
   })
 
+  it('keeps an & from ending the cell of a table', function () {
+    const option = withAltOption('width=2cm', 'R&D, a \\& b')
+    expect(option).to.equal('width=2cm, alt={R\\&D, a \\& b}')
+    expect(extractAltOption(option).altText).to.equal('R&D, a & b')
+  })
+
   describe('escapeAltText', function () {
     it('escapes comment, parameter and math characters', function () {
       expect(escapeAltText('50% of #1 costs $5')).to.equal(

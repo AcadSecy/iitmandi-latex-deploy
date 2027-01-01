@@ -340,4 +340,19 @@ describe('check references: the whole project', function () {
     expect(report.citeCount).to.equal(6005)
     expect(performance.now() - started).to.be.lessThan(5000)
   })
+
+  it('handles repeated unclosed package options quickly', async function () {
+    const started = performance.now()
+    const bad = new Map([
+      [
+        'main.tex',
+        '\\documentclass{article}' +
+          '\\usepackage['.repeat(40_000) +
+          '\\begin{document}\\end{document}',
+      ],
+    ])
+    const report = await checkReferences(bad, 'main.tex', 2027)
+    expect(report.citeCount).to.equal(0)
+    expect(performance.now() - started).to.be.lessThan(1000)
+  })
 })

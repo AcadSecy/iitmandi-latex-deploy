@@ -84,7 +84,7 @@ export function unescapeAltText(value: string) {
         continue
       }
       const next = value[i + 1]
-      result += next === '%' || next === '#' || next === '$' ? next : ch + next
+      result += '%#$&'.includes(next) ? next : ch + next
       i++
     } else {
       result += ch
@@ -196,7 +196,10 @@ export function extractAltOption(content: string): {
  * text, the options are returned unchanged.
  */
 export function withAltOption(options: string, altText: string) {
-  const escaped = escapeAltText(altText)
+  // an & would end the cell of a table that the picture stands in
+  const escaped = escapeAltText(altText).replace(/\\[\s\S]|&/g, match =>
+    match === '&' ? '\\&' : match
+  )
   if (!escaped) {
     return options
   }

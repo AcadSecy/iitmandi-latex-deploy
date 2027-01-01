@@ -85,4 +85,13 @@ describe('the picture at the cursor', function () {
       renamedInclude(target, 'img/n.jpg', { ...SAME, isSame: false }).text
     ).to.equal('\\includegraphics[width=5cm]{img/n.jpg}')
   })
+
+  it('keeps quotes around a path with spaces', function () {
+    const target = at(
+      '\\includegraphics[width=0.5\\linewidth]{"my folder/photo.png"¦}'
+    )!
+    expect(renamedInclude(target, 'photo-edited.png', SAME).text).to.equal(
+      '\\includegraphics[width=0.5\\linewidth]{"my folder/photo-edited.png"}'
+    )
+  })
 })

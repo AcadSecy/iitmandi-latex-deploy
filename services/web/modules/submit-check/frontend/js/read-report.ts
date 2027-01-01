@@ -360,7 +360,8 @@ function findMissingPictures(
   const lower = new Map<string, string>()
   for (const path of allPaths) lower.set(path.toLowerCase(), path)
   const rootFolder = folderOf(doc.rootPath)
-  let folders: string[] = []
+  let graphicFolders: string[] = []
+  let svgFolders: string[] = []
   const missing: Report['missingPictures'] = []
   for (const match of doc.plain.matchAll(
     /\\(graphicspath|svgpath|includegraphics|includesvg|includepdf)(?![a-zA-Z@])/g
@@ -368,9 +369,11 @@ function findMissingPictures(
     const group = argumentAt(doc.plain, match.index + match[0].length)
     if (!group) continue
     if (match[1].endsWith('path')) {
-      folders = Array.from(group.text.matchAll(/\{([^{}]*)\}/g), item =>
+      const list = Array.from(group.text.matchAll(/\{([^{}]*)\}/g), item =>
         item[1].trim()
       )
+      if (match[1] === 'svgpath') svgFolders = list
+      else graphicFolders = list
       continue
     }
     const name = group.text.replace(/^\s*"(.*)"\s*$/, '$1').trim()
@@ -379,6 +382,7 @@ function findMissingPictures(
       continue
     if (/^example-(?:image|grid)/.test(name)) continue
     const place = doc.placeAt(match.index)
+    const folders = match[1] === 'includesvg' ? svgFolders : graphicFolders
     const candidates: string[] = []
     for (const folder of [
       rootFolder,
@@ -458,7 +462,7 @@ function findFigures(
   // A command that this reader does not know may still hold the key
   const keysUsed = new Set<string>()
   for (const match of doc.text.matchAll(
-    /\\(label\s*)?[a-zA-Z@]*\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}\\]{1,300})\}/g
+    /\\(label\s*)?[a-zA-Z@]+\*?\s*(?:\[[^\]]{0,500}\]\s*)?\{([^{}\\]{1,300})\}/g
   )) {
     if (match[0].startsWith('\\label')) continue
     for (const key of match[2].split(',')) keysUsed.add(key.trim())

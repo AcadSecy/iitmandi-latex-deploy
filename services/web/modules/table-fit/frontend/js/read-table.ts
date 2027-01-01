@@ -61,7 +61,7 @@ export type Column = {
   width: string | null
   /** Where the core and the >{...} are in the specification, unless repeated */
   at: Span | null
-  beforeAt: Span | null
+  beforeAt: Span[]
 }
 
 /** What is between two columns, or at an edge */
@@ -162,7 +162,7 @@ export function readSpecification(source: string): Specification {
   const columns: Column[] = []
   const gaps: Gap[] = [{ code: '', bars: 0, text: '', noSpace: false }]
   let before = ''
-  let beforeAt: Span | null = null
+  let beforeAt: Span[] = []
   let count = 0
 
   const read = (text: string, offset: number | null) => {
@@ -197,7 +197,7 @@ export function readSpecification(source: string): Specification {
         })
         gaps.push({ code: '', bars: 0, text: '', noSpace: false })
         before = ''
-        beforeAt = null
+        beforeAt = []
       }
       if (letter === '|' || letter === ':') {
         gap.code += letter
@@ -212,8 +212,9 @@ export function readSpecification(source: string): Specification {
         gap.noSpace ||= letter === '@'
       } else if (letter === '>') {
         before = argument() + before
-        beforeAt =
-          offset === null ? null : { from: offset + start, to: offset + pos }
+        if (offset !== null) {
+          beforeAt.push({ from: offset + start, to: offset + pos })
+        }
       } else if (letter === '<') {
         if (columns.length === 0) fail({ kind: 'broken' })
         columns[columns.length - 1].after += argument()
@@ -281,14 +282,18 @@ export function writeSpecification(
     const edits: Edit[] = []
     for (const [index, { before, core }] of replaced) {
       const { at, beforeAt } = columns[index]
-      if (beforeAt) edits.push({ ...beforeAt, insert: '' })
+      for (const span of beforeAt) edits.push({ ...span, insert: '' })
       edits.push({ ...at!, insert: (before ? `>{${before}}` : '') + core })
     }
     return trimSpecification(applyEdits(source, edits))
   }
-  return (
+  const rebuilt =
     gaps[0].code + columns.map((_, i) => code(i) + gaps[i + 1].code).join('')
-  )
+  const comments = [...tokens(source)]
+    .filter(token => token.type === 'comment')
+    .map(token => source.slice(token.from, token.to))
+  if (comments.length === 0) return rebuilt
+  return `${rebuilt}\n${comments.join('\n')}\n`
 }
 
 // Commands for lines between rows, with how their arguments go

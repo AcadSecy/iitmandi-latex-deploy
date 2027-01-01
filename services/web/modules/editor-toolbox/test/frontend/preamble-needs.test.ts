@@ -137,4 +137,27 @@ describe('what a block needs in the preamble', function () {
   it('needs nothing by default', function () {
     expect(preambleChanges(article(), {})).to.deep.equal([])
   })
+
+  it('never overlaps \\begin{document} on a single-line document', function () {
+    const doc =
+      '\\documentclass{article}\\begin{document}Hello\\end{document}\n'
+    const changes = preambleChanges(doc, {
+      packages: [{ name: 'tikz' }],
+      tikzLibraries: ['calc'],
+    })
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes.length).to.be.greaterThan(0)
+    expect(changes.every(change => change.to <= bodyStart)).to.equal(true)
+  })
+
+  it('keeps preamble changes before \\begin{document} on a single-line document', function () {
+    const doc = '\\documentclass{article}\\begin{document}Hello\\end{document}'
+    const changes = preambleChanges(doc, { packages: [{ name: 'booktabs' }] })
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes).to.have.length(1)
+    expect(changes[0].to).to.be.at.most(bodyStart)
+    expect(apply(doc, { packages: [{ name: 'booktabs' }] })).to.equal(
+      '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}Hello\\end{document}'
+    )
+  })
 })

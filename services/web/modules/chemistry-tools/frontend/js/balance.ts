@@ -36,8 +36,8 @@ export type Balance =
   | { kind: 'not_one_arrow' }
 
 const fraction = (value: number) => {
-  // atoms in hydrates such as CaSO4.1/2H2O come in halves and the like
-  for (const d of [1, 2, 3, 4, 5, 6, 8, 10]) {
+  // atoms in hydrates such as CaSO4.1/2H2O come in fractions
+  for (let d = 1; d <= 100; d++) {
     if (Math.abs(value * d - Math.round(value * d)) < 1e-9) {
       return rational(Math.round(value * d), d)
     }

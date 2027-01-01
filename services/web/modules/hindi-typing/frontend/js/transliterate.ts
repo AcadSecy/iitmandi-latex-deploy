@@ -527,6 +527,7 @@ const withoutShade = (typed: string) =>
 
 /** The spellings that the rules give, the likeliest first */
 export function byRules(typed: string, most = 8): Option[] {
+  if (typed.length > 80) return []
   typed = withoutShade(typed)
   const plain = withoutGlide(typed)
   const results = new Map<string, number>()
@@ -805,6 +806,7 @@ function waysToHear(sounds: string[], typed: string) {
 
 /** The common words that sound like what was typed, with their distance */
 export function byWords(typed: string): Option[] {
+  if (typed.length > 80) return []
   const sounds = readSounds(typed).map(item => item.sound)
   if (sounds.includes(HALANT)) return []
   const ways = waysToHear(sounds, typed)
@@ -831,6 +833,7 @@ const RULES_LATER = 1.2
  * person chose for it before.
  */
 export function choicesFor(typed: string, chosen?: string): string[] {
+  if (typed.length > 80) return []
   const costs = new Map<string, number>()
   const add = (word: string, cost: number) => {
     const clean = plainNukta(word)

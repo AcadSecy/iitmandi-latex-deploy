@@ -216,6 +216,14 @@ describe('notebook: pictures', function () {
     })
   })
 
+  it('returns null for a short PNG ending before the header dimensions', function () {
+    const crafted = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x49, 0x45,
+      0x4e, 0x44, 0, 0, 0, 0,
+    ])
+    expect(readPicture(crafted)).to.equal(null)
+  })
+
   it('prints pictures as wide as they look', function () {
     const share = (width: number, height: number, twoColumns = false) =>
       printedShare(

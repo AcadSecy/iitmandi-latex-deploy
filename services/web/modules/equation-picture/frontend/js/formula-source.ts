@@ -24,13 +24,33 @@ export function withoutDelimiters(latex: string): string {
 
 /** Takes away the label and the number, which belong to the page */
 export function withoutNumbers(latex: string) {
-  return latex
-    .replace(
-      /(\\\\)|\\(?:label|tag\*?)\s*\{(?:[^{}]|\{[^{}]*\})*\}/g,
-      (_, lineBreak) => lineBreak ?? ''
-    )
-    .replace(/\n[ \t]*(?=\n)/g, '')
-    .trim()
+  let result = ''
+  let i = 0
+  while (i < latex.length) {
+    if (latex[i] === '\\') {
+      const match = /^\\(?:label|tag\*?)\s*\{/.exec(latex.slice(i))
+      if (match) {
+        let depth = 1
+        let j = i + match[0].length
+        while (j < latex.length && depth > 0) {
+          if (latex[j] === '\\') j++
+          else if (latex[j] === '{') depth++
+          else if (latex[j] === '}') depth--
+          j++
+        }
+        if (depth === 0) {
+          i = j
+          continue
+        }
+      }
+      // keep escaped pairs together so \\label is not read as \label
+      result += latex.slice(i, i + 2)
+      i += 2
+      continue
+    }
+    result += latex[i++]
+  }
+  return result.replace(/\n[ \t]*(?=\n)/g, '').trim()
 }
 
 function formulaAt(state: EditorState, pos: number) {

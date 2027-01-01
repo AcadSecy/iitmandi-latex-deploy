@@ -270,4 +270,19 @@ We use GPR and EEG.`
     expect(await read(body)).to.have.length(2)
     expect(performance.now() - start).to.be.below(3000)
   })
+
+  it('closes inline math after \\\\ and handles long uppercase or unclosed abstract', async function () {
+    const text =
+      '\\documentclass{article}\\begin{document}$a\\\\$ MRI\\end{document}'
+    const { formulas, prose } = readProse(
+      text,
+      text.indexOf('\\begin{document}')
+    )
+    expect(formulas).to.have.length(1)
+    expect(prose).to.include('MRI')
+    const start = performance.now()
+    await read('A'.repeat(60_000))
+    await read('\\begin{abstract}\n'.repeat(30_000))
+    expect(performance.now() - start).to.be.below(1000)
+  })
 })

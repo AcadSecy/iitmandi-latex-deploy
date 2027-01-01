@@ -90,7 +90,9 @@ function withoutPunctuation(tex: string) {
 /** The body of a display environment in a form that fits in $\displaystyle ..$ */
 function inlineForm(environment: string, body: string) {
   const name = environment.replace(/\*$/, '')
-  const text = withoutPunctuation(body.replace(/(?:\\\\\s*)+$/, '').trim())
+  let stripped = body.trimEnd()
+  while (stripped.endsWith('\\\\')) stripped = stripped.slice(0, -2).trimEnd()
+  const text = withoutPunctuation(stripped)
   // equation* may hold a split
   const inner = text
     .replace(/\\(begin|end)\s*\{split\}/g, '\\$1{aligned}')
@@ -285,7 +287,7 @@ const AMS_CLASS = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:ams|beamer)/
 export function loadedPackages(preamble: string): Package[] {
   return Array.from(
     preamble.matchAll(
-      /\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/g
+      /\\(?:usepackage|RequirePackage)\s*(?:\[((?:[^[\]{}]|\{[^{}]*\})*)\]\s*)?\{([^{}]*)\}/g
     ),
     ([, options = '', names]) =>
       names.split(',').map(name => ({

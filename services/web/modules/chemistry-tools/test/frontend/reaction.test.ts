@@ -45,6 +45,7 @@ describe('reading a reaction', function () {
     expect(atoms('CuSO4.5H2O')).to.deep.equal({ Cu: 1, S: 1, O: 9, H: 10 })
     expect(atoms('CuSO4·5H₂O')).to.deep.equal({ Cu: 1, S: 1, O: 9, H: 10 })
     expect(atoms('CaSO4.1/2H2O')).to.deep.equal({ Ca: 1, S: 1, O: 4.5, H: 1 })
+    expect(atoms('CaSO4.0.5H2O')).to.deep.equal({ Ca: 1, S: 1, O: 4.5, H: 1 })
     expect(atoms('K4[Fe(CN)6]')).to.deep.equal({ K: 4, Fe: 1, C: 6, N: 6 })
     expect(atoms('CH3-CH2-OH')).to.deep.equal({ C: 2, H: 6, O: 1 })
   })
@@ -176,6 +177,15 @@ describe('reading a reaction', function () {
     expect(plainText('\\ce{SO4^2- + Ba^2+ -> BaSO4 v}')).to.equal(
       'SO4^2- + Ba^2+ -> BaSO4 v'
     )
+    expect(plainText('\\ce{H2} + \\ce{O2} -> \\ce{H2O}')).to.equal(
+      'H2 + O2 -> H2O'
+    )
+    expect(
+      sides('\\ce{Fe^{2+}} + \\ce{MnO4^-} -> \\ce{Fe^{3+}} + \\ce{Mn^{2+}}')
+    ).to.deep.equal([
+      ['Fe|2', 'MnO4|-1'],
+      ['Fe|3', 'Mn|2'],
+    ])
     expect(sides('$H_2O \\rightarrow H^{+} + OH^{-}$')).to.deep.equal([
       ['H2O'],
       ['H|1', 'OH|-1'],
@@ -232,6 +242,7 @@ describe('reading a reaction', function () {
       '.',
       '5',
       'H2O.',
+      'CuSO4..5H2O',
       '=',
     ]) {
       expect(problem(text), text).to.be.a('string')

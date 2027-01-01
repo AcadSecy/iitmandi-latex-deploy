@@ -93,4 +93,9 @@ describe('check references: capitals', function () {
       '{\\"U}ber stra{\\ss}en und berge'
     )
   })
+
+  it('survives deeply nested braces without overflowing the stack', function () {
+    const deep = '{'.repeat(8000) + 'HELLO WORLD TESTING' + '}'.repeat(8000)
+    expect(() => calmedTitle(deep)).to.not.throw()
+  })
 })

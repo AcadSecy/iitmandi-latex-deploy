@@ -131,7 +131,7 @@ export const circuits: FormulaText[] = [
   {
     id: 'decibel',
     name: 'Gain in decibels',
-    tex: r`G_{\text{dB}} = 10\log_{10}\frac{P_2}{P_1} = 20\log_{10}\frac{V_2}{V_1}`,
+    tex: r`G_{\text{dB}} = 10\log_{10}\frac{P_2}{P_1} = 20\log_{10}\left|\frac{V_2}{V_1}\right|`,
     where: r`$P_1$ and $V_1$ are the power and voltage at the input and $P_2$ and $V_2$ at the output`,
     holds: r`in the second form for equal resistances at both sides`,
     words: 'db, bode, logarithmic',

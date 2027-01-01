@@ -1285,3 +1285,43 @@ function lineRangeChange(
     insert: lines.length > 0 ? lines.join('\n') + '\n' : '',
   }
 }
+
+/**
+ * Trims unchanged characters from both ends of each change (suffix first), so
+ * a preamble edit on a line that also holds `\begin{document}` never overlaps
+ * the document body.
+ */
+export function narrowChanges(
+  before: string,
+  changes: TextChange[]
+): TextChange[] {
+  return changes.flatMap(({ from, to, insert }) => {
+    let oldEnd = to - from
+    let newEnd = insert.length
+    while (
+      oldEnd > 0 &&
+      newEnd > 0 &&
+      before.charCodeAt(from + oldEnd - 1) === insert.charCodeAt(newEnd - 1)
+    ) {
+      oldEnd--
+      newEnd--
+    }
+    let start = 0
+    while (
+      start < oldEnd &&
+      start < newEnd &&
+      before.charCodeAt(from + start) === insert.charCodeAt(start)
+    ) {
+      start++
+    }
+    return start === oldEnd && start === newEnd
+      ? []
+      : [
+          {
+            from: from + start,
+            to: from + oldEnd,
+            insert: insert.slice(start, newEnd),
+          },
+        ]
+  })
+}

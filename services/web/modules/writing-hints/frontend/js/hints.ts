@@ -129,6 +129,7 @@ const inBrackets = (text: string, at: number) => {
 
 function doubled({ from, text }: Piece, source: string): Found[] {
   const found: Found[] = []
+  if (text.length < 3) return found
   for (const match of text.matchAll(
     /(?<![\p{L}\p{N}\-'’.\\/\uE001])(\p{L}+)(\s+)(\1)(?![\p{L}\p{N}\-'’/\uE001])/giu
   )) {
@@ -161,6 +162,7 @@ function doubled({ from, text }: Piece, source: string): Found[] {
 
 function long({ from, text }: Piece): Found[] {
   const found: Found[] = []
+  if (text.length < MOST_WORDS * 2) return found
   let start = 0
   const check = (end: number, closed: boolean) => {
     const sentence = text.slice(start, end)
@@ -204,6 +206,7 @@ const FILLER_OF = new Map(FILLERS.map(filler => [filler.words, filler]))
 
 function filler({ from, text }: Piece, source: string): Found[] {
   const found: Found[] = []
+  if (text.length < 10) return found
   for (const match of text.matchAll(FILLER_PATTERN)) {
     const at = from + match.index
     // the change before takes the first letter of this one
@@ -253,6 +256,7 @@ function filler({ from, text }: Piece, source: string): Found[] {
 }
 
 function quotes({ from, text }: Piece): Found[] {
+  if (!text.includes('"')) return []
   const marks = Array.from(text.matchAll(/"/g), match => match.index)
   // an odd number, or inches: nobody can tell which ones belong together
   if (marks.length % 2 === 1 || marks.length > 40) return []
@@ -291,6 +295,7 @@ function quotes({ from, text }: Piece): Found[] {
 }
 
 function units({ from, text }: Piece, source: string): Found[] {
+  if (text.length < 3 || !/\d/.test(text)) return []
   const found = Array.from(
     text.matchAll(
       new RegExp(
@@ -322,6 +327,7 @@ function units({ from, text }: Piece, source: string): Found[] {
 }
 
 function dots({ from, text }: Piece): Found[] {
+  if (!text.includes('...')) return []
   return Array.from(text.matchAll(/(?<!\.)\.\.\.(?!\.)/g), (match): Found => {
     const at = from + match.index
     const next = text[match.index + 3] ?? ''
@@ -341,8 +347,46 @@ function dots({ from, text }: Piece): Found[] {
   })
 }
 
-const SUPERSCRIPT =
-  /\\usepackage\s*\[[^\]]*super[^\]]*\]\s*\{[^{}]*(?:natbib|cite|biblatex)|\\setcitestyle\s*\{[^{}]*super|(?:style|citestyle)\s*=\s*(?:nature|science|chem-|phys|numeric-super)|autocite\s*=\s*(?:superscript|footnote)|\\bibliographystyle\s*\{(?:naturemag|achemso|unsrtnat-super|nature)|\\documentclass[^{]*\{(?:achemso|nature|sn-jnl|rsc|wlscirep)/
+const OTHER_SUPERSCRIPT =
+  /\\setcitestyle\s*\{[^{}]*super|(?:style|citestyle)\s*=\s*(?:nature|science|chem-|phys|numeric-super)|autocite\s*=\s*(?:superscript|footnote)|\\bibliographystyle\s*\{(?:naturemag|achemso|unsrtnat-super|nature)/
+
+function hasPackage(
+  source: string,
+  command: string,
+  options: RegExp,
+  name: RegExp
+) {
+  const opener = new RegExp(`\\\\${command}\\s*\\[`, 'g')
+  let close = -2
+  let badClose = -2
+  for (const match of source.matchAll(opener)) {
+    const start = match.index + match[0].length
+    if (close < start) {
+      close = source.indexOf(']', start)
+      if (close === -1) return false
+      const tail = /^\s*\{([^{}]*)\}/.exec(source.slice(close + 1, close + 200))
+      if (!tail || !name.test(tail[1])) badClose = close
+    }
+    if (close === badClose) continue
+    if (close - start <= 2000 && options.test(source.slice(start, close))) {
+      return true
+    }
+  }
+  return false
+}
+
+function hasSuperscript(source: string) {
+  if (OTHER_SUPERSCRIPT.test(source)) return true
+  if (hasPackage(source, 'usepackage', /super/, /(?:natbib|cite|biblatex)/)) {
+    return true
+  }
+  for (const match of source.matchAll(
+    /\\documentclass(?:\s*\[[^\]]{0,200}\])?\s*\{([^{}]{0,60})/g
+  )) {
+    if (/^(?:achemso|nature|sn-jnl|rsc|wlscirep)/.test(match[1])) return true
+  }
+  return false
+}
 
 function links({ text, prose }: File, superscript: boolean): Found[] {
   return prose.links.flatMap(({ from, command }): Found[] => {
@@ -400,9 +444,21 @@ function spelling(files: File[], add: Collector) {
   const ize: Use[] = []
   const order: Use[] = []
   eachPiece(files, (file, { from, text }) => {
+    if (text.length < 4) return
+    const quoted: [number, number][] = []
+    if (text.includes('"') || text.includes('``')) {
+      for (const q of text.matchAll(
+        /``(?:(?!'')[^\n]){1,120}''|"[^"\n]{1,120}"/g
+      )) {
+        quoted.push([q.index, q.index + q[0].length])
+      }
+    }
+    let qAt = 0
     for (const match of text.matchAll(
-      /(?<![\p{L}\p{N}\-_])[a-zA-Z][a-zA-Z-]*[a-zA-Z](?![\p{L}\p{N}_])/gu
+      /(?<![\p{L}\p{N}\-_/])[a-zA-Z][a-zA-Z-]*[a-zA-Z](?![\p{L}\p{N}_/])/gu
     )) {
+      while (qAt < quoted.length && quoted[qAt][1] <= match.index) qAt++
+      if (qAt < quoted.length && match.index >= quoted[qAt][0]) continue
       const word = match[0]
       const lower = word.toLowerCase()
       const ending = IZE.exec(lower)
@@ -425,6 +481,14 @@ function spelling(files: File[], add: Collector) {
         continue
       // "Centre for ..." and "Department of Defense" are names
       if (/^[A-Z]/.test(word) && !beginsSentence(text, match.index)) continue
+      if (
+        /^(?:Cent(?:er|re)|Defen[cs]e|Labou?r|Organi[sz]ation)$/.test(word) &&
+        /^\s+(?:(?:for|of)\s+\p{Lu}|(?:Department|Ministry|Board|Commission|Institute|Bureau|Agency|Council)\b)/u.test(
+          text.slice(match.index + word.length, match.index + word.length + 30)
+        )
+      ) {
+        continue
+      }
       const use = {
         file,
         from: from + match.index,
@@ -488,6 +552,7 @@ function hyphens(files: File[], add: Collector) {
   const joined = new Map<string, { hyphen: Use[]; one: Use[] }>()
   const isPlain = (word: string) => word === word.toLowerCase()
   eachPiece(files, (file, { from, text }) => {
+    if (!text.includes('-')) return
     for (const match of text.matchAll(
       /(?<![\p{L}\p{N}\-_.])(\p{L}{2,})-(\p{L}{3,})(?![\p{L}\p{N}\-_])(?:\s+(\p{L}{3,})(?![\p{L}\-]))?/gu
     )) {
@@ -592,6 +657,7 @@ function figureWords(files: File[], add: Collector) {
       'gu'
     )
     eachPiece(files, (file, { from, text }) => {
+      if (!text.includes(short) && !text.includes(full)) return
       for (const match of text.matchAll(pattern)) {
         // at the start of a sentence, and in brackets, styles ask for
         // another form than in the text
@@ -639,8 +705,17 @@ function lineAt(starts: number[], position: number) {
 }
 
 /** Languages where " is a shorthand, so a straight quote is right */
-const SHORTHANDS =
-  /\\usepackage\s*\[[^\]]*(?:german|austrian|dutch|danish|norwegian|swedish|polish|czech|portuguese|catalan)[^\]]*\]\s*\{babel\}|\\MakeOuterQuote|\\usepackage\s*\[[^\]]*\]\s*\{csquotes\}[^]*\\MakeAutoQuote/
+const SHORTHAND_LANGS =
+  /german|austrian|dutch|danish|norwegian|swedish|polish|czech|portuguese|catalan/
+
+function hasShorthands(source: string) {
+  if (/\\MakeOuterQuote/.test(source)) return true
+  if (hasPackage(source, 'usepackage', SHORTHAND_LANGS, /babel/)) return true
+  return (
+    /\\MakeAutoQuote/.test(source) &&
+    hasPackage(source, 'usepackage', /[\s\S]*/, /csquotes/)
+  )
+}
 
 /**
  * All hints of a document, in the order of its files. `pause` is awaited
@@ -684,8 +759,8 @@ export async function findHints(
       text: file.text.slice(found.from, found.to),
     })
   }
-  const superscript = SUPERSCRIPT.test(everything)
-  const shorthands = SHORTHANDS.test(everything)
+  const superscript = hasSuperscript(everything)
+  const shorthands = hasShorthands(everything)
   for (const file of files) {
     for (const piece of file.parts) {
       for (const found of [

@@ -31,8 +31,8 @@ export const control: FormulaText[] = [
     id: 'second-order-step-response',
     name: 'Step response of a second-order system',
     tex: r`y(t) = 1 - \frac{e^{-\zeta\omega_n t}}{\sqrt{1 - \zeta^2}}\sin(\omega_d t + \theta), \qquad \omega_d = \omega_n\sqrt{1 - \zeta^2}`,
-    where: r`$\cos\theta = \zeta$ and $\omega_d$ is the damped frequency`,
-    holds: SECOND,
+    where: r`$\theta = \arccos\zeta$ and $\omega_d$ is the damped frequency`,
+    holds: r`for a standard second-order system with $0 < \zeta < 1$ and a unit step at the input`,
     words: 'underdamped, damped frequency',
   },
   {

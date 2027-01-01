@@ -56,7 +56,7 @@ const PLAIN = '0123456789+-'
 /** What was typed for the commands that reaction-latex.ts writes */
 const withoutCommands = (text: string) =>
   text
-    .replace(/\\ce\s*\{([^]*)\}/, '$1')
+    .replace(/\\ce\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g, '$1')
     .replace(/\$\\ce\{([^{}$]*)\}\$/g, '$1')
     .replace(/(?:\\,)?\$\^\{\\circ\}\$\s*C/g, ' °C')
     .replace(/\$\^\{\\circ\}\$/g, '°')
@@ -245,11 +245,16 @@ function countAtoms(core: string, formula: string) {
   const fail = (kind: 'brackets' | 'number' | 'sign') => {
     throw new FormulaError({ kind, formula })
   }
-  for (const [i, part] of core.split('.').entries()) {
-    let text = part.trim()
+  const parts = core.split('.')
+  for (let i = 0; i < parts.length; i++) {
+    let text = parts[i].trim()
     let times = 1
     if (i > 0) {
-      const number = /^(\d+\/\d+|\d+)\s*/.exec(text)
+      // keep a decimal hydrate multiplier such as CaSO4.0.5H2O together
+      if (/^\d+$/.test(text) && /^\d/.test(parts[i + 1] ?? '')) {
+        text = `${text}.${parts[++i].trim()}`
+      }
+      const number = /^(\d+\/\d+|\d*\.\d+|\d+)\s*/.exec(text)
       if (number) {
         text = text.slice(number[0].length)
         const value = parseRational(number[1])

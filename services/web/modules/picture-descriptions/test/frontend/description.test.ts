@@ -133,6 +133,24 @@ describe('the description of a picture', function () {
     ).to.equal(
       '\\includegraphics[width=\\linewidth,\n    alt={The temperature rises from 20 to 80 degrees within ten minutes and then\n      stays}]{a}'
     )
+    expect(
+      withDescription(
+        '\\includegraphics[\n  width=2cm, % keep width\n  alt={Old}\n]{a}',
+        null
+      )
+    ).to.equal('\\includegraphics[\n  width=2cm % keep width\n]{a}')
+    expect(
+      withDescription(
+        '\\includegraphics[\n  alt={Old}, % alt comment\n  width=2cm\n]{a}',
+        null
+      )
+    ).to.equal('\\includegraphics[\n   % alt comment\n  width=2cm\n]{a}')
+    expect(
+      withDescription(
+        '\\includegraphics[alt={First}, % keep\n  width=2cm, alt={Second}]{a}',
+        A
+      )
+    ).to.equal('\\includegraphics[ % keep\n  width=2cm, alt={A red line}]{a}')
   })
 
   it('escapes quotes and special characters', function () {

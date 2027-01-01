@@ -2203,6 +2203,7 @@ describe('formula library: values', function () {
     same('op-amp-gain', 3 / 2, (0 - 3 * inverted) / 4)
     same('op-amp-gain', 3 / 2, (3 * other - 3) / 4)
     check('decibel', { G_dB: 20, P_2: 100, P_1: 1, V_2: 10, V_1: 1 })
+    check('decibel', { G_dB: 20, P_2: 100, P_1: 1, V_2: -10, V_1: 1 })
     // an RC filter answers a step with 1 - e^-t
     same(
       'system-convolution',
@@ -2400,6 +2401,14 @@ describe('formula library: values', function () {
       L: 2,
       'Delta T': 50,
       sigma: 1.2e8,
+      E: 2e11,
+    })
+    check('thermal-stress', {
+      'Delta L': -1.2e-3,
+      alpha: 1.2e-5,
+      L: 2,
+      'Delta T': -50,
+      sigma: -1.2e8,
       E: 2e11,
     })
     check('shear-stress', { tau: 50, V: 100, A: 2, G: 25, gamma: 2 })

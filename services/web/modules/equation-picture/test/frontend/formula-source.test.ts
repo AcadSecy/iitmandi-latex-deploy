@@ -71,6 +71,10 @@ describe('equation picture: the formula in the text', function () {
   it('leaves labels and numbers out, and nothing else', function () {
     expect(withoutNumbers('a \\tag{$*$} \\label{x}')).to.equal('a')
     expect(withoutNumbers('a \\\\label{x}')).to.equal('a \\\\label{x}')
+    expect(
+      withoutNumbers('E = mc^2 \\tag{\\mathbf{\\mathrm{a}}} \\label{x{y{z}}}')
+    ).to.equal('E = mc^2')
+    expect(withoutNumbers('x = 1 \\tag{\\text{a\\}b}}')).to.equal('x = 1')
   })
 
   it('has the commands of the document', function () {

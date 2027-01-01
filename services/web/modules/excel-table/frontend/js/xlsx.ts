@@ -225,7 +225,9 @@ function readSheet(
   let emptyFormulas = 0
   let row = -1
   for (const element of childrenOf(childOf(worksheet, 'sheetData'), 'row')) {
-    row = Number(attribute(element, 'r') ?? row + 2) - 1
+    const rawRow = attribute(element, 'r')
+    const parsedRow = rawRow === null ? NaN : Number(rawRow)
+    row = Number.isInteger(parsedRow) && parsedRow > 0 ? parsedRow - 1 : row + 1
     if (row >= MAX_ROWS) {
       isLarger = true
       break

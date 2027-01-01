@@ -4,6 +4,7 @@ import {
   hasPackage,
   lineChanges,
   maskComments,
+  narrowChanges,
   readPageSetup,
   splitList,
   TextChange,
@@ -78,7 +79,7 @@ export function packageChanges(
   for (const name of packages) {
     text = ensurePackage(text, name, ALTERNATIVES[name])
   }
-  return lineChanges(doc, text)
+  return narrowChanges(doc, lineChanges(doc, text))
 }
 
 /** What the preamble of the main file needs, as lines to show */

@@ -230,4 +230,34 @@ describe('TableFitController', function () {
     setup(documentOf(SENTENCES))
     expect(registry.has('fit-table')).to.equal(false)
   })
+
+  it('writes nothing when a remote edit wraps or comments out the table edge', async function () {
+    const bare = `\\begin{ta¦bular}{ll}\na & ${'word '.repeat(30)}\\\\\nc & d\n\\end{tabular}`
+    setup(documentOf(bare))
+    await open()
+    const from = text().indexOf('\\begin{tabular}')
+    const to = text().indexOf('\\end{tabular}') + '\\end{tabular}'.length
+    act(() =>
+      view.dispatch({
+        changes: [
+          { from, to: from, insert: '\\resizebox{\\linewidth}{!}{' },
+          { from: to, to, insert: '}' },
+        ],
+      })
+    )
+    const wrapped = text()
+    apply()
+    expect(text()).to.equal(wrapped)
+    screen.getByText(t('table_fit_changed'))
+
+    cleanup()
+    view.destroy()
+    setup(documentOf(bare))
+    await open()
+    const start = text().indexOf('\\begin{tabular}')
+    act(() => view.dispatch({ changes: { from: start, insert: '% ' } }))
+    const commented = text()
+    apply()
+    expect(text()).to.equal(commented)
+  })
 })

@@ -87,4 +87,11 @@ describe('compare files: changes in the PDF', function () {
     if (typeof first === 'string') throw new Error(first)
     expect(await markChanges(doc('a'), first.latex)).to.equal('marked')
   })
+
+  it('keeps verbatim blocks containing other begin tags untouched', async function () {
+    const code = (word: string) =>
+      `\\begin{verbatim}\n\\begin{quote}\n${word} code line\n\\end{verbatim}`
+    const { body } = await mark(code('old'), code('new'))
+    expect(body).to.equal(code('new'))
+  })
 })

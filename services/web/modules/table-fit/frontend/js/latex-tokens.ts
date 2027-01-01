@@ -43,16 +43,52 @@ export function* tokens(
     if (verb) {
       type = 'verb'
       name = verb
-      const delimiter = text[end] === '{' ? '}' : text[end]
-      const close = text.indexOf(delimiter, end + 1)
-      const newline = text.indexOf('\n', end)
-      if (close !== -1 && (newline === -1 || close < newline)) end = close + 1
+      if (verb === 'lstinline') {
+        let optStart = end
+        while (optStart < text.length && /\s/.test(text[optStart])) optStart++
+        if (text[optStart] === '[') {
+          let depth = 0
+          for (let i = optStart + 1; i < text.length; i++) {
+            const ch = text[i]
+            if (ch === '\n' && depth === 0) break
+            if (ch === '{') depth++
+            else if (ch === '}' && --depth < 0) break
+            else if (ch === ']' && depth === 0) {
+              end = i + 1
+              break
+            }
+          }
+        }
+        let argStart = end
+        while (argStart < text.length && /\s/.test(text[argStart])) argStart++
+        if (text[argStart] === '{') {
+          let depth = 0
+          for (let i = argStart; i < text.length; i++) {
+            const ch = text[i]
+            if (ch === '{') depth++
+            else if (ch === '}' && --depth === 0) {
+              end = i + 1
+              break
+            }
+          }
+          pattern.lastIndex = end
+          yield { type, name, from: start, to: end }
+          continue
+        }
+        end = argStart
+      }
+      const delimiter = text[end]
+      if (delimiter && delimiter !== '\n') {
+        const close = text.indexOf(delimiter, end + 1)
+        const newline = text.indexOf('\n', end)
+        if (close !== -1 && (newline === -1 || close < newline)) end = close + 1
+      }
     } else if (command === 'tabularnewline' || line) {
       type = 'row'
-      const rest = /^\*?(?:[^\S\n]*\[[^\][\n]*\])?/.exec(
-        text.slice(end, end + 80)
-      )
-      if (line && rest) end += rest[0].length
+      const rest = (
+        line ? /^\*?(?:[^\S\n]*\[[^\][\n]*\])?/ : /^[^\S\n]*\[[^\][\n]*\]/
+      ).exec(text.slice(end, end + 80))
+      if (rest) end += rest[0].length
     } else if (command) {
       type = 'command'
       name = command

@@ -10,9 +10,11 @@ import { folderAt } from '../../../slides-maker/frontend/js/add-slides'
 export function freeName(names: string[], wanted: string) {
   const taken = new Set(names.map(name => name.toLowerCase()))
   const dot = wanted.lastIndexOf('.')
+  const base = dot > 0 ? wanted.slice(0, dot) : wanted
+  const extension = dot > 0 ? wanted.slice(dot) : ''
   let name = wanted
   for (let n = 2; taken.has(name.toLowerCase()); n++) {
-    name = `${wanted.slice(0, dot)}-${n}${wanted.slice(dot)}`
+    name = `${base}-${n}${extension}`
   }
   return name
 }
@@ -21,11 +23,13 @@ export const freeNameAt = (root: Folder, path: string, wanted: string) =>
   freeName(namesIn(folderAt(root, path) ?? undefined), wanted)
 
 /** A name that nobody has, for the moment before the file gets its own */
-export const draftName = (wanted: string) =>
-  wanted.replace(
-    /(\.[a-z]+)$/,
-    `-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}$1`
-  )
+export const draftName = (wanted: string) => {
+  const mark = `-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+  const dot = wanted.lastIndexOf('.')
+  return dot > 0
+    ? `${wanted.slice(0, dot)}${mark}${wanted.slice(dot)}`
+    : `${wanted}${mark}`
+}
 
 /**
  * Adds a new file to the folder at `path` ('' or 'paper/') and returns its
@@ -63,7 +67,8 @@ export async function addFile({
     throw new Error(`file not added: ${response.status}`)
   }
   const taken = namesIn(folder)
-  for (let failures = 0; failures < 3; ) {
+  const most = taken.length + 20
+  for (let failures = 0; failures < 3 && taken.length < most; ) {
     const name = freeName(taken, wanted)
     try {
       await syncRename(projectId, 'doc', data.entity_id, name)

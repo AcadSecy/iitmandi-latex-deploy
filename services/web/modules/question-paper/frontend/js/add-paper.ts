@@ -45,7 +45,8 @@ export async function addPaper(
     throw new Error(`paper not added: ${response.status}`)
   }
   const taken = namesIn(folder)
-  for (let failures = 0; failures < 3; ) {
+  const most = taken.length + 20
+  for (let failures = 0; failures < 3 && taken.length < most; ) {
     const name = freeName(taken)
     try {
       await syncRename(projectId, 'doc', data.entity_id, name)

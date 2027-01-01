@@ -405,7 +405,9 @@ export function latexToTyped(tex: string): string {
         i = text.startsWith('{}', after) ? after + 2 : after
       } else if (name === '\\texthindi' && text[after] === '{') {
         const end = closing(text, after)
-        typed += latexToTyped(text.slice(after + 1, end - 1))
+        typed += latexToTyped(
+          text.slice(after + 1, end === -1 ? text.length : end - 1)
+        )
         i = end === -1 ? text.length : end
       } else if (name === '\\fillin') {
         let answer = ''
@@ -425,7 +427,15 @@ export function latexToTyped(tex: string): string {
       } else if (name === '\\begin') {
         const named = /^\\begin\s*\{([^{}\n]+)\}/.exec(text.slice(i, i + 80))
         const close = named ? `\\end{${named[1]}}` : ''
-        const found = named ? text.indexOf(close, i) : -1
+        let found = named ? text.indexOf(close, i) : -1
+        if (named && !hasVerbatim(named[0])) {
+          for (let at = i + named[0].length; found !== -1; ) {
+            const inner = text.indexOf(named[0], at)
+            if (inner === -1 || inner > found) break
+            at = inner + named[0].length
+            found = text.indexOf(close, found + 1)
+          }
+        }
         const end = found === -1 ? after : found + close.length
         const block = text.slice(i, end)
         typed = typed.replace(/[^\S\n]+$/, '')

@@ -116,6 +116,17 @@ describe('the notes of a document', function () {
     expect(notes).to.deep.equal([])
   })
 
+  it('ignores an unclosed custom note command definition', async function () {
+    const { notes } = await readNotes(
+      files({
+        'main.tex':
+          '\\documentclass{article}\n\\newcommand{\\asha}[1]{\\todo{#1}\n\\begin{document}\n\\asha{x}\n\\end{document}',
+      }),
+      'main.tex'
+    )
+    expect(notes).to.deep.equal([])
+  })
+
   it('knows commands of their own, and whose they are', async function () {
     const notes = (
       await readNotes(

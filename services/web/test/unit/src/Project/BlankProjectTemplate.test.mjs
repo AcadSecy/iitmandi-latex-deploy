@@ -12,9 +12,10 @@ const template = _.template(
     'utf-8'
   )
 )
-const render = logo =>
+const render = (logo, hindi = false) =>
   template({
     logo,
+    hindi,
     project_name: 'Notes',
     user: { first_name: 'A', last_name: 'Student' },
     month: 'December',
@@ -30,5 +31,12 @@ describe('the blank project', () => {
 
   it('has no logo where none is set', () => {
     expect(render(undefined)).not.toContain('includegraphics[')
+  })
+
+  it('loads the font for Hindi only where a name has Hindi letters', () => {
+    expect(render(undefined)).toMatch(
+      /^\\documentclass\{article\}\n\\usepackage\{graphicx\}/
+    )
+    expect(render(undefined, true)).toContain('\\newfontfamily\\devanagarifont')
   })
 })

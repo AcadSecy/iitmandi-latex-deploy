@@ -30,6 +30,10 @@ describe('line fit: reading numbers', function () {
       ['1.6 x 10^-19', '1.6e-19'],
       ['1,6·10⁻¹⁹', '1.6e-19'],
       ['3×10^{8}', '3e8'],
+      ['10^-3', '1e-3'],
+      ['10^{-3}', '1e-3'],
+      ['10⁻³', '1e-3'],
+      ['−10^3', '-1e3'],
       ['1,234.5', '1234.5'],
       ['1.234,5', '1234.5'],
       ['1,23,456', '123456'],
@@ -83,6 +87,10 @@ describe('line fit: reading numbers', function () {
     expect(commasAreUnclear(['1.5', '2'])).to.equal(false)
     expect(usualCommas(['1,234', '1.5'])).to.equal('thousands')
     expect(usualCommas(['1,234', '2,345'])).to.equal('decimal')
+    expect(usualCommas(['1,234.5', '2,000'])).to.equal('thousands')
+    expect(usualCommas(['1,234,567', '2,000'])).to.equal('thousands')
+    expect(usualCommas(['1,234', '1,5'])).to.equal('decimal')
+    expect(usualCommas(['1.234,5', '2,000'])).to.equal('decimal')
   })
 })
 

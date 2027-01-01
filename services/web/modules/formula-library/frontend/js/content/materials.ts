@@ -22,7 +22,7 @@ export const materials: FormulaText[] = [
   {
     id: 'thermal-stress',
     name: 'Thermal stress',
-    tex: r`\Delta L = \alpha L\,\Delta T, \qquad \sigma = E\alpha\,\Delta T`,
+    tex: r`\Delta L = \alpha L\,\Delta T, \qquad |\sigma| = E\alpha\,|\Delta T|`,
     where: r`$\alpha$ is the coefficient of thermal expansion and $\sigma$ the size of the stress when the bar cannot change its length`,
     holds: r`in the elastic range`,
     words: 'thermal expansion, temperature',

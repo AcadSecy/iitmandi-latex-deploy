@@ -44,8 +44,11 @@ export function readProse(plain: string, bodyStart: number) {
     else if (found[0] === '$') close = found
     else continue
     let end = plain.indexOf(close, start)
-    // "\$" inside a formula does not end it
-    while (found === '$' && end > 0 && plain[end - 1] === '\\') {
+    // "\$" inside a formula does not end it, but "\\$" is a line break before $
+    while (found === '$' && end > 0) {
+      let backslashes = 0
+      while (plain[end - 1 - backslashes] === '\\') backslashes++
+      if (backslashes % 2 === 0) break
       end = plain.indexOf(close, end + 1)
     }
     if (end < 0) continue

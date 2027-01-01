@@ -271,11 +271,58 @@ const skipBlanks = (text: string, at: number) => {
   }
 }
 
+type CloseCache = Record<string, { from: number; pos: number }> & {
+  pairs?: Map<number, number>
+}
+
+const makeCloseCache = (): CloseCache => ({
+  '}': { from: 0, pos: -2 },
+  ']': { from: 0, pos: -2 },
+})
+
+function bracePairs(text: string) {
+  const pairs = new Map<number, number>()
+  const stack: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\') i++
+    else if (char === '%') {
+      const end = text.indexOf('\n', i)
+      if (end < 0) break
+      i = end
+    } else if (char === '{') stack.push(i)
+    else if (char === '}' && stack.length > 0) pairs.set(stack.pop()!, i + 1)
+  }
+  return pairs
+}
+
 /** The end (after the closing one) of the group that opens at `at`, or -1 */
-function groupEnd(text: string, at: number, open: string, close: string) {
+function groupEnd(
+  text: string,
+  at: number,
+  open: string,
+  close: string,
+  cache?: CloseCache
+) {
   let depth = 0
   // A group that never closes must not swallow the file
   const limit = Math.min(text.length, at + 40000)
+  if (cache?.pairs && open === '{') {
+    const end = cache.pairs.get(at)
+    return end !== undefined && end <= limit ? end : -1
+  }
+  const entry = cache?.[close]
+  if (entry) {
+    if (
+      entry.pos === -2 ||
+      at < entry.from ||
+      (entry.pos !== -1 && entry.pos < at)
+    ) {
+      entry.from = at
+      entry.pos = text.indexOf(close, at)
+    }
+    if (entry.pos === -1 || entry.pos >= limit) return -1
+  }
   for (let i = at; i < limit; i++) {
     const char = text[i]
     if (char === '\\') i++
@@ -286,10 +333,13 @@ function groupEnd(text: string, at: number, open: string, close: string) {
     } else if (char === open) depth++
     else if (char === close && --depth === 0) return i + 1
     else if (open === '[' && char === '{') {
-      const end = groupEnd(text, i, '{', '}')
+      const end = groupEnd(text, i, '{', '}', cache)
       if (end < 0) return -1
       i = end - 1
     }
+  }
+  if (cache && open === '{' && limit - at > 1000) {
+    cache.pairs = bracePairs(text)
   }
   return -1
 }
@@ -297,7 +347,8 @@ function groupEnd(text: string, at: number, open: string, close: string) {
 class ArgumentReader {
   constructor(
     private text: string,
-    public at: number
+    public at: number,
+    private cache?: CloseCache
   ) {}
 
   star() {
@@ -309,7 +360,7 @@ class ArgumentReader {
   optional(open = '[', close = ']'): string | null {
     const start = skipBlanks(this.text, this.at)
     if (this.text[start] !== open) return null
-    const end = groupEnd(this.text, start, open, close)
+    const end = groupEnd(this.text, start, open, close, this.cache)
     if (end < 0) return null
     this.at = end
     return this.text.slice(start + 1, end - 1)
@@ -318,7 +369,7 @@ class ArgumentReader {
   braced(): string | null {
     const start = skipBlanks(this.text, this.at)
     if (this.text[start] !== '{') return null
-    const end = groupEnd(this.text, start, '{', '}')
+    const end = groupEnd(this.text, start, '{', '}', this.cache)
     if (end < 0) return null
     this.at = end
     return this.text.slice(start + 1, end - 1)
@@ -478,12 +529,22 @@ export const emptyDefinitions = (): Definitions => ({
 
 /** Adds what this file defines: macros, theorem names, kinds of floats */
 export function readDefinitions(text: string, into: Definitions) {
+  const closeCache = makeCloseCache()
+  let lineStart = -1
+  let lineEnd = -1
+  let commentAt = -1
   const command =
     /\\(newcommand|renewcommand|providecommand|DeclareRobustCommand|(?:New|Renew|Provide|Declare)(?:Expandable)?DocumentCommand|def|gdef|newtheorem|declaretheorem|newtcbtheorem|newfloat|DeclareFloatingEnvironment|lstnewenvironment)(?![a-zA-Z@])/g
   for (let match; (match = command.exec(text)); ) {
-    const lineStart = text.lastIndexOf('\n', match.index) + 1
-    if (/(^|[^\\])%/.test(text.slice(lineStart, match.index))) continue
-    const read = new ArgumentReader(text, command.lastIndex)
+    if (match.index > lineEnd) {
+      lineStart = text.lastIndexOf('\n', match.index) + 1
+      lineEnd = text.indexOf('\n', match.index)
+      if (lineEnd < 0) lineEnd = text.length
+      const comment = /(^|[^\\])%/.exec(text.slice(lineStart, lineEnd))
+      commentAt = comment ? lineStart + comment.index + comment[1].length : -1
+    }
+    if (commentAt >= 0 && match.index > commentAt) continue
+    const read = new ArgumentReader(text, command.lastIndex, closeCache)
     const name = match[1]
     read.star()
     if (name === 'newtheorem') {
@@ -593,6 +654,11 @@ export function scanLatex(source: string, definitions: Definitions) {
   }
 
   const scan = (text: string, at: number | null, depth: number) => {
+    const closeCache = makeCloseCache()
+    const noEnd = new Set<string>()
+    const missingMarks = new Set<string>()
+    let lineEnd = -2
+    let noFi = false
     const token = new RegExp(TOKEN.source, TOKEN.flags)
     let inline = false
     let display = false
@@ -645,23 +711,29 @@ export function scanLatex(source: string, definitions: Definitions) {
         continue
       }
 
-      const read = new ArgumentReader(text, token.lastIndex)
+      const read = new ArgumentReader(text, token.lastIndex, closeCache)
       const done = () => {
         token.lastIndex = Math.max(token.lastIndex, read.at)
       }
 
       // Text that is switched off
       if (name === 'iffalse') {
+        if (noFi) continue
         const branch = /\\(?:if[a-zA-Z@]*|fi|else)(?![a-zA-Z@])/g
         branch.lastIndex = token.lastIndex
         let level = 1
+        let sawCloser = false
         for (let next; level > 0 && (next = branch.exec(text)); ) {
-          if (next[0] === '\\fi') level--
-          else if (next[0] === '\\else') {
+          if (next[0] === '\\fi') {
+            sawCloser = true
+            level--
+          } else if (next[0] === '\\else') {
+            sawCloser = true
             if (level === 1) level = 0
           } else if (!NO_FI.test(next[0])) level++
         }
         if (level === 0) token.lastIndex = branch.lastIndex
+        else if (!sawCloser) noFi = true
         continue
       }
 
@@ -671,10 +743,13 @@ export function scanLatex(source: string, definitions: Definitions) {
         if (name === 'mintinline') read.braced()
         const mark = text[read.at]
         if (mark === '{') read.braced()
-        else if (mark) {
+        else if (mark && !missingMarks.has(mark)) {
           const end = text.indexOf(mark, read.at + 1)
-          const line = text.indexOf('\n', read.at)
-          if (end > 0 && (line < 0 || end < line)) read.at = end + 1
+          if (end < 0) missingMarks.add(mark)
+          else {
+            if (lineEnd < read.at) lineEnd = text.indexOf('\n', read.at)
+            if (lineEnd < 0 || end < lineEnd) read.at = end + 1
+          }
         }
         done()
         continue
@@ -740,8 +815,10 @@ export function scanLatex(source: string, definitions: Definitions) {
             })
             push({ type: 'end', env, pos })
           }
+          if (noEnd.has(env)) continue
           const end = text.indexOf(`\\end{${env}}`, token.lastIndex)
           if (end >= 0) token.lastIndex = end + env.length + 6
+          else noEnd.add(env)
           continue
         }
         if (bare === 'thebibliography') {
@@ -968,7 +1045,7 @@ export function scanLatex(source: string, definitions: Definitions) {
         const short = read.optional()
         // The caption's own text is read on for words, references and labels
         done()
-        const caption = new ArgumentReader(text, read.at).braced()
+        const caption = new ArgumentReader(text, read.at, closeCache).braced()
         const plain = plainText(caption ?? short ?? '')
         if (env) push({ type: 'caption-of', env, text: plain, pos })
         else push({ type: 'caption', text: plain, pos })

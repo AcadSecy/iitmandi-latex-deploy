@@ -1,8 +1,8 @@
 import {
   documentBodyStart,
-  maskComments,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
+import { maskLatex } from '../../../submit-check/frontend/js/document-text'
 import type { PreambleNeeds } from '../../../editor-toolbox/frontend/js/preamble-needs'
 import { preambleFor } from '../../../text-converter/frontend/js/insertion'
 
@@ -21,7 +21,7 @@ export function putInReport(
 ): TextChange[] | null {
   const start = documentBodyStart(doc)
   if (start === -1) return null
-  const code = maskComments(doc)
+  const code = maskLatex(doc).text
   if (code.includes(input)) return null
   const body = doc.indexOf('}', start) + 1
   const match = AFTER.exec(code.slice(body))

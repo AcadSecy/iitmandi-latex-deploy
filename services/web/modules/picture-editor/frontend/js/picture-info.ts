@@ -159,7 +159,7 @@ function crc(bytes: Uint8Array) {
 export function withDensity(bytes: ArrayBuffer, density: number): ArrayBuffer {
   const old = new Uint8Array(bytes)
   const view = new DataView(bytes)
-  if (!(density >= 1)) return bytes
+  if (!(density >= 1) || old.length < 4) return bytes
   if (old[0] === 0xff && old[1] === 0xd8) {
     const value = Math.min(65535, Math.round(density))
     const header = new Uint8Array(20)
@@ -168,14 +168,16 @@ export function withDensity(bytes: ArrayBuffer, density: number): ArrayBuffer {
     write.setUint16(12, value)
     write.setUint16(14, value)
     // after the start marker, in place of a header that is there
+    if (old[3] === 0xe0 && old.length < 6) return bytes
     const rest = old[3] === 0xe0 ? 4 + view.getUint16(4) : 2
+    if (rest > old.length) return bytes
     const result = new Uint8Array(2 + 18 + old.length - rest)
     result.set(old.subarray(0, 2))
     result.set(header.subarray(0, 18), 2)
     result.set(old.subarray(rest), 20)
     return result.buffer
   }
-  if (view.getUint32(0) !== 0x89504e47) return bytes
+  if (old.length < 33 || view.getUint32(0) !== 0x89504e47) return bytes
   const chunk = new Uint8Array(21)
   const write = new DataView(chunk.buffer)
   write.setUint32(0, 9)
@@ -188,7 +190,9 @@ export function withDensity(bytes: ArrayBuffer, density: number): ArrayBuffer {
   // after IHDR, which is always first, without the one that is there
   const parts: Uint8Array[] = [old.subarray(0, 33), chunk]
   for (let at = 33; at + 12 <= old.length; ) {
-    const end = at + 12 + view.getUint32(at)
+    const length = view.getUint32(at)
+    const end = at + 12 + length
+    if (end > old.length) return bytes
     if (ascii(view, at + 4, 4) !== 'pHYs') parts.push(old.subarray(at, end))
     at = end
   }

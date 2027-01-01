@@ -376,6 +376,35 @@ describe('line fit: the mathematics', function () {
     ).to.deep.equal({ kind: 'range' })
   })
 
+  it('does not treat real scatter on a large offset or tiny errors as exact', function () {
+    const bigY = fitOf(
+      readings([0, 1, 2, 3], [1e13, 1e13 + 1, 1e13 + 3, 1e13 + 2]),
+      'line'
+    )
+    expect(bigY.isExact).to.equal(false)
+    near(bigY.slope, 0.8, 1e-3)
+    expect(bigY.rSquared).to.be.below(0.9)
+    expect(bigY.slopeError).to.be.above(0)
+
+    const tinyEy = fitOf(
+      readings(
+        [0, 1, 2, 3],
+        [1, 2 + 5e-13, 3 - 4e-13, 4 + 3e-13],
+        [1e-13, 1e-13, 1e-13, 1e-13]
+      ),
+      'line'
+    )
+    expect(tinyEy.isExact).to.equal(false)
+    expect(tinyEy.chiSquared).to.be.above(40)
+    expect(tinyEy.far).to.deep.equal([2])
+
+    const smallSlope = fitOf(
+      readings([0, 1, 2, 3], [1e12, 1e12 + 0.01, 1e12 + 0.02, 1e12 + 0.03]),
+      'line'
+    )
+    expect(smallSlope.slope).to.be.closeTo(0.01, 1e-4)
+  })
+
   describe('readings far from the line', function () {
     it('finds a wrong digit without errors', function () {
       const x = [1, 2, 3, 4, 5, 6, 7, 8]

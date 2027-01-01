@@ -4,6 +4,7 @@ import {
   hasPackage,
   lineChanges,
   maskComments,
+  narrowChanges,
   splitList,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
@@ -61,5 +62,5 @@ export function preambleChanges(
       ? text.slice(0, lineStart) + line + text.slice(lineStart)
       : text.slice(0, at) + '\n' + line + text.slice(at)
   }
-  return lineChanges(doc, text)
+  return narrowChanges(doc, lineChanges(doc, text))
 }

@@ -143,6 +143,8 @@ export function atomsOf(text: string): Atom[] | null {
 }
 
 const OPENS = /\\(begin|end)\s*\{([^{}]*)\}/g
+const LITERAL_PLACE =
+  /^(?:verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|comment|filecontents|tcblisting|alltt)\*?$/
 const STARTS_TEXT = new RegExp(
   `^\\s*(?:[^\\\\\\s%&]|\\\\(?:[%&_#$'"\`^~=.(]|(?:${[
     ...Object.keys(INSIDE),
@@ -159,6 +161,7 @@ export function plainParagraphs(text: string): Paragraph[] {
   const code = maskComments(text)
   const result: Paragraph[] = []
   const places = ['document']
+  let literal: string | null = null
   let depth = 0
   let isFormula = false
   let open: { from: number; to: number } | null = null
@@ -178,7 +181,9 @@ export function plainParagraphs(text: string): Paragraph[] {
     const newline = text.indexOf('\n', at)
     const end = newline === -1 ? text.length : newline
     const line = code.slice(at, end)
+    const startedLiteral = literal !== null
     const isPlain =
+      !startedLiteral &&
       depth === 0 &&
       !isFormula &&
       TEXT_PLACES.has(places[places.length - 1].replace(/\*$/, '')) &&
@@ -188,16 +193,27 @@ export function plainParagraphs(text: string): Paragraph[] {
       !/\\(?:begin|end)\s*\{|\\\[|\\\]|\$\$/.test(line)
     if (!isPlain || /^\s*\\item(?![a-zA-Z])/.test(line)) flush()
     for (const [, command, name] of line.matchAll(OPENS)) {
-      if (command === 'begin') places.push(name)
-      else if (places.length > 1) places.pop()
+      if (literal !== null) {
+        if (command === 'end' && name === literal) {
+          literal = null
+          if (places.length > 1) places.pop()
+        }
+        continue
+      }
+      if (command === 'begin') {
+        places.push(name)
+        if (LITERAL_PLACE.test(name)) literal = name
+      } else if (places.length > 1) places.pop()
       else return result
     }
-    for (const [token] of line.matchAll(/\\[^]|\$\$|[{}]/g)) {
-      if (token === '{') depth++
-      else if (token === '}') depth--
-      else if (token === '\\[') isFormula = true
-      else if (token === '\\]') isFormula = false
-      else if (token === '$$') isFormula = !isFormula
+    if (!startedLiteral && literal === null) {
+      for (const [token] of line.matchAll(/\\[^]|\$\$|[{}]/g)) {
+        if (token === '{') depth++
+        else if (token === '}') depth--
+        else if (token === '\\[') isFormula = true
+        else if (token === '\\]') isFormula = false
+        else if (token === '$$') isFormula = !isFormula
+      }
     }
     if (isPlain) {
       // a group may go on in the next lines
@@ -207,7 +223,12 @@ export function plainParagraphs(text: string): Paragraph[] {
         open = null
       }
     }
-    if (/\\end\s*\{document\}/.test(line)) break
+    if (
+      literal === null &&
+      !startedLiteral &&
+      /\\end\s*\{document\}/.test(line)
+    )
+      break
     at = end + 1
   }
   flush()

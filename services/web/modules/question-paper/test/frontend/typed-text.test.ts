@@ -93,4 +93,14 @@ describe('question paper: typed text', function () {
     expect(blankLength('photosynthesis')).to.be.greaterThan(blankLength('a'))
     expect(blankLength('x'.repeat(400))).to.equal(14)
   })
+
+  it('keeps all letters of an unclosed \\texthindi command', function () {
+    expect(latexToTyped('\\texthindi{नमस्ते')).to.equal('नमस्ते')
+  })
+
+  it('keeps nested environments whole when reading back LaTeX', function () {
+    const nested =
+      '\\begin{itemize}\n\\item A\n\\begin{itemize}\n\\item B\n\\end{itemize}\n\\item C\n\\end{itemize}'
+    expect(latexToTyped(nested)).to.equal(nested)
+  })
 })

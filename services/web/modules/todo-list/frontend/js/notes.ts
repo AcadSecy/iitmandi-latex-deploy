@@ -151,7 +151,9 @@ export function ownNoteCommands(texts: Iterable<string>) {
     )) {
       const name = match[1] ?? match[2]
       const start = match.index + match[0].length
-      const body = text.slice(start + 1, groupEnd(text, start) - 1)
+      const end = groupEnd(text, start)
+      if (end < 0) continue
+      const body = text.slice(start + 1, end - 1)
       if (
         !/\\(?:todo|fx(?:note|warning|error|fatal))(?![a-zA-Z])/.test(body) ||
         !/#\d/.test(body)

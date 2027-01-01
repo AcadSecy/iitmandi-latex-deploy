@@ -361,6 +361,39 @@ describe('boxes and theorems: around a selection', function () {
     expect(trimmed('  ab \n', 0, 6)).to.deep.equal({ from: 2, to: 4 })
     expect(trimmed('  ', 0, 2)).to.deep.equal({ from: 0, to: 0 })
   })
+
+  it('uses only letters when more than 26 names are taken', function () {
+    const taken = Array.from(
+      { length: 27 },
+      (_, i) =>
+        `\\newcommand{\\theorem${i === 0 ? '' : String.fromCharCode(97 + i - 1)}}{}`
+    ).join('\n')
+    const doc = `\\documentclass{article}\n${taken}\n\\begin{document}\nHi\n\\end{document}\n`
+    const plan = planBox(
+      {
+        kind: kindOf('theorem'),
+        title: 'T',
+        body: 'X',
+        numbering: 'own',
+        label: 'thm:x',
+        needsFrame: false,
+      },
+      readBoxes(doc, [doc])
+    )
+    expect(plan.env).to.match(/^[a-z]+$/)
+    expect(plan.env).to.equal('theoremaa')
+  })
+
+  it('keeps preamble changes before \\begin{document} on a single-line document', function () {
+    const doc = '\\documentclass{article}\\begin{document}Hello\\end{document}'
+    const changes = preambleFor(doc, {
+      packages: ['amsthm'],
+      definitions: ['\\newtheorem{theorem}{Theorem}'],
+    })
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes).to.have.length(1)
+    expect(changes[0].to).to.be.at.most(bodyStart)
+  })
 })
 
 describe('boxes and theorems: preview', function () {
@@ -395,5 +428,17 @@ describe('boxes and theorems: preview', function () {
     ]) {
       expect(() => previewPieces(text)).to.not.throw()
     }
+  })
+
+  it('keeps preamble changes before \\begin{document} on a single-line document', function () {
+    const doc =
+      '\\documentclass{article}\\begin{document}Hello world\\end{document}\n'
+    const changes = preambleFor(doc, {
+      packages: ['amsthm'],
+      definitions: ['\\newtheorem{thm}{Theorem}'],
+    })
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes.length).to.be.greaterThan(0)
+    expect(changes.every(change => change.to <= bodyStart)).to.equal(true)
   })
 })

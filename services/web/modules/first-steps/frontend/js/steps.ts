@@ -41,13 +41,74 @@ export type Reading = {
 
 const HEADING =
   /\\(?:chapter|section|subsection|subsubsection|frametitle)\*?(?![a-zA-Z])/g
-const MATH =
-  /\\begin\s*\{(equation|align|gather|multline|eqnarray|displaymath|math)(\*?)\}([^]*?)\\end\s*\{\1\2\}|\\\[([^]*?)\\\]|\\\(([^]*?)\\\)|\$\$([^$]+)\$\$|(?<!\\)\$((?:[^$\\]|\\[^])+)\$/g
-const LIST =
-  /\\begin\s*\{(itemize|enumerate|description)\}([^]*?)\\end\s*\{\1\}/g
+const MATH_OPEN =
+  /\\begin\s*\{((?:equation|align|gather|multline|eqnarray|displaymath|math)\*?)\}|\\\[|\\\((?![\\])|\$\$|(?<!\\)\$/g
+const LIST_OPEN = /\\begin\s*\{(itemize|enumerate|description)\}/g
 const PICTURE = /\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g
 const LABEL = /\\label\s*\{([^{}]+)\}/g
 const REFERENCE = /\\(?:eq|auto|c|C|page|v|name)?ref\*?\s*\{([^{}]+)\}/g
+
+function findBodies(text: string, open: RegExp, isMath = false): string[] {
+  const found: string[] = []
+  const noEnd = new Set<string>()
+  const re = new RegExp(open)
+  for (let match; (match = re.exec(text)); ) {
+    const start = re.lastIndex
+    if (match[1]) {
+      const name = match[1]
+      if (noEnd.has(name)) continue
+      const endRe = new RegExp(
+        `\\\\end\\s*\\{${name.replace(/\*/g, '\\*')}\\}`,
+        'g'
+      )
+      endRe.lastIndex = start
+      const end = endRe.exec(text)
+      if (!end) {
+        noEnd.add(name)
+        continue
+      }
+      found.push(text.slice(start, end.index))
+      re.lastIndex = end.index + end[0].length
+    } else if (isMath && (match[0] === '\\[' || match[0] === '\\(')) {
+      const close = match[0] === '\\[' ? '\\]' : '\\)'
+      if (noEnd.has(close)) continue
+      const end = text.indexOf(close, start)
+      if (end < 0) {
+        noEnd.add(close)
+        continue
+      }
+      found.push(text.slice(start, end))
+      re.lastIndex = end + close.length
+    } else if (isMath && match[0] === '$$') {
+      if (noEnd.has('$$')) continue
+      const end = text.indexOf('$$', start)
+      if (end < 0) {
+        noEnd.add('$$')
+        continue
+      }
+      const inside = text.slice(start, end)
+      if (inside && !inside.includes('$')) {
+        found.push(inside)
+        re.lastIndex = end + 2
+      }
+    } else if (isMath && match[0] === '$') {
+      if (noEnd.has('$')) continue
+      let i = start
+      while (i < text.length) {
+        if (text[i] === '\\') i += 2
+        else if (text[i] === '$') break
+        else i++
+      }
+      if (i >= text.length) {
+        noEnd.add('$')
+        continue
+      }
+      if (i > start) found.push(text.slice(start, i))
+      re.lastIndex = i + 1
+    }
+  }
+  return found
+}
 
 const squeeze = (text: string) => text.replace(/\s+/g, '')
 
@@ -67,6 +128,7 @@ export function readText(text: string): Reading {
   const body = scan.slice(bodyStart)
   const title = titlePlace(text)
   const labels = Array.from(body.matchAll(LABEL), ([, name]) => name.trim())
+  const labelSet = new Set(labels)
   return {
     isMain: /\\documentclass(?![a-zA-Z])/.test(scan),
     isEmpty: scan.trim() === '',
@@ -75,14 +137,11 @@ export function readText(text: string): Reading {
       const group = readGroup(body, match.index + match[0].length)
       return group ? body.slice(group.start, group.end).trim() : ''
     }).filter(heading => /[\p{L}\p{M}\p{N}]{2}/u.test(heading)),
-    formulas: Array.from(body.matchAll(MATH), match =>
-      squeeze(match.slice(3).find(Boolean) ?? '').replace(
-        /\\label\{[^{}]*\}/g,
-        ''
-      )
-    ).filter(formula => formula.length > 1),
+    formulas: findBodies(body, MATH_OPEN, true)
+      .map(raw => squeeze(raw).replace(/\\label\{[^{}]*\}/g, ''))
+      .filter(formula => formula.length > 1),
     lists: [
-      ...Array.from(body.matchAll(LIST), match => match[2])
+      ...findBodies(body, LIST_OPEN)
         .filter(list =>
           /\\item(?![a-zA-Z])\s*(?:\[[^\]]*\]\s*)?(?!\\item)\S/.test(list)
         )
@@ -92,7 +151,7 @@ export function readText(text: string): Reading {
     labels,
     references: Array.from(body.matchAll(REFERENCE), ([, name]) =>
       name.trim()
-    ).filter(name => labels.includes(name)),
+    ).filter(name => labelSet.has(name)),
   }
 }
 

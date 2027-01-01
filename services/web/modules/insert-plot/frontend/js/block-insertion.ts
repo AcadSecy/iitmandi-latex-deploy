@@ -2,6 +2,7 @@ import {
   documentBodyStart,
   ensurePackage,
   lineChanges,
+  narrowChanges,
   readPageSetup,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
@@ -33,12 +34,15 @@ export function packageChanges(
   extraLines: string[] = []
 ): TextChange[] {
   const changes = lineChanges(doc, ensurePackage(doc, pkg, alternatives))
-  if (extraLines.length === 0) return changes
   const line = `\\usepackage{${pkg}}`
-  return changes.map(change => ({
-    ...change,
-    insert: change.insert.replace(line, [line, ...extraLines].join('\n')),
-  }))
+  const withExtra =
+    extraLines.length === 0
+      ? changes
+      : changes.map(change => ({
+          ...change,
+          insert: change.insert.replace(line, [line, ...extraLines].join('\n')),
+        }))
+  return narrowChanges(doc, withExtra)
 }
 
 /**

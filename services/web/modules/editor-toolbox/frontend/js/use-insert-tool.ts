@@ -93,7 +93,7 @@ export function useInsertTool({
     (code: string, needs: PreambleNeeds = {}) => {
       const doc = view.state.doc.toString()
       const { to } = view.state.selection.main
-      const inMath = afterMath(view.state, to) !== to
+      const inMath = tool === 'matrix-tools' && afterMath(view.state, to) !== to
       const { changes, cursor } = blockInsertion(
         doc,
         inMath ? to : freePlace(view.state, to),

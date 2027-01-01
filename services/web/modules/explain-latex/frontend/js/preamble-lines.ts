@@ -247,7 +247,7 @@ export function textToSearch(files: Map<string, string>) {
     .filter(([path]) => /\.(?:tex|ltx|rnw|sty|cls|tikz|pgf)$/i.test(path))
     .map(([, text]) =>
       maskComments(text).replace(
-        /\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\])?\s*\{[^{}]*\}/g,
+        /\\(?:usepackage|RequirePackage)\s*(?:\[(?:[^[\]{}]|\{[^{}]*\})*\])?\s*\{[^{}]*\}/g,
         ''
       )
     )

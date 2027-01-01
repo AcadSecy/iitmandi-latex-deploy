@@ -1,5 +1,8 @@
 \documentclass{article}
-\usepackage{graphicx} % Required for inserting images
+<% if (hindi) { %>\usepackage{polyglossia} % Hindi, with the XeLaTeX compiler
+\setotherlanguage{hindi}
+\newfontfamily\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}
+<% } %>\usepackage{graphicx} % Required for inserting images
 
 \title{<%= project_name %>}
 \author{<%= user.first_name %> <%= user.last_name %>}

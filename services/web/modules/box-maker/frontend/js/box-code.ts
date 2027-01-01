@@ -3,6 +3,7 @@ import {
   ensurePackage,
   lineChanges,
   maskComments,
+  narrowChanges,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
 import {
@@ -90,10 +91,20 @@ export function usualNumbering(project: ProjectBoxes): Numbering {
   return project.hasChapters || project.hasSections ? 'section' : 'own'
 }
 
+function letterSuffix(index: number): string {
+  let value = index
+  let suffix = ''
+  do {
+    suffix = String.fromCharCode(97 + (value % 26)) + suffix
+    value = Math.floor(value / 26) - 1
+  } while (value >= 0)
+  return suffix
+}
+
 function freeName(name: string, { environments, names }: ProjectBoxes) {
   let free = name
   for (let i = 0; environments.has(free) || names.has(free); i++) {
-    free = `${name}${String.fromCharCode(97 + i)}`
+    free = `${name}${letterSuffix(i)}`
   }
   return free
 }
@@ -358,7 +369,7 @@ export function preambleFor(
       ? text.slice(0, lineStart) + lines + text.slice(lineStart)
       : `${text.slice(0, at)}\n${lines}${text.slice(at)}`
   }
-  return lineChanges(doc, text)
+  return narrowChanges(doc, lineChanges(doc, text))
 }
 
 /** The changes that put `code` in the place of a part of the text */

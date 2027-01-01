@@ -212,7 +212,7 @@ export const calculus: FormulaText[] = [
     name: 'Integral of one over a square root',
     tex: r`\int \frac{dx}{\sqrt{x^2 \pm a^2}} = \ln\left|x + \sqrt{x^2 \pm a^2}\right| + C`,
     where: r`$C$ is a constant`,
-    holds: r`where the root is real and not zero`,
+    holds: r`for $a \neq 0$ where the root is real and not zero`,
     words: 'standard integral, sinh inverse, cosh inverse',
   },
   {

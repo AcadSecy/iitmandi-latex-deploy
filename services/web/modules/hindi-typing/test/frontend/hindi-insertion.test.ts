@@ -148,6 +148,9 @@ describe('Hindi in LaTeX', function () {
       '\\begin{center}\\texthindi{एक}¦ a'
     )
     expect(insert('\\sec¦tion{a}', 'एक')).to.contain('\\section ')
+    expect(insert('Hello \\\\sec¦tion{Title}', 'एक')).to.equal(
+      'Hello \\\\sec \\texthindi{एक}¦ tion{Title}'
+    )
   })
 
   it('breaks long paragraphs into short lines', function () {
@@ -243,5 +246,26 @@ describe('Hindi in the preamble', function () {
     expect(compilerState('pdflatex', '% !TEX program = xelatex\n')).to.equal(
       'yes'
     )
+    const start = performance.now()
+    expect(compilerState('pdflatex', ' \n'.repeat(100_000))).to.equal(
+      'switches'
+    )
+    expect(performance.now() - start).to.be.below(1000)
+  })
+
+  it('handles repeated unclosed package options quickly', function () {
+    const start = performance.now()
+    const bad = '\\usepackage['.repeat(40_000)
+    expect(linesForHindi(bad)).to.have.length(3)
+    expect(wholePreamble({ read: () => null }, 'main.tex', bad)).to.equal(bad)
+    expect(performance.now() - start).to.be.below(1000)
+  })
+
+  it('keeps a newline before the next preamble command on a single-line preamble', function () {
+    const doc =
+      '\\documentclass{article}\\usepackage{amsmath}\\begin{document}\nHi\n\\end{document}\n'
+    const after = apply(doc, hindiSetupChanges(doc))
+    expect(after).to.not.match(/Noto Serif Devanagari\}\\usepackage/)
+    expect(after).to.include('Noto Serif Devanagari}\n\\usepackage{amsmath}')
   })
 })

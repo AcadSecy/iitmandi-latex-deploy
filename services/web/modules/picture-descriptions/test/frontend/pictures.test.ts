@@ -114,4 +114,13 @@ describe('the pictures of a document', function () {
       )
     ).to.deep.equal(['Time in s', 'Heat', 'Oven'])
   })
+
+  it('stays fast when a drawing has many node keywords without braces', function () {
+    const start = performance.now()
+    expect(wordsInDrawing('node a '.repeat(40_000))).to.deep.equal([])
+    expect(
+      wordsInDrawing('node a; '.repeat(40_000) + 'node {End}')
+    ).to.deep.equal(['End'])
+    expect(performance.now() - start).to.be.below(1000)
+  })
 })

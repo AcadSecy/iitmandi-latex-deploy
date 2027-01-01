@@ -268,4 +268,12 @@ describe('explain this LaTeX: the preamble', function () {
       expect(duplicateRange(text, line), shared).to.equal(null)
     }
   })
+
+  it('strips repeated unclosed package options quickly', function () {
+    const start = performance.now()
+    expect(
+      textToSearch(new Map([['main.tex', '\\usepackage['.repeat(40_000)]]))
+    ).to.have.length.greaterThan(0)
+    expect(performance.now() - start).to.be.below(1000)
+  })
 })

@@ -47,6 +47,15 @@ describe('flat drawing of a formula', function () {
     ])
   })
 
+  it('converts relative path commands used by MathJax arrows', function () {
+    const drawing = flatDrawing(
+      svgOf('<path d="M10 20l5-10h10v-5q2 2 4 0c1 1 2 1 3 0z"/>')
+    )
+    expect(paths(drawing)).to.deep.equal([
+      'M10 20L15 10L25 10L25 5Q27 7 29 5C30 6 31 6 32 5Z',
+    ])
+  })
+
   it('cuts the long part of a bracket to its length', function () {
     const drawing = flatDrawing(
       svgOf(
@@ -168,6 +177,27 @@ describe('flat drawing of a formula', function () {
     it('says which letters have no shape', async function () {
       const math = await running.MathJax.tex2svgPromise('\\text{日本}x')
       expect(flatDrawing(math.querySelector('svg')!)!.letters).to.equal('日本')
+    })
+
+    it('draws cancelto arrows with relative path commands', async function () {
+      this.timeout(30000)
+      const math = await running.MathJax.tex2svgPromise('\\cancelto{0}{x}', {
+        display: true,
+        em: 16,
+        ex: 8,
+        containerWidth: 1e6,
+      })
+      const drawing = flatDrawing(math.querySelector('svg')!)!
+      expect(drawing.shapes.filter(({ tag }) => tag === 'path')).to.have.length(
+        3
+      )
+      const file = svgFile(drawing, LOOK, '\\cancelto{0}{x}')
+      expect(file).to.not.match(/currentColor|href|NaN|class=|undefined/)
+      expect(
+        new DOMParser()
+          .parseFromString(file, 'image/svg+xml')
+          .querySelector('parsererror')
+      ).to.equal(null)
     })
   })
 })

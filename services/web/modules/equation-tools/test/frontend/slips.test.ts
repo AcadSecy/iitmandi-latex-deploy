@@ -69,6 +69,7 @@ describe('findSlips', function () {
   it('leaves alone what is right', function () {
     for (const body of [
       r`\sin x + \cos^2 x = \operatorname{sinc} x`,
+      'sech(x) + sinc(x) + arcsinh(x) + arccosh(x) + arctanh(x)',
       'E = mc^2',
       'PV = nRT',
       'A^* B^{*} x*',

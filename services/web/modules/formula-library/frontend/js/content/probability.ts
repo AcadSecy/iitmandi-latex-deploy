@@ -141,7 +141,7 @@ export const probability: FormulaText[] = [
     name: 'Central limit theorem',
     tex: r`\frac{\bar{X}_n - \mu}{\sigma/\sqrt{n}} \;\longrightarrow\; N(0, 1) \quad \text{as } n \to \infty`,
     where: r`$\bar{X}_n$ is the mean of $n$ independent values with the same distribution and $N(0, 1)$ is the standard normal distribution`,
-    holds: r`when the variance $\sigma^2$ is finite`,
+    holds: r`when the variance $\sigma^2$ is finite and positive`,
     words: 'clt, normal approximation',
   },
   {
@@ -187,7 +187,7 @@ export const probability: FormulaText[] = [
     name: 'Chebyshev inequality',
     tex: r`P\bigl(|X - \mu| \ge k\sigma\bigr) \le \frac{1}{k^2}`,
     where: r`$\mu$ is the mean and $\sigma$ the standard deviation of $X$`,
-    holds: r`for every $k > 0$ when the variance is finite`,
+    holds: r`for every $k > 0$ when the variance is finite and positive`,
     words: 'tchebycheff, bound',
   },
   {
