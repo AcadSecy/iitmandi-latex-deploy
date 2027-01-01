@@ -1121,6 +1121,8 @@
   "slides_maker_large_tables_plural": "__count__ tables are too large for a slide.",
   "slides_maker_last_words": "Words on the last slide",
   "slides_maker_later": "Later",
+  "slides_maker_left_code": "__count__ algorithm or code listing is not here. Slides have little room for code.",
+  "slides_maker_left_code_plural": "__count__ algorithms or code listings are not here. Slides have little room for code.",
   "slides_maker_length": "Length of the talk",
   "slides_maker_little": "There is little text here to make slides from. The file will have a title slide and an end slide for you to fill in between.",
   "slides_maker_look_first": "Look at the file first",
