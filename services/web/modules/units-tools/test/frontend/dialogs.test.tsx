@@ -211,6 +211,22 @@ describe('units-tools dialogs', function () {
       expect(submit().text).to.contain('{9.8 +- 0.1}')
     })
 
+    it('changes the number with the unit of the result', function () {
+      const { screen, formula, cell, submit } = open()
+      type(formula, 'R = U/I')
+      type(cell('U', 'units_value'), '5.02 +- 0.05 V')
+      type(cell('I', 'units_value'), '210 +- 5 mA')
+      const unit = screen.getByLabelText(t('units_result_unit'))
+      type(unit, 'ohm')
+      expect(submit().text).to.contain('{23.9 +- 0.6}{\\ohm}')
+      screen.getByText(t('units_result_changed', { from: 'V mA⁻¹', to: 'Ω' }))
+      type(unit, 'kg')
+      screen.getByText(t('units_result_differs', { from: 'V mA⁻¹', to: 'kg' }))
+      type(formula, 'sin(x)')
+      type(cell('x', 'units_value'), '45')
+      screen.getByText(t('units_bare_degrees', { name: 'x' }))
+    })
+
     it('keeps the values when it is opened again', function () {
       const first = open()
       fireEvent.click(

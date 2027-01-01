@@ -56,9 +56,17 @@ const FUNCTIONS: Record<string, FunctionName> = {
   // as on a calculator
   log: 'log10',
   log10: 'log10',
+  log_10: 'log10',
   lg: 'log10',
   sqrt: 'sqrt',
   abs: 'abs',
+}
+
+// sin⁻¹(x) is the angle, and not 1/sin(x)
+const INVERSE: Partial<Record<FunctionName, FunctionName>> = {
+  sin: 'asin',
+  cos: 'acos',
+  tan: 'atan',
 }
 
 const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹⁻'
@@ -75,8 +83,9 @@ const normal = (text: string) =>
     .replace(/[×·⋅✕]/g, '*')
     .replace(/÷/g, '/')
     .replace(/\*\*/g, '^')
-    .replace(/√/g, 'sqrt')
-    .replace(/π/g, 'pi')
+    // with spaces: 2π√L is no name pisqrtL
+    .replace(/√/g, ' sqrt ')
+    .replace(/π/g, ' pi ')
     .replace(/[[{]/g, '(')
     .replace(/[\]}]/g, ')')
 
@@ -152,6 +161,13 @@ export function parseFormula(typed: string): Formula {
         const type = tokens[at++].text === '*' ? 'product' : 'quotient'
         left = { type, a: left, b: signed() }
       } else if (startsFactor()) {
+        // 3.2.1 and 1 000 are slips, and no products
+        if (tokens[at].kind === 'number' && tokens[at - 1].kind === 'number') {
+          throw new FormulaError({
+            kind: 'number',
+            text: `${tokens[at - 1].text} ${tokens[at].text}`,
+          })
+        }
         // 2 L, 4 pi and 2(a + b)
         left = { type: 'product', a: left, b: power() }
       } else return left
@@ -209,10 +225,21 @@ export function parseFormula(typed: string): Formula {
         let raised: Expression | null = null
         if (isSign('^')) {
           at++
-          raised = isSign('(') ? inBrackets() : atom()
+          if (isSign('-')) {
+            at++
+            raised = { type: 'minus', of: atom() }
+          } else raised = isSign('(') ? inBrackets() : atom()
         }
         if (!isSign('(')) {
           throw new FormulaError({ kind: 'function', text: token.text })
+        }
+        if (raised?.type === 'minus') {
+          const { of } = raised
+          const inverse = INVERSE[name]
+          if (!inverse || of.type !== 'number' || of.value !== 1) {
+            throw new FormulaError({ kind: 'sign', text: '^-' })
+          }
+          return { type: 'function', name: inverse, of: inBrackets() }
         }
         const call: Expression = { type: 'function', name, of: inBrackets() }
         return raised ? { type: 'power', a: call, b: raised } : call

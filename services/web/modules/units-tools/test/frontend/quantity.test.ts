@@ -126,6 +126,20 @@ describe('numbers with units', function () {
       ['angstrom', 'Å'],
       ['ms', 'ms'],
       ['T', 'T'],
+      // two symbols without a space
+      ['Nm', 'N m'],
+      ['kNm', 'kN m'],
+      ['Nm^2/kg^2', 'N m^2 kg^-2'],
+      ['J/Nm^2', 'J N^-1 m^-2'],
+      ['mAh', 'mA h'],
+      ['Js', 'J s'],
+      ['Pas', 'Pa s'],
+      ['nm', 'nm'],
+      ['mV', 'mV'],
+      ['Wh', 'Wh'],
+      ['mm Hg', 'mmHg'],
+      ['cc', 'cm^3'],
+      ['rev/min', 'rev min^-1'],
     ]) {
       expect(unit(typed), typed).to.equal(expected)
     }
@@ -157,6 +171,11 @@ describe('numbers with units', function () {
       { kind: 'slash', below: 'mol' },
     ])
     expect(read('8.314 J/mol/K').notes).to.deep.equal([])
+    expect(read('9.8 ms-2').notes).to.deep.equal([
+      { kind: 'milli', typed: 'ms^-2', apart: 'm s^-2' },
+    ])
+    expect(read('9.8 m s-2').notes).to.deep.equal([])
+    expect(read('5 V/ms').notes).to.deep.equal([])
     expect(read('25 C').notes).to.deep.equal([{ kind: 'coulomb' }])
     expect(read('3 apples').notes).to.deep.equal([
       { kind: 'unknown', typed: 'apples' },

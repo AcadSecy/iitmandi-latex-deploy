@@ -59,6 +59,23 @@ describe('formulas', function () {
     expect(value('ln(e^2)')).to.be.closeTo(2, 1e-12)
     expect(value('sin^2(x) + cos^2(x)')).to.be.closeTo(1, 1e-12)
     expect(value('2π')).to.be.closeTo(6.283185, 1e-6)
+    expect(value('log_10(100)')).to.be.closeTo(2, 1e-12)
+  })
+
+  it('takes the signs of a copied formula apart', function () {
+    expect(parseFormula('T = 2π√(L/g)').names).to.deep.equal(['L', 'g'])
+    expect(parseFormula('A = πd²/4').names).to.deep.equal(['d'])
+    expect(value('2π√(x+2)')).to.be.closeTo(4 * Math.PI, 1e-12)
+    expect(value('πx²/4')).to.be.closeTo(Math.PI, 1e-12)
+  })
+
+  it('reads sin⁻¹ as the angle', function () {
+    for (const text of ['sin⁻¹(x/4)', 'sin^-1(x/4)', 'sin^(-1)(x/4)']) {
+      expect(value(text), text).to.be.closeTo(Math.PI / 6, 1e-12)
+    }
+    expect(value('1/sin(x)')).to.be.closeTo(1 / Math.sin(2), 1e-12)
+    expect(problem('ln^-1(x)')).to.equal('sign')
+    expect(problem('sin^-2(x)')).to.equal('sign')
   })
 
   it('finds the quantities and the name of the result', function () {
@@ -82,6 +99,8 @@ describe('formulas', function () {
       ['= x', 'left'],
       ['a = b = c', 'sign'],
       ['1e999', 'number'],
+      ['3.2.1*x', 'number'],
+      ['1 000*x', 'number'],
       ['x'.repeat(401), 'long'],
       ['constructor(x)', null],
     ] as const) {

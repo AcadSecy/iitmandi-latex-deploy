@@ -74,6 +74,27 @@ export function isLiteral(doc: string, at: number) {
   return false
 }
 
+// A part that opens and closes the same math can go without breaking it
+const isWholeMath = (text: string) => {
+  const plain = text.replace(/\\[^[\]()a-zA-Z]/g, '')
+  const count = (pattern: RegExp) => plain.match(pattern)?.length ?? 0
+  return (
+    count(/\$/g) % 2 === 0 &&
+    count(/\\[[(]/g) === count(/\\[\])]/g) &&
+    count(/\\begin\s*\{/g) === count(/\\end\s*\{/g)
+  )
+}
+
+/** Whether the selection, or the cursor, is in a formula */
+export function isInFormula(state: EditorState) {
+  const { from, to } = state.selection.main
+  return (
+    afterMath(state, to) !== to ||
+    // a $ inside \ce{...} ends the formula too early for the parser
+    (afterMath(state, from) !== from && isWholeMath(state.sliceDoc(from, to)))
+  )
+}
+
 /**
  * The one change that puts the code at the cursor of the state. It takes the
  * place of the selection when that is still the text that the dialog started
@@ -87,12 +108,11 @@ export function placeCode(
   const doc = state.doc.toString()
   const { from, to } = state.selection.main
   const loading = loadingChanges(doc, packages)
-  const isInMath = afterMath(state, to) !== to
   const replaces =
     started !== '' &&
     state.sliceDoc(from, to) === started &&
-    afterMath(state, from) === from &&
-    !isInMath
+    isWholeMath(started) &&
+    (isInline || !isInFormula(state))
   const inBody = (at: number) =>
     blockInsertion(doc, at, text).changes[0].from === at && !isLiteral(doc, at)
 

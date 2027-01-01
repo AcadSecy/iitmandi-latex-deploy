@@ -48,6 +48,25 @@ describe('putting code at the cursor', function () {
     )
   })
 
+  it('takes the place of a part of a formula, and not of half a one', function () {
+    for (const ce of ['\\ce{A -> B}', '\\ce{A ->[80\\,$^{\\circ}$C] B}']) {
+      const equation = (inside: string) =>
+        main(
+          `\\begin{equation}\n    ${inside}\n    \\label{x}\n\\end{equation}`
+        )
+      expect(put(equation(`«${ce}»`), { packages: [] })).to.equal(
+        equation('XX¦')
+      )
+    }
+    expect(put(main('$v = «5 m/s»$'), { packages: [] })).to.equal(
+      main('$v = XX¦$')
+    )
+    // the dollar sign of a formula stays
+    expect(put(main('at «$v = 5» m$'), { packages: [] })).to.equal(
+      main('at $v = 5XX¦ m$')
+    )
+  })
+
   it('leaves a selection that has changed since', function () {
     expect(put(main('It is «5 mm» long.'), {}, '6 mm')).to.equal(
       loaded('It is 5 mmXX¦ long.')

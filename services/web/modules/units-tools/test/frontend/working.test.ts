@@ -3,12 +3,15 @@ import { startMathJax } from '../../../latex-practice/test/frontend/helpers/math
 import { Digits } from '../../../line-fit/frontend/js/lab-numbers'
 import { parseFormula } from '../../frontend/js/expression'
 import {
+  bareDegrees,
   mixedSizes,
   readRow,
   ReadRow,
+  resultRatio,
   Row,
   spreadRow,
   unitOfResult,
+  unitRatio,
 } from '../../frontend/js/measured-rows'
 import { propagate } from '../../frontend/js/propagation'
 import { parseUnit, typedUnit, Unit } from '../../frontend/js/unit-names'
@@ -118,6 +121,10 @@ describe('the rows of measured values', function () {
     expect(spreadRow(row('4.70 +- 0.05 mm'))).to.deep.equal(
       row('4.70', '0.05', 'mm')
     )
+    expect(spreadRow(row('5.0 ± 2 % V'))).to.deep.equal(row('5.0', '2 %', 'V'))
+    expect(spreadRow(row('5.0 +- 2%', '', 'V'))).to.deep.equal(
+      row('5.0', '2%', 'V')
+    )
     expect(spreadRow(row('4.70(5) mm'))).to.deep.equal(
       row('4.70', '0.05', 'mm')
     )
@@ -183,6 +190,77 @@ describe('the unit of the result', function () {
     expect(resultUnit('U/I + R', { U: 'mV', I: 'A', R: 'ohm' })).to.equal(
       'clash'
     )
+  })
+  it('tells how many of one unit another is', function () {
+    for (const [from, to, ratio] of [
+      ['V mA^-1', 'ohm', 1000],
+      ['cm s^-2', 'm/s^2', 0.01],
+      ['kg m^2 s^-2', 'J', 1],
+      ['J', 'eV', 1 / 1.602176634e-19],
+      ['N mm^-2', 'MPa', 1],
+      ['km/h', 'm/s', 1 / 3.6],
+      ['mm/m', '%', 0.1],
+      ['mm Hg', 'atm', 133.322387415 / 101325],
+      ['V', 'A', null],
+      ['°C', 'K', null],
+    ] as const) {
+      const found = unitRatio(unitOf(from), unitOf(to))
+      if (ratio === null) expect(found, from).to.equal(null)
+      else expect(found! / ratio, from).to.be.closeTo(1, 1e-9)
+    }
+  })
+  it('changes the result to the unit that is asked for', function () {
+    const ratio = (work: Work, unit: string) =>
+      resultRatio(work.formula, work.rows, work.unit, unitOf(unit))
+    const ohm = workOf('R = U/I', {
+      U: ['5.02', '0.05', 'V'],
+      I: ['210', '5', 'mA'],
+    })
+    expect(ratio(ohm, 'ohm')).to.equal(1000)
+    expect(ratio(ohm, 'N')).to.equal(null)
+    const changed = {
+      ...ohm,
+      unit: unitOf('ohm'),
+      change: { from: ohm.unit, ratio: 1000 },
+    }
+    const result = '\\qty[separate-uncertainty]{23.9 +- 0.6}{\\ohm}'
+    expect(resultLatex(changed)).to.equal(`R = ${result}`)
+    const working = workingCode(changed, WORDS)
+    expect(working).to.contain(
+      'R &= \\qty[separate-uncertainty]{0.0239 +- 0.0006}{\\volt\\per\\milli\\ampere}'
+    )
+    expect(working).to.contain(`&= ${result}\n\\end{align*}`)
+
+    // angles come out in radians
+    const angle = { a: ['60', '1', 'deg'], b: ['20', '1', 'deg'] } as Record<
+      string,
+      [string, string, string]
+    >
+    expect(ratio(workOf('D = a - b', angle), 'deg')).to.be.closeTo(
+      180 / Math.PI,
+      1e-9
+    )
+    const x: Record<string, [string, string, string]> = {
+      x: ['0.5', '0.1', ''],
+    }
+    expect(ratio(workOf('asin(x)', x), 'deg')).to.be.closeTo(57.29578, 1e-5)
+    expect(ratio(workOf('asin(x)*180/pi', x), 'deg')).to.equal(1)
+    // without units nothing is known
+    expect(ratio(workOf('2*x', x), 'deg')).to.equal(1)
+    expect(ratio(workOf('100*x', x), '%')).to.equal(1)
+    expect(ratio(workOf('2*x', x), 'm')).to.equal(null)
+  })
+  it('notices an angle that looks like degrees', function () {
+    const bare = (text: string, x: [string, string, string]) => {
+      const { formula, rows } = workOf(text, { x })
+      return bareDegrees(formula, rows)
+    }
+    expect(bare('sin(x/2)', ['45', '1', ''])).to.equal('x')
+    expect(bare('1 + sin(x)', ['45', '1', 'deg'])).to.equal(null)
+    expect(bare('sin(x)', ['0.5', '0.1', ''])).to.equal(null)
+    expect(bare('sin(2*pi*x)', ['45', '1', ''])).to.equal(null)
+    expect(bare('sin(x*pi/180)', ['45', '1', ''])).to.equal(null)
+    expect(bare('x^2', ['45', '1', ''])).to.equal(null)
   })
   it('notices two sizes of one unit', function () {
     expect(mixedSizes([unitOf('cm'), unitOf('m/s')])).to.deep.equal(['cm', 'm'])

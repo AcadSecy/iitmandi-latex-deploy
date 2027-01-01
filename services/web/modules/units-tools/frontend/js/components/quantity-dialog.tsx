@@ -118,6 +118,8 @@ export default function QuantityDialog({
         return t('units_note_slash', note)
       case 'coulomb':
         return t('units_note_coulomb')
+      case 'milli':
+        return t('units_note_milli', note)
       case 'unknown':
         return t('units_note_unknown', note)
       case 'thousands':

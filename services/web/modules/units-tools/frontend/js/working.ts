@@ -21,6 +21,8 @@ export type Work = {
   rows: ReadonlyMap<string, ReadRow>
   propagated: Propagated
   unit: Unit
+  /** When the result is wanted in another unit than the formula gives */
+  change?: { from: Unit; ratio: number }
   digits: Digits
   sign: ErrorSign
   look: Look
@@ -41,8 +43,16 @@ const asValue = ({ value, error, exponent }: LabNumber): Value => ({
   exponent: exponent === 0 ? null : exponent,
 })
 
-const result = ({ propagated, digits }: Work): Value =>
-  asValue(labNumber(propagated.value, propagated.error || null, digits))
+/** The value and the error in the unit of the result */
+export const resultOf = ({ propagated, change }: Work) => ({
+  value: propagated.value * (change?.ratio ?? 1),
+  error: propagated.error * (change?.ratio ?? 1),
+})
+
+const result = (work: Work): Value => {
+  const { value, error } = resultOf(work)
+  return asValue(labNumber(value, error || null, work.digits))
+}
 
 const quantity = (number: Value, unit: Unit) =>
   ({ kind: 'single', number, unit }) as const
@@ -54,6 +64,10 @@ export const resultLatex = (work: Work) =>
 /** The same for the view in the dialog */
 export const resultPreview = (work: Work) =>
   `${nameLatex(work.name)} = ${quantityPreview(quantity(result(work), work.unit), work.look)}`
+
+/** The same before the change of units, for the whole working */
+const unchanged = (work: Work): Work | null =>
+  work.change ? { ...work, unit: work.change.from, change: undefined } : null
 
 /** A step on the way, with one or two digits more than the result has */
 export function stepNumber(value: number, digits = 4) {
@@ -227,14 +241,20 @@ export function workingCode(work: Work, words: Words) {
   const lines = workingLines(work)
   const [largest] = [...propagated.shares].sort((a, b) => b.share - a.share)
   const hasAngles = [...rows.values()].some(({ isAngle }) => isAngle)
-  const last = resultLatex(work).replace(' = ', ' &= ')
+  const first = unchanged(work)
+  const last = [
+    ...(first ? [resultLatex(first).replace(' = ', ' &= ')] : []),
+    first
+      ? resultLatex(work).replace(/^.*? = /, '&= ')
+      : resultLatex(work).replace(' = ', ' &= '),
+  ]
   return [
     ...(measured.length > 0
       ? [words.measured, `${measured.join(',\n')}.`]
       : []),
     words.working,
     ...(hasAngles ? [words.radians] : []),
-    align([...lines, last]),
+    align([...lines, ...last]),
     ...(propagated.shares.length > 1
       ? [
           words.largest(
@@ -247,8 +267,13 @@ export function workingCode(work: Work, words: Words) {
 }
 
 /** The same lines as one formula for the view in the dialog */
-export const workingPreview = (work: Work) =>
-  `\\begin{aligned}${[
+export const workingPreview = (work: Work) => {
+  const first = unchanged(work)
+  return `\\begin{aligned}${[
     ...workingLines(work),
-    resultPreview(work).replace(' = ', ' &= '),
+    ...(first ? [resultPreview(first).replace(' = ', ' &= ')] : []),
+    first
+      ? resultPreview(work).replace(/^.*? = /, '&= ')
+      : resultPreview(work).replace(' = ', ' &= '),
   ].join(' \\\\[6pt] ')}\\end{aligned}`
+}

@@ -12,11 +12,13 @@ import {
 import { FormulaError, FormulaProblem, parseFormula } from '../expression'
 import { expressionLatex, nameLatex } from '../expression-latex'
 import {
+  bareDegrees,
   EMPTY_ROW,
   mixedSizes,
   readRow,
   ReadRow,
   Row,
+  resultRatio,
   RowProblem,
   spreadRow,
   unitOfResult,
@@ -29,6 +31,7 @@ import type { PlaceStart } from '../use-place-tool'
 import {
   ErrorSign,
   resultLatex,
+  resultOf,
   resultPreview,
   Words,
   Work,
@@ -184,6 +187,13 @@ export default function UncertaintyDialog({
     [bad, formula, rows]
   )
   const propagated = answer && 'result' in answer ? answer.result : null
+  // V/mA typed as Ω changes the number, and not only its name
+  const ratio =
+    formula && ownUnit && 'unit' in ownUnit && unit.length > 0
+      ? resultRatio(formula, rows, autoUnit, unit)
+      : 1
+  const changed =
+    ratio !== null && ratio !== 1 ? { from: autoUnit, ratio } : undefined
   const work: Work | null =
     formula && propagated
       ? {
@@ -192,6 +202,7 @@ export default function UncertaintyDialog({
           rows,
           propagated,
           unit,
+          change: changed,
           digits: shown.digits,
           sign: shown.sign,
           look: { commands, per: 'power', isCompact: false },
@@ -261,10 +272,26 @@ export default function UncertaintyDialog({
     const mixed = mixedSizes([...units.values()])
     if (mixed) notes.push(t('units_mixed', { a: mixed[0], b: mixed[1] }))
   }
+  const from = unitText(autoUnit)
+  const to = unitText(unit)
+  if (changed) {
+    notes.push(t('units_result_changed', { from: from || 'rad', to }))
+  } else if (
+    ratio === null &&
+    [...units.values()].some(one => one.length > 0)
+  ) {
+    notes.push(
+      t('units_result_differs', { from: from || t('units_no_unit'), to })
+    )
+  }
+  const bare = formula && bad.size === 0 && bareDegrees(formula, rows)
+  if (bare) notes.push(t('units_bare_degrees', { name: bare }))
   if (propagated?.curved) {
     const { low, high } = propagated.curved
     const text = (value: number) =>
-      Number.isFinite(value) ? textNumber(plainNumber(value, 3)) : '?'
+      Number.isFinite(value)
+        ? textNumber(plainNumber(value * (changed?.ratio ?? 1), 3))
+        : '?'
     notes.push(t('units_curved', { low: text(low), high: text(high) }))
   }
   if (propagated && propagated.error === 0) notes.push(t('units_no_errors'))
@@ -481,7 +508,7 @@ export default function UncertaintyDialog({
           <FormulaView
             className="science-formula"
             latex={isWorking ? workingPreview(work) : resultPreview(work)}
-            label={`${resultName} = ${textNumber(plainNumber(work.propagated.value))} ± ${textNumber(plainNumber(work.propagated.error, 2))} ${unitText(unit)}`}
+            label={`${resultName} = ${textNumber(plainNumber(resultOf(work).value))} ± ${textNumber(plainNumber(resultOf(work).error, 2))} ${unitText(unit)}`}
           />
         ) : formulaShown ? (
           <FormulaView

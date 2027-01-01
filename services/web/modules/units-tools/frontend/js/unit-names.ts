@@ -16,6 +16,8 @@ export type UnitNote =
   /** J/mol K, where only mol goes below the line */
   | { kind: 'slash'; below: string }
   | { kind: 'coulomb' }
+  /** ms^-1, where m s^-1 is often meant */
+  | { kind: 'milli'; typed: string; apart: string }
   | { kind: 'unknown'; typed: string }
 export type UnitReading =
   | { unit: Unit; notes: UnitNote[] }
@@ -220,14 +222,15 @@ const withoutPlural = (text: string) =>
     ? text.slice(0, -1)
     : null
 
+// rev is no ronto-electronvolt
+const COMMON_PREFIXES = [...'fpnµmcdhkMGT']
+
 /** Kg, khz and KPa, with the fewest letters changed */
 function byOtherCase(text: string): Named | null {
   let best: (Named & { cost: number }) | null = null
   const lower = text.toLowerCase().replace(/µ/g, 'u')
   for (const [typed, symbol] of SYMBOLS) {
-    const prefixes = NAMES[symbol].takesPrefix
-      ? ['', ...Object.keys(PREFIXES)]
-      : ['']
+    const prefixes = NAMES[symbol].takesPrefix ? ['', ...COMMON_PREFIXES] : ['']
     for (const prefix of prefixes) {
       const name = prefix.replace('µ', 'u') + typed
       if (name.length !== text.length || name.toLowerCase() !== lower) continue
@@ -240,6 +243,10 @@ function byOtherCase(text: string): Named | null {
   }
   return best && { prefix: best.prefix, symbol: best.symbol }
 }
+
+// Two symbols without a space, as in Nm, mAh and Js
+const STUCK =
+  /(\/\s*)?(?<!\p{L})([kMGmµun]?)(N|J|V|A|W|Pa)(m|s|h)((?:\^?[+-]?\d+)?)(?!\p{L})/gu
 
 const PLAIN = '0123456789+-'
 const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻'
@@ -261,6 +268,13 @@ const normal = (text: string) =>
     .replace(/\*\*/g, '^')
     .replace(/\bper\b/gi, '/')
     .replace(/\\,|~/g, ' ')
+    .replace(/\bmm\s+Hg\b/g, 'mmHg')
+    .replace(/(?<!\p{L})cc(?!\p{L})/gu, 'cm^3')
+    .replace(STUCK, (whole, slash, prefix, first, second, power) => {
+      if (bySymbol(prefix + first + second)) return whole
+      const apart = `${prefix}${first} ${second}${power}`
+      return slash ? `${slash}(${apart})` : apart
+    })
     .replace(
       /\b(square|cubic)\s+(\p{L}+)/giu,
       (_, word, name) => `${name}^${word.toLowerCase() === 'square' ? 2 : 3}`
@@ -360,7 +374,19 @@ export function parseUnit(typed: string): UnitReading {
       } else {
         part = [{ ...name(), power: 1 }]
       }
-      const raised = power() * sign
+      const own = power()
+      const raised = own * sign
+      // ms^-2 is no m s^-2, but ms and V/ms are clear
+      if (own < 0 && part.length === 1 && part[0].prefix === 'm') {
+        const { symbol } = part[0]
+        if (symbol === 's') {
+          notes.push({
+            kind: 'milli',
+            typed: `ms^${own}`,
+            apart: `m s^${own}`,
+          })
+        }
+      }
       if (sign === 1 && slashes === 1 && raised > 0 && afterSlash) {
         notes.push({ kind: 'slash', below: afterSlash })
         slashes = 0

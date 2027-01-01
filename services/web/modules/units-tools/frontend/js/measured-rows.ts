@@ -23,6 +23,15 @@ const asNumber = ({ value, exponent }: Value) =>
 
 /** 4.70 +- 0.05 mm in the first cell goes into all three */
 export function spreadRow(row: Row): Row {
+  // 5.02 +- 2 % V, where the percentage is one of the value
+  const percent =
+    /^([^±%]*?)\s*(?:±|\+\s?-|\+\s?\/\s?-)\s*([\d.,]+\s*%)\s*(.*)$/.exec(
+      row.value.trim()
+    )
+  if (percent) {
+    const [, value, error, unit] = percent
+    return { value, error, unit: unit || row.unit }
+  }
   const reading = parseQuantity(row.value)
   if ('problem' in reading || reading.quantity.kind !== 'single') return row
   const { number, unit } = reading.quantity
@@ -155,6 +164,13 @@ const isNone = (unit: Unit) => {
     Math.abs(scale - 1) < 1e-9 && powers.every(power => Math.abs(power) < 1e-9)
   )
 }
+/** How many of the second unit one of the first is; null when they differ in kind */
+export function unitRatio(from: Unit, to: Unit): number | null {
+  const { scale, powers } = inBaseUnits(combined(from, to, -1))
+  if (powers.some(power => Math.abs(power) > 1e-9)) return null
+  // m/m is exactly 1
+  return Math.abs(scale - 1) < 1e-9 ? 1 : Number(scale.toPrecision(14))
+}
 const isSame = (a: Unit, b: Unit) => {
   const left = combined(a, b, -1)
   return left.length === 0 || isNone(left)
@@ -219,6 +235,67 @@ export function unitOfResult(
     if (error instanceof UnitTrouble) return error.result
     throw error
   }
+}
+
+const some = (one: Expression, test: (one: Expression) => boolean): boolean =>
+  test(one) ||
+  ('of' in one
+    ? some(one.of, test)
+    : 'a' in one && (some(one.a, test) || some(one.b, test)))
+
+/**
+ * The factor from the unit that the formula gives to the one that was typed.
+ * Null when nothing can be said: the two differ in kind, or the values have
+ * no units that it could follow from.
+ */
+export function resultRatio(
+  { expression }: { expression: Expression },
+  rows: ReadonlyMap<string, ReadRow>,
+  own: Unit,
+  typed: Unit
+): number | null {
+  const ratio = unitRatio(own, typed)
+  if (ratio === null || ratio === 1 || own.length > 0) return ratio
+  // an angle comes out in radians, unless the formula itself changes that
+  const isAngle = typed.length === 1 && typed[0].symbol in ANGLES
+  const gives =
+    [...rows.values()].some(row => row.isAngle) ||
+    some(
+      expression,
+      one => one.type === 'function' && /^a(?:sin|cos|tan)$/.test(one.name)
+    )
+  const has180 = some(
+    expression,
+    one => one.type === 'number' && (one.value === 180 || one.value === 360)
+  )
+  return isAngle && gives && !has180 ? ratio : 1
+}
+
+/** The quantity in a sine that looks like degrees, but has no unit */
+export function bareDegrees(
+  { expression }: { expression: Expression },
+  rows: ReadonlyMap<string, ReadRow>
+): string | null {
+  const values = new Map([...rows].map(([name, { value }]) => [name, value]))
+  let found: string | null = null
+  some(expression, one => {
+    if (one.type !== 'function' || !/^(?:sin|cos|tan)$/.test(one.name)) {
+      return false
+    }
+    const names: string[] = []
+    const isOther = some(one.of, part => {
+      if (part.type === 'name') names.push(part.name)
+      return (
+        part.type === 'constant' ||
+        (part.type === 'name' && rows.get(part.name)?.unit.length !== 0)
+      )
+    })
+    if (isOther || !names[0]) return false
+    if (Math.abs(evaluate(one.of, values)) <= 2 * Math.PI) return false
+    found = names[0]
+    return true
+  })
+  return found
 }
 
 /** Metres beside centimetres: right as numbers, but seldom meant */

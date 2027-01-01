@@ -6,8 +6,7 @@ import {
   useCodeMirrorViewContext,
 } from '@/features/source-editor/components/codemirror-context'
 import { useInsertTool } from '../../../editor-toolbox/frontend/js/use-insert-tool'
-import { afterMath } from '../../../editor-toolbox/frontend/js/free-place'
-import { Code, placeCode } from './place-code'
+import { Code, isInFormula, placeCode } from './place-code'
 
 export type PlaceStart = {
   hasPreamble: boolean
@@ -35,11 +34,13 @@ export function usePlaceTool(options: Parameters<typeof useInsertTool>[0]) {
   const start = useMemo<PlaceStart | null>(() => {
     if (!open) return null
     const last = before.current
-    const { main } =
-      last?.doc === view.state.doc ? last.selection : view.state.selection
     return {
       ...open,
-      inMath: afterMath(view.state, main.to) !== main.to,
+      inMath: isInFormula(
+        last?.doc === view.state.doc
+          ? view.state.update({ selection: last.selection }).state
+          : view.state
+      ),
       text: view.state.doc.toString(),
     }
   }, [open, view])
