@@ -185,7 +185,7 @@ html(lang='en')
 				button.landing-link#source-copy(type='button') Copy
 				button.landing-link#source-close(type='button') Close
 			p The words and drawings on this page come from these three files. On a laptop, click any part of the page to find its lines.
-			pre#source-lines(tabindex='0' aria-label='LaTeX source')
+			pre#source-lines(tabindex='0' role='region' aria-label='LaTeX source')
 				each line in sourceLines
 					span.landing-source-line(data-block=line.block)
 						each part in line.parts

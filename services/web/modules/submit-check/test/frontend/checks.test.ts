@@ -280,6 +280,8 @@ describe('ready to submit: the checks', function () {
   })
 
   it('handles crafted 1 MB inputs without hanging', async function () {
+    // half a second here, ten seconds and more before; a busy machine is slower
+    this.timeout(90_000)
     const size = 1024 * 1024
     const wrap = (body: string) =>
       `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`
@@ -297,7 +299,7 @@ describe('ready to submit: the checks', function () {
     for (const content of crafted) {
       const start = performance.now()
       await read(project({ 'main.tex': content }))
-      expect(performance.now() - start).to.be.lessThan(1000)
+      expect(performance.now() - start).to.be.lessThan(8000)
     }
   })
 

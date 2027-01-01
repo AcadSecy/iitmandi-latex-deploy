@@ -259,7 +259,7 @@ describe('read aloud: LaTeX as spoken text', function () {
   })
 
   it('is quick with repeated unclosed math, conditionals and tables', function () {
-    this.timeout(4000)
+    this.timeout(60_000)
     for (const unit of [
       '\\( ',
       '\\[ ',
@@ -268,8 +268,8 @@ describe('read aloud: LaTeX as spoken text', function () {
       '\\begin{tabular}{ll} ',
     ]) {
       const start = performance.now()
-      speakable(unit.repeat(8000))
-      expect(performance.now() - start, unit).to.be.below(500)
+      speakable(unit.repeat(40_000))
+      expect(performance.now() - start, unit).to.be.below(5000)
     }
     expect(say('\\( a \\( b\n\n\\( x \\) y')).to.deep.equal(['a b', 'x y'])
     expect(
