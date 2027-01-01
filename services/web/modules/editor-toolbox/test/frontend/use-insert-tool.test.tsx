@@ -1,0 +1,217 @@
+import type { Context, ReactNode } from 'react'
+import { expect } from 'chai'
+import { act, render, waitFor } from '@testing-library/react'
+import { history, undo } from '@codemirror/commands'
+import { CompletionContext } from '@codemirror/autocomplete'
+import { ensureSyntaxTree } from '@codemirror/language'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import {
+  CodeMirrorStateContext,
+  CodeMirrorViewContext,
+} from '@/features/source-editor/components/codemirror-context'
+import { LaTeXLanguage } from '@/features/source-editor/languages/latex/latex-language'
+import { PermissionsContext } from '@/features/ide-react/context/permissions-context'
+import {
+  Command,
+  CommandRegistryProvider,
+  useCommandRegistry,
+} from '@/features/ide-react/context/command-registry-context'
+import { LayoutContext } from '@/shared/context/layout-context'
+import { resetMeta } from '../../../../test/frontend/helpers/reset-meta'
+import slashInsert from '../../../slash-insert/frontend/completions/slash-insert'
+import { offerInSlashMenu } from '../../frontend/js/slash-tools'
+import { useInsertTool } from '../../frontend/js/use-insert-tool'
+
+const MAIN =
+  '\\documentclass{article}\n\\begin{document}\nHello\n\n\\end{document}\n'
+
+function slashLabels(doc = '/') {
+  const state = EditorState.create({
+    doc,
+    selection: { anchor: doc.length },
+    extensions: [LaTeXLanguage],
+  })
+  ensureSyntaxTree(state, doc.length, 1000)
+  const result = slashInsert(new CompletionContext(state, doc.length, false))
+  return (result?.options ?? []).map(({ label }) => label)
+}
+
+describe('useInsertTool', function () {
+  let view: EditorView
+  let tool: ReturnType<typeof useInsertTool>
+  let registry: Map<string, Command>
+
+  function Tool() {
+    tool = useInsertTool({
+      tool: 'qr-code',
+      command: 'insert-test',
+      label: 'insert',
+      menuLabel: 'toolbox',
+    })
+    registry = useCommandRegistry().registry
+    return null
+  }
+
+  function setup({
+    doc = MAIN,
+    cursor = doc.indexOf('Hello') + 'Hello'.length,
+    trackedWrite = true,
+    layout = 'editor',
+    latex = true,
+  } = {}) {
+    view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor: cursor },
+        extensions: [history(), latex ? LaTeXLanguage : []],
+      }),
+      parent: document.body,
+    })
+    const tree = (write: boolean, layoutView: string): ReactNode => {
+      const contexts: [Context<any>, unknown][] = [
+        [PermissionsContext, { trackedWrite: write }],
+        [LayoutContext, { view: layoutView }],
+        [CodeMirrorViewContext, view],
+        [CodeMirrorStateContext, view.state],
+      ]
+      return contexts.reduceRight<ReactNode>(
+        (children, [{ Provider }, value]) => (
+          <Provider value={value}>{children}</Provider>
+        ),
+        <Tool />
+      )
+    }
+    const { rerender, unmount } = render(
+      <CommandRegistryProvider>
+        {tree(trackedWrite, layout)}
+      </CommandRegistryProvider>
+    )
+    return {
+      unmount,
+      change: (write: boolean, layoutView: string) =>
+        rerender(
+          <CommandRegistryProvider>
+            {tree(write, layoutView)}
+          </CommandRegistryProvider>
+        ),
+    }
+  }
+  const show = () => act(() => registry.get('insert-test')!.handler!({}))
+  const insert = (...args: Parameters<typeof tool.insert>) =>
+    act(() => tool.insert(...args))
+
+  beforeEach(resetMeta)
+  afterEach(function () {
+    view?.destroy()
+    resetMeta()
+  })
+
+  it('opens from its command with what the editor holds', function () {
+    setup()
+    expect(tool.open).to.equal(null)
+    view.dispatch({
+      selection: {
+        anchor: MAIN.indexOf('Hello'),
+        head: MAIN.indexOf('Hello') + 5,
+      },
+    })
+    show()
+    expect(tool.open).to.deep.equal({ hasPreamble: true, selection: 'Hello' })
+    act(() => tool.close())
+    expect(tool.open).to.equal(null)
+    expect(view.state.doc.toString()).to.equal(MAIN)
+  })
+
+  it('knows a chapter file without a preamble', function () {
+    setup({ doc: '\\section{One}\n' })
+    show()
+    expect(tool.open).to.deep.equal({ hasPreamble: false, selection: '' })
+  })
+
+  it('inserts the block and its needs as one change that one undo takes back', function () {
+    setup()
+    show()
+    insert('\\qrcode{x}\nend', {
+      packages: [{ name: 'qrcode' }],
+      tikzLibraries: ['calc'],
+    })
+    const text = view.state.doc.toString()
+    expect(text).to.include('Hello\n\\qrcode{x}\nend\n')
+    expect(text).to.include('\\usepackage{qrcode}\n')
+    expect(text).to.include('\\usetikzlibrary{calc}\n\\begin{document}')
+    expect(view.state.sliceDoc(0, view.state.selection.main.head)).to.match(
+      /end$/
+    )
+    expect(tool.open).to.equal(null)
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(MAIN)
+  })
+
+  it('inserts into the text as it is now, not as it was when it opened', function () {
+    setup()
+    show()
+    view.dispatch({
+      changes: { from: 0, insert: '% a friend typed this\n' },
+      userEvent: 'other',
+    })
+    insert('BLOCK')
+    expect(view.state.doc.toString()).to.include('Hello\nBLOCK\n')
+  })
+
+  it('is there only while it can change an open .tex file', function () {
+    const { change } = setup()
+    expect(registry.has('insert-test')).to.be.true
+    show()
+    change(false, 'editor')
+    expect(registry.has('insert-test')).to.be.false
+    expect(tool.open).to.equal(null)
+    change(true, 'pdf')
+    expect(registry.has('insert-test')).to.be.false
+    change(true, 'editor')
+    expect(registry.has('insert-test')).to.be.true
+    // it does not open again by itself
+    expect(tool.open).to.equal(null)
+  })
+
+  it('is not there in other files, or when the server switches it off', function () {
+    setup({ latex: false }).unmount()
+    expect(registry.has('insert-test')).to.be.false
+    window.metaAttributesCache.set('ol-ExposedSettings', {
+      editorToolsOff: ['qr-code'],
+    } as any)
+    setup()
+    expect(registry.has('insert-test')).to.be.false
+  })
+
+  it('is in the "/" menu for as long as it can insert', async function () {
+    const { change, unmount } = setup()
+    expect(slashLabels()).to.include('Toolbox')
+    change(false, 'editor')
+    expect(slashLabels()).not.to.include('Toolbox')
+    change(true, 'editor')
+    expect(slashLabels()).to.include('Toolbox')
+    unmount()
+    await waitFor(() => expect(slashLabels()).not.to.include('Toolbox'))
+  })
+})
+
+describe('tools in the "/" menu', function () {
+  it('keeps their order when one of them comes again', function () {
+    const open = () => {}
+    const stopOne = offerInSlashMenu('one', { label: 'Tool one', open })
+    const stopTwo = offerInSlashMenu('two', { label: 'Tool two', open })
+    const ours = () => slashLabels().filter(label => label.startsWith('Tool'))
+    expect(ours()).to.deep.equal(['Tool one', 'Tool two'])
+    stopOne()
+    expect(ours()).to.deep.equal(['Tool two'])
+    const stopOneAgain = offerInSlashMenu('one', { label: 'Tool one', open })
+    expect(ours()).to.deep.equal(['Tool one', 'Tool two'])
+    // the old stop does not take away the new entry
+    stopOne()
+    expect(ours()).to.deep.equal(['Tool one', 'Tool two'])
+    stopOneAgain()
+    stopTwo()
+    expect(ours()).to.deep.equal([])
+  })
+})

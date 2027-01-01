@@ -79,6 +79,8 @@ export type ExposedSettings = {
   enableProjectInspection?: boolean
   enableBibEditor?: boolean
   enableSymbolRecognition?: boolean
+  // names of editor tools that the server leaves out (EDITOR_TOOLS_OFF)
+  editorToolsOff?: string[]
   // Word files can be imported as projects (ENABLE_WORD_IMPORT)
   wordImport?: boolean
   // false when no email transport (SMTP host or SES keys) is configured
