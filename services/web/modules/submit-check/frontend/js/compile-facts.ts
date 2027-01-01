@@ -3,6 +3,7 @@
 import LatexParser from '@/ide/log-parser/latex-log-parser'
 import {
   analyseCompileLog,
+  compileWroteLog,
   projectPathCandidates,
   type BibLogEntryLike,
   type ProjectHealth,
@@ -150,11 +151,16 @@ export function readCompile(input: CompileInput): CompileFacts {
           ? 'old'
           : input.isPartial
             ? 'partial'
-            : input.includeOnly
-              ? 'chapter'
-              : input.draft
-                ? 'draft'
-                : 'ready'
+            : input.error || input.stoppedOnFirstError
+              ? // the PDF on show is still the one of an earlier compile
+                compileWroteLog(input.error)
+                ? 'failed'
+                : 'old'
+              : input.includeOnly
+                ? 'chapter'
+                : input.draft
+                  ? 'draft'
+                  : 'ready'
 
   const nothing: CompileFacts = {
     pdf,
@@ -195,7 +201,7 @@ export function readCompile(input: CompileInput): CompileFacts {
     pdf,
     health,
     isComplete: pdf === 'ready' && hasWholeLog,
-    pages: pages && input.hasPdf ? Number(pages) : null,
+    pages: pages && input.hasPdf && pdf !== 'failed' ? Number(pages) : null,
     wide,
     tall,
     errors: first

@@ -51,6 +51,11 @@ describe('ready to submit: what the last compile says', function () {
     expect(state({ hasPdf: false, error: 'failure' })).to.equal('failed')
     expect(state({ uncompiled: true })).to.equal('old')
     expect(state({ isPartial: true, error: 'timedout' })).to.equal('partial')
+    // the PDF before is still on show
+    expect(state({ error: 'timedout' })).to.equal('failed')
+    expect(state({ error: 'failure' })).to.equal('failed')
+    expect(state({ stoppedOnFirstError: true })).to.equal('failed')
+    expect(state({ error: 'rate-limited' })).to.equal('old')
     expect(state({ includeOnly: 'chapters/one' })).to.equal('chapter')
     expect(state({ draft: true })).to.equal('draft')
   })
