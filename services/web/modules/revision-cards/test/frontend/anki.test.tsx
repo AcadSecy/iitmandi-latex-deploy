@@ -87,6 +87,15 @@ describe('revision cards: the file for Anki', function () {
     expect(all[1][1]).to.include('50% _ok')
   })
 
+  it('keeps a formula whole that has words with a formula in them', function () {
+    const [[, answer]] = rows(
+      fileOf(
+        '\\begin{definition}[F]$a \\text{ if $b$} c$ and $\\{d$.\\end{definition}'
+      )
+    )
+    expect(answer).to.equal('\\(a \\text{ if $b$} c\\) and \\(\\{d\\).')
+  })
+
   it('names the pictures that are left out', function () {
     const [[, answer]] = rows(
       fileOf(
@@ -136,6 +145,17 @@ describe('revision cards: the file for Anki', function () {
       expect(write('\\eps x\\eps', '\\def\\eps{\\varepsilon}')).to.equal(
         '\\varepsilon x\\varepsilon'
       )
+    })
+
+    it('do not run into their arguments', function () {
+      expect(
+        write(
+          '\\norm{x} \\pair{\\alpha}{b} \\sqrt\\n',
+          '\\newcommand{\\norm}[1]{\\left\\lVert#1\\right\\rVert}',
+          '\\newcommand{\\pair}[2]{#1#2}',
+          '\\newcommand{\\n}{n}'
+        )
+      ).to.equal('\\left\\lVert x\\right\\rVert \\alpha b \\sqrt n')
     })
 
     it('that are changed with \\let end, and wrap once', function () {

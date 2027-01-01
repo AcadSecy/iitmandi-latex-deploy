@@ -24,6 +24,12 @@ const MAX_STEPS = 500
 const FIRST_LETTER = 0xe000
 const LETTERS = /[\ue000-\uf8ff]/g
 
+/** Puts two pieces together so that no command runs into a letter */
+const joined = (before: string, after: string) =>
+  /\\[a-zA-Z]+$/.test(before.slice(-60)) && /^[a-zA-Z]/.test(after)
+    ? `${before} ${after}`
+    : before + after
+
 /** The formula with the commands of the project written out */
 export function writeOutMacros(tex: string, macros: Macro[]) {
   const own = new Map(macros.map(macro => [macro.name, macro]))
@@ -71,19 +77,22 @@ export function writeOutMacros(tex: string, macros: Macro[]) {
           kept.push(write(arg, hidden))
           return String.fromCharCode(FIRST_LETTER + kept.length - 1)
         })
-        written = write(
-          expandMacro(macro, letters),
-          new Set([...hidden, name])
-        ).replace(LETTERS, letter => {
-          const arg = kept[letter.charCodeAt(0) - FIRST_LETTER]
-          return arg ?? letter
-        })
+        written = write(expandMacro(macro, letters), new Set([...hidden, name]))
+          .split(/([\ue000-\uf8ff])/)
+          .reduce(
+            (result, part, i) =>
+              joined(
+                result,
+                i % 2 ? (kept[part.charCodeAt(0) - FIRST_LETTER] ?? part) : part
+              ),
+            ''
+          )
       }
       result += text.slice(done, match.index)
       if (/[_^]\s*$/.test(result)) written = `{${written}}`
       const gap =
         /\\[a-zA-Z]+$/.test(written) && /^[a-zA-Z]/.test(text.slice(next))
-      result += written + (gap ? ' ' : '')
+      result = joined(result, written) + (gap ? ' ' : '')
       done = next
       commands.lastIndex = next
     }

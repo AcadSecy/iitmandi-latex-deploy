@@ -308,11 +308,19 @@ function numberStyle(options: string): NumberStyle {
 
 /** The end of the math that opens before `from`, or -1 */
 function endOfMath(tex: string, close: string, from: number) {
+  let first = -1
+  let depth = 0
   for (let i = from; i < tex.length; i++) {
-    if (tex.startsWith(close, i)) return i
+    if (tex.startsWith(close, i)) {
+      // a formula in words of the formula, as in \text{if $x$}
+      if (depth <= 0) return i
+      if (first === -1) first = i
+    }
     if (tex[i] === '\\') i++
+    else if (tex[i] === '{') depth++
+    else if (tex[i] === '}') depth--
   }
-  return -1
+  return first
 }
 
 type Context = { macros: Map<string, Macro>; expansions: number }
