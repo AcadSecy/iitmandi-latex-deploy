@@ -198,4 +198,26 @@ describe('revision cards: finding cards', function () {
     expect(id('a  b')).to.equal(id('a b'))
     expect(id('a b')).not.to.equal(id('a c'))
   })
+
+  it('makes no cards of a copy of the notes with blanks', function () {
+    const main =
+      '\\documentclass{article}\\begin{document}\\begin{definition}[A]\\label{a}One.\\end{definition}\\end{document}'
+    const { cards, labels } = readProject(
+      new Map([
+        ['main.tex', main],
+        [
+          'main-blanks.tex',
+          main
+            .replace(
+              '\\begin{document}',
+              '\\DeclareRobustCommand{\\blank}[2]{\\ifshowanswers#2\\else x\\fi}\n\\begin{document}'
+            )
+            .replace('[A]', '[\\blank{1}{A}]'),
+        ],
+      ]),
+      'main.tex'
+    )
+    expect(cards.map(({ title }) => title)).to.deep.equal(['A'])
+    expect(labels.get('a')).to.equal('A')
+  })
 })

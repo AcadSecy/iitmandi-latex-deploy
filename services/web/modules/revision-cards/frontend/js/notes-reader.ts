@@ -34,14 +34,15 @@ export type Group = {
   next: number
 }
 
-const TEX_FILE = /\.(?:tex|ltx|latex|rnw|rtex|lhs)$/i
+export const TEX_FILE = /\.(?:tex|ltx|latex|rnw|rtex|lhs)$/i
 const MAX_FILE = 2_000_000
 const MAX_DEPTH = 15
 
 const VERBATIM =
   /\\begin\s*\{(verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}([^]*?)\\end\s*\{\1\2\}|\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])(.*?)\4/g
 
-const INPUT =
+/** \\input and its relatives: command, {name}, bare name, folder, {name} */
+export const INPUT =
   /\\(input|include|subfile|subfileinclude)(?![a-zA-Z@])\s*(?:\{([^{}]*)\}|([^\s{}\\]+))|\\(?:sub)?(?:import|includefrom|inputfrom)(?![a-zA-Z@])\*?\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g
 
 const PACKAGE =
@@ -109,10 +110,11 @@ function normalizePath(path: string) {
   return parts.join('/')
 }
 
-const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
+export const folderOf = (path: string) =>
+  path.slice(0, path.lastIndexOf('/') + 1)
 
 /** The project file that TeX would read for a name, or null */
-function findFile(
+export function findFile(
   files: Map<string, string>,
   name: string,
   folders: string[],
@@ -287,6 +289,10 @@ const isWholeDocument = (text: string) =>
   /^[^%\n]*\\documentclass\b/m.test(text) &&
   /^[^%\n]*\\begin\s*\{document\}/m.test(text)
 
+/** A copy of the notes with words left out (modules/study-notes) */
+export const isBlanksCopy = (text: string) =>
+  /\\DeclareRobustCommand\{\\\w+\}\[2\]\{\\if\w*answers\w*#2\\else/.test(text)
+
 /**
  * The LaTeX documents of a project, the main one first. A file without a
  * preamble that no document reads gets the preamble of the main one.
@@ -298,7 +304,11 @@ export function readNotes(
   const lineAt = lineCounter(files)
   const read = new Set<string>()
   const paths = [...files.keys()]
-    .filter(path => TEX_FILE.test(path))
+    .filter(
+      path =>
+        TEX_FILE.test(path) &&
+        (path === mainPath || !isBlanksCopy(files.get(path) ?? ''))
+    )
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   const whole = paths.filter(path => isWholeDocument(files.get(path) ?? ''))
   const main =

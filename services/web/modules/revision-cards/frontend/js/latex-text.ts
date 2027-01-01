@@ -40,14 +40,15 @@ export type Block =
   | { type: 'table'; rows: Inline[][][] }
   | { type: 'code'; text: string }
   | { type: 'quote'; blocks: Block[] }
-  /** A drawing or picture, which only the PDF shows */
-  | { type: 'picture' }
+  /** A drawing or picture, which only the PDF shows; `name` is its file */
+  | { type: 'picture'; name?: string }
 
 export const DISPLAY_MATH =
   /^(?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|dmath|math|xalignat)\*?$/
 
 const PICTURE =
   /^(?:figure|wrapfigure|tikzpicture|tikzcd|circuitikz|pspicture|picture|axis|forest|algorithm|algorithm2e|ganttchart)\*?$/
+const GRAPHICS = /\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g
 const CODE = /^(?:verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt)\*?$/
 const TABLE = /^(?:tabular|tabularx|tabulary|longtable|tblr)\*?$/
 const LIST = /^(itemize|enumerate|description|compactitem|compactenum)\*?$/
@@ -430,6 +431,10 @@ class TextParser {
     })
   }
 
+  private picture(name: string | null) {
+    this.block({ type: 'picture', ...(name?.trim() ? { name } : {}) })
+  }
+
   private math(tex: string, display: boolean) {
     const clean = withoutOverlays(withoutLabels(tex)).trim()
     if (!clean) return
@@ -566,8 +571,7 @@ class TextParser {
     }
     if (name === 'includegraphics') {
       this.option()
-      this.argument()
-      this.block({ type: 'picture' })
+      this.picture(this.argument())
       return
     }
     if (name === 'url' || name === 'path') {
@@ -675,8 +679,12 @@ class TextParser {
       return
     }
     if (PICTURE.test(name)) {
+      const files = Array.from(
+        tex.slice(from, contentEnd).matchAll(GRAPHICS),
+        ([, name]) => name.trim()
+      )
       this.at = next
-      this.block({ type: 'picture' })
+      this.picture(files.join(', '))
       return
     }
     if (CODE.test(name)) {
