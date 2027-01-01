@@ -88,6 +88,8 @@ export function cutPieces(row: Placed[]): Piece[] {
           last?.depth === 0 &&
           last.brackets === 0 &&
           (/^[,;]$/.test(last.text) || /^q?quad$/.test(last.name)) &&
+          // 1,000 is one number
+          !(/^\d$/.test(token.text) && tokens[i - 1] === last) &&
           !/^(?:q?quad|[,;:! ])$/.test(token.name)
         ) {
           start({ starts: 'item', step: false, cost: 25 })

@@ -35,6 +35,9 @@ const SINGLE = /^(?:equation\*?|displaymath\*?|math\*?)$/
 const WITH_ROWS = /^(?:align\*?|eqnarray\*?)$/
 
 const MARK = /^(?:label|tag)$/
+// They work on everything up to the end of the cell: a + b \over c, \bf, \color
+const ON_THE_REST =
+  /^(?:over|atop|above|choose|brace|brack|overwithdelims|atopwithdelims|eqno|leqno|bf|rm|it|sf|tt|cal|color)$/
 const isMark = ({ type, name, depth }: Placed) =>
   depth === 0 &&
   ((type === 'atom' && MARK.test(name)) ||
@@ -226,6 +229,17 @@ export function layoutsFor(
   }
   if (formula.onlyInline) return everywhere('argument')
   if (kind === 'other') return everywhere('rows')
+  if (
+    kind === 'single' &&
+    analysis.tokens.some(
+      ({ type, name, depth }) =>
+        depth === 0 &&
+        (type === 'command' || type === 'atom') &&
+        ON_THE_REST.test(name)
+    )
+  ) {
+    return everywhere('no_place')
+  }
   const width = widthNow(analysis, widthOf)
   const isWide =
     width !== undefined &&

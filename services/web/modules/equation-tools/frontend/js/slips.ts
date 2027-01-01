@@ -55,6 +55,8 @@ const NOT_FUNCTION = new Set([
   'sect',
   'secs',
   'tans',
+  'sine',
+  'sink',
 ])
 
 // Words that stand between two parts of a formula
@@ -107,6 +109,10 @@ const isWord = (word: string, inIndex: boolean) => {
 export function findSlips(body: string): Slip[] {
   const tokens = placeTokens(readMath(body))
   const slips: Slip[] = []
+  // with another factorial in the formula, n!= is most likely one too
+  const hasFactorial = tokens.some(
+    (token, index) => isChar(token, '!') && !isChar(tokens[index + 1], '=')
+  )
   const before = (at: number) => {
     let index = at - 1
     while (index >= 0 && isTrivia(tokens[index])) index--
@@ -284,7 +290,11 @@ export function findSlips(body: string): Slip[] {
       else if (sign === '>=') replace('relation', '\\geq')
       // n!=6 may be a factorial
       else if (sign === '!=') {
-        replace('relation', '\\neq', !/^[nmkrN\d)]$/.test(previous?.text ?? ''))
+        replace(
+          'relation',
+          '\\neq',
+          !hasFactorial && !/^[nmkrN\d)]$/.test(previous?.text ?? '')
+        )
       } else if (sign === '<<') replace('relation', '\\ll')
       else if (sign === '>>') replace('relation', '\\gg')
       else if (sign === '->') replace('arrow', '\\to')
@@ -308,6 +318,8 @@ export function findSlips(body: string): Slip[] {
         const second = body.slice(right.from, right.from + 2)
         const sure = !(
           (/^[fx]$/.test(left.text) && /^[gh]$/.test(right.text)) ||
+          (factorAt(left) === 'f' && /^[fghkux]$/i.test(right.text)) ||
+          (/^[ghkux]$/i.test(factorAt(left)) && right.text === 'f') ||
           (/^[)\]]$/.test(left.text) && /^[a-zA-Z][([]$/.test(second))
         )
         add(
@@ -352,6 +364,16 @@ export function findSlips(body: string): Slip[] {
     if (!isChar(tokens[i], 'x') && !isChar(tokens[i], 'X')) continue
     const left = before(i)
     const right = after(i + 1)
+    // 0x1F is a number in the hexadecimal system
+    if (
+      left === i - 1 &&
+      right === i + 1 &&
+      isChar(tokens[left], '0') &&
+      !isDigit(tokens[left - 1]) &&
+      !isChar(tokens[left - 1], '.')
+    ) {
+      continue
+    }
     if (
       isDigit(tokens[left]) &&
       isDigit(tokens[right]) &&
@@ -402,6 +424,12 @@ export function findSlips(body: string): Slip[] {
   }
 
   return slips.sort((a, b) => a.edits[0].from - b.edits[0].from)
+
+  /** The letter that a factor ends with, also with an index, as in f_1 */
+  function factorAt(token: MathToken) {
+    const index = tokens.findIndex(({ from }) => from === token.from)
+    return (isScript(tokens[index - 1]) ? tokens[index - 2] : token)?.text ?? ''
+  }
 
   function spaced(from: number, to: number, command: string) {
     const left = from > 0 && /\S/.test(body[from - 1]) ? ' ' : ''
@@ -491,6 +519,21 @@ export function findSlips(body: string): Slip[] {
     })
   }
 
+  /** How many bars there are before a place that stand alone */
+  function singleBars(from: number) {
+    let count = 0
+    for (let i = from - 1; i >= 0; i--) {
+      if (tokens[i].depth < tokens[from].depth) break
+      if (/^(?:row|ampersand)$/.test(tokens[i].type)) break
+      if (tokens[i].depth > tokens[from].depth || !isChar(tokens[i], '|')) {
+        continue
+      }
+      if (isChar(tokens[i - 1], '|')) i--
+      else count++
+    }
+    return count
+  }
+
   function closingNorm(from: number): number {
     if (closed.has(from)) return -1
     const { depth } = tokens[from]
@@ -498,12 +541,16 @@ export function findSlips(body: string): Slip[] {
       if (!/^[-+]$/.test(tokens[after(from + 2)]?.text ?? '')) return -1
     }
     const left = tokens[before(from)]
+    // in |a||b| one bar ends and the next one starts
+    if (isOperand(left, 'left') && singleBars(from) % 2 === 1) return -1
     // a || b is no norm
     if (isOperand(left, 'left') && tokens[from - 1]?.type === 'space') {
       if (!/^(?:\d|[a-zA-Z])$/.test(left.text)) return -1
     }
     for (let i = from + 2; i < tokens.length - 1; i++) {
       if (tokens[i].depth < depth) return -1
+      // D(p||q) + D(q||p)
+      if (tokens[i].brackets < tokens[from].brackets) return -1
       if (/^(?:row|ampersand)$/.test(tokens[i].type)) return -1
       if (tokens[i].depth > depth) continue
       if (isChar(tokens[i], '|') && isChar(tokens[i + 1], '|')) {

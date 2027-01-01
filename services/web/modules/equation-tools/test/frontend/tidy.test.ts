@@ -121,6 +121,26 @@ describe('tidy', function () {
     )
   })
 
+  it('has no new lines where the rest of the formula would change', function () {
+    for (const body of [
+      'a = b + c \\over d = e + f',
+      '\\bf A = B + C = D + E',
+      '\\color{red} a = b + c = d + e',
+    ]) {
+      const { choices, layouts } = tidyAt(
+        inDocument(`\\[¦ ${body} \\]`),
+        {},
+        60
+      )
+      expect(choices.layout, body).to.equal('keep')
+      expect(layouts.steps, body).to.equal('no_place')
+      expect(layouts.split, body).to.equal('no_place')
+    }
+    expect(
+      tidyAt(inDocument('\\[¦ x = {a \\over b} = c \\]'), {}, 60).layouts.steps
+    ).to.equal(null)
+  })
+
   it('uses multline when there is nothing to line up', function () {
     const { layouts, text } = tidyAt(
       inDocument(`\\begin{equation}\n  ${TERMS} = 0¦ \\tag{A}\n\\end{equation}`)
@@ -216,6 +236,22 @@ More`)
 })
 
 describe('bracketEdits', function () {
+  it('leaves the brackets that belong to a command or an exponent', function () {
+    for (const latex of [
+      '\\xrightarrow[\\sum_i x]{a}',
+      '\\abs(\\frac{a}{b})',
+      '(a + \\sum b \\over c)',
+    ]) {
+      expect(bracketEdits(latex, 'display'), latex).to.deep.equal([])
+    }
+    expect(
+      applyEdits(
+        '(x^(\\frac12)+b)',
+        bracketEdits('(x^(\\frac12)+b)', 'display')
+      )
+    ).to.equal('\\left(x^(\\frac12)+b\\right)')
+  })
+
   const bigger = (latex: string, place: 'display' | 'inline' = 'display') =>
     applyEdits(latex, bracketEdits(latex, place))
 

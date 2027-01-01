@@ -104,6 +104,19 @@ describe('findSlips', function () {
     }
   })
 
+  it('does not take two bars, a factorial or a name for something else', function () {
+    for (const body of ['|a||b||c|', 'D(p||q) + D(q||p)', 'T_{sink}', '0x1F']) {
+      expect(findSlips(body), body).to.deep.equal([])
+    }
+    for (const body of ['p!=p(p-1)!', r`\alpha!=\alpha_1!`, 'f*f', 'f_1*f_2']) {
+      expect(
+        findSlips(body).map(({ sure }) => sure),
+        body
+      ).to.deep.equal([false])
+    }
+    expect(corrected('| ||a|| - ||b|| |')).to.equal(r`| \|a\| - \|b\| |`)
+  })
+
   it('does not read a formula that is not whole', function () {
     for (const [body, reason] of [
       ['a + {b', 'braces'],

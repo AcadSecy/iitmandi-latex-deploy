@@ -13,6 +13,13 @@ const TALL =
 const TALL_IN_LINE = /^(?:dfrac|cfrac|dbinom)$/
 const TALL_BLOCK = /^(?:[pbvBV]?matrix\*?|array|cases|aligned|gathered)$/
 
+// The bracket after these is a part of the command
+const TAKES_SQUARE =
+  /^(?:sqrt|smash|x[a-zA-Z]*(?:arrow|arrows|harpoons|mapsto|equal))$/
+const TAKES_BRACKET =
+  /^(?:abs|norm|order|quantity|eval|expval|comm|acomm|pqty|bqty)$/
+const INFIX = /^(?:over|atop|above|choose|brace|brack)$/
+
 const OPENS: Record<string, string> = { '(': ')', '[': ']', '\\{': '\\}' }
 const CLOSES = new Set(Object.values(OPENS))
 
@@ -23,7 +30,7 @@ const CLOSES = new Set(Object.values(OPENS))
 export function bracketEdits(latex: string, place: Place): Edit[] {
   const tokens = readMath(latex)
   const edits: Edit[] = []
-  type Open = { at: number; token: MathToken }
+  type Open = { at: number; token: MathToken; stays: boolean }
   const levels: Open[][] = [[]]
   const inScript = scripts(tokens)
   const before = (at: number) => {
@@ -56,7 +63,14 @@ export function bracketEdits(latex: string, place: Place): Edit[] {
       return
     }
     const isBracket = type === 'char' || type === 'command'
-    if (!isBracket || inScript[at]) return
+    if (!isBracket) return
+    if (inScript[at]) {
+      // in x^(a+b) only the first bracket is in the exponent
+      if (text in OPENS && !inScript[at + 1]) {
+        level.push({ at, token, stays: true })
+      }
+      return
+    }
     const previous = before(at)
     if (
       previous?.type === 'command' &&
@@ -65,10 +79,14 @@ export function bracketEdits(latex: string, place: Place): Edit[] {
       return
     }
     if (text in OPENS) {
-      level.push({ at, token })
+      const stays =
+        previous?.type === 'command' &&
+        (TAKES_BRACKET.test(previous.name) ||
+          (text === '[' && TAKES_SQUARE.test(previous.name)))
+      level.push({ at, token, stays })
     } else if (CLOSES.has(text)) {
       const open = level.pop()
-      if (!open) return
+      if (!open || open.stays) return
       if (OPENS[open.token.text] !== text) {
         level.length = 0
         return
@@ -83,6 +101,7 @@ export function bracketEdits(latex: string, place: Place): Edit[] {
               (inner.type === 'begin' && TALL_BLOCK.test(inner.name)))
         )
       if (!isTall) return
+      if (tokens.slice(open.at, at).some(({ name }) => INFIX.test(name))) return
       edits.push(
         { from: open.token.from, to: open.token.from, insert: '\\left' },
         { from: token.from, to: token.from, insert: '\\right' }
