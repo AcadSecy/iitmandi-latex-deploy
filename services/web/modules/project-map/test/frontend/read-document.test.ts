@@ -456,15 +456,70 @@ describe('project map: text helpers', function () {
     expect(entries[2].title).to.equal('Round')
   })
 
-  it('ends with files that input the next one twice', async function () {
-    this.timeout(8000)
-    const files: Record<string, string> = {
-      'main.tex': inBody('\\input{f0}'),
+  it('bounds repeated diamond includes and stops when aborted', async function () {
+    const files = new Map<string, string>()
+    const depth = 16
+    files.set(
+      'main.tex',
+      '\\documentclass{article}\\begin{document}\\input{n0a}\\input{n0b}\\end{document}'
+    )
+    for (let i = 0; i < depth; i++) {
+      const body = `\\section{L${i}}\\input{n${i + 1}a}\\input{n${i + 1}b}`
+      files.set(`n${i}a.tex`, body)
+      files.set(`n${i}b.tex`, body)
     }
-    for (let i = 0; i < 24; i++) {
-      files[`f${i}.tex`] = `\\section{S}\\input{f${i + 1}}\\input{f${i + 1}}`
+    files.set(`n${depth}a.tex`, '\\section{Leaf}')
+    files.set(`n${depth}b.tex`, '\\section{Leaf}')
+    const map = await readDocument(files, 'main.tex')
+    expect(map.nodes.length).to.be.at.most(2005)
+
+    const controller = new AbortController()
+    controller.abort()
+    let rejected = false
+    try {
+      await readDocument(files, 'main.tex', () => {}, controller.signal)
+    } catch (error) {
+      rejected = (error as Error).name === 'AbortError'
     }
-    files['f24.tex'] = 'end'
-    expect((await read(files)).nodes.length).to.be.lessThan(6000)
+    expect(rejected).to.be.true
+  })
+
+  it('computes insights quickly for many chapters', function () {
+    const nodes = Array.from({ length: 12000 }, (_, i) => ({
+      id: `section:${i}`,
+      kind: 'section' as const,
+      level: 1,
+      number: String(i + 1),
+      title: `Chapter ${i + 1}`,
+      kindName: '',
+      labels: [],
+      place: { path: 'main.tex', line: i + 1 },
+      words: 0,
+      allWords: 0,
+      parent: 'document:0',
+      chapter: `section:${i}`,
+      images: [],
+      source: '',
+      hasCaption: false,
+      authors: '',
+      year: '',
+      mentions: 0,
+      firstMention: null,
+    }))
+    const start = Date.now()
+    const insights = findInsights({
+      rootPath: 'main.tex',
+      title: '',
+      nodes,
+      edges: [],
+      chapters: nodes.map(node => node.id),
+      uncited: [],
+      missingReferences: [],
+      missingCitations: [],
+      unusedFiles: [],
+      fileCount: 1,
+    })
+    expect(Date.now() - start).to.be.lessThan(200)
+    expect(insights.empty).to.have.length(12000)
   })
 })

@@ -54,11 +54,15 @@ function ProjectMap() {
   }, [])
 
   const rootDocId = project?.rootDocId
-  const load = useCallback(async () => {
-    const files = await readProjectFiles(projectSnapshot)
-    const root = rootDocId ? pathInFolder(rootDocId) : null
-    return await readDocument(files, root, pauser())
-  }, [pathInFolder, projectSnapshot, rootDocId])
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      const files = await readProjectFiles(projectSnapshot)
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+      const root = rootDocId ? pathInFolder(rootDocId) : null
+      return await readDocument(files, root, pauser(), signal)
+    },
+    [pathInFolder, projectSnapshot, rootDocId]
+  )
 
   const openPlace = useCallback(
     (place: Place) => {

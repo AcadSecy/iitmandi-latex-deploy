@@ -1,4 +1,6 @@
 import { ElementType, Suspense, memo, useRef, useState } from 'react'
+import { ErrorBoundary } from 'react-error-boundary'
+import { captureException } from '@/infrastructure/error-reporter'
 import useIsMounted from '../../../shared/hooks/use-is-mounted'
 import { EditorView } from '@codemirror/view'
 import { EditorState } from '@codemirror/state'
@@ -126,7 +128,15 @@ function CodeMirrorEditorComponents({
 
       {sourceEditorComponents.map(
         ({ import: { default: Component }, path }) => (
-          <Component key={path} />
+          <ErrorBoundary
+            key={path}
+            fallback={null}
+            onError={error => {
+              captureException(error, { tags: { handler: path } })
+            }}
+          >
+            <Component />
+          </ErrorBoundary>
         )
       )}
       {VisualEditor && (

@@ -80,7 +80,7 @@ export type DocumentMap = {
 type Files = Map<string, string>
 
 const MAX_DEPTH = 20
-const MAX_WALKS = 5000
+const MAX_VISITS = 2000
 const FORMULA_LENGTH = 1500
 
 function normalise(path: string) {
@@ -149,8 +149,12 @@ export type Yield = () => Promise<void> | void
 export async function readDocument(
   files: Files,
   root: string | null,
-  pause: Yield = () => {}
+  pause: Yield = () => {},
+  signal?: AbortSignal
 ): Promise<DocumentMap> {
+  const checkAborted = () => {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+  }
   const definitions: Definitions = emptyDefinitions()
   const texPaths = [...files.keys()].filter(path =>
     /\.(?:tex|ltx|rnw|tikz)$/i.test(path)
@@ -160,6 +164,7 @@ export async function readDocument(
     if (/\.(?:tex|ltx|rnw|sty|cls)$/i.test(path)) {
       readDefinitions(files.get(path)!, definitions)
       await pause()
+      checkAborted()
     }
   }
 
@@ -283,17 +288,19 @@ export async function readDocument(
 
   const active = new Set<string>()
   const used = new Set<string>()
+  let visits = 0
   let documentEnded = false
-  let walks = 0
 
   const walk = async (path: string, depth: number) => {
-    if (active.has(path) || depth > MAX_DEPTH) return
-    // files that input the next one twice double with each
-    if (++walks > MAX_WALKS) return
+    checkAborted()
+    // files that each input the next one twice would double with every step
+    if (active.has(path) || depth > MAX_DEPTH || visits >= MAX_VISITS) return
+    visits++
     active.add(path)
     used.add(path)
     const events = eventsOf(path)
     await pause()
+    checkAborted()
     const text = files.get(path)!
     const openBefore = open.length
     const inBodyBefore = inBody
@@ -705,11 +712,14 @@ export async function readDocument(
   const contents = nodes.filter(node => node.parent)
   for (const node of contents) connect(node.parent!, node.id, 'contains')
 
-  const top = Math.min(
-    ...(hasChapters
-      ? [1]
-      : nodes.filter(n => n.level > 0).map(node => node.level))
-  )
+  let top = Infinity
+  if (hasChapters) {
+    top = 1
+  } else {
+    for (const node of nodes) {
+      if (node.level > 0 && node.level < top) top = node.level
+    }
+  }
   const chapters: string[] = []
   for (const node of nodes) {
     if (node.kind === 'section' && node.level === top) {

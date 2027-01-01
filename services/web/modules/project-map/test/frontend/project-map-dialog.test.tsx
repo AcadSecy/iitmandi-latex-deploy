@@ -238,4 +238,24 @@ describe('<ProjectMapDialog/>', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await screen.findByText('Your map grows with your document')
   })
+
+  it('aborts reading when the dialog closes', function () {
+    let seen: AbortSignal | undefined
+    const { unmount } = render(
+      <ProjectMapDialog
+        projectName="My project"
+        theme="light"
+        load={signal => {
+          seen = signal
+          return new Promise(() => {})
+        }}
+        openPlace={() => {}}
+        pictureOf={() => null}
+        onClose={() => {}}
+      />
+    )
+    expect(seen?.aborted).to.be.false
+    unmount()
+    expect(seen?.aborted).to.be.true
+  })
 })

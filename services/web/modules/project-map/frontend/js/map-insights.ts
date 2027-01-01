@@ -26,9 +26,8 @@ const median = (values: number[]) => {
 }
 
 export function findInsights(map: DocumentMap): Insights {
-  const chapters = map.chapters.map(
-    id => map.nodes.find(node => node.id === id)!
-  )
+  const byId = new Map(map.nodes.map(node => [node.id, node]))
+  const chapters = map.chapters.map(id => byId.get(id)!)
   const hasContent = new Set(
     map.nodes.filter(node => node.parent).map(node => node.parent)
   )

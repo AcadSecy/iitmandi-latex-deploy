@@ -70,7 +70,8 @@ describe('matrix tools: reading matrices', function () {
       ['a_{11}', '\\&'],
     ])
     expect(a.brackets).to.equal('parentheses')
-    expect(a.exact).to.be.true
+    // contains a comment, so replacing it in place would drop the comment
+    expect(a.exact).to.be.false
     expect(text.slice(a.from, a.to)).to.match(/^\\begin[^]*\\end\{pmatrix\}$/)
     expect(b.cells).to.deep.equal([['5']])
     expect(b.brackets).to.equal('bars')
@@ -110,5 +111,26 @@ describe('matrix tools: reading matrices', function () {
     ).to.deep.equal([])
     expect(readLatexMatrices('\\begin{pmatrix} 1 & 2')).to.deep.equal([])
     expect(readLatexMatrices('no matrix here')).to.deep.equal([])
+  })
+
+  it('keeps comments safe when reading a matrix', function () {
+    const withComment =
+      '\\begin{pmatrix}\n  1 & 2 \\\\ % note\n  3 & 4\n\\end{pmatrix}'
+    const [commented] = readLatexMatrices(withComment)
+    expect(commented.cells).to.deep.equal([
+      ['1', '2'],
+      ['3', '4'],
+    ])
+    expect(commented.exact).to.be.false
+
+    const afterBreak =
+      '\\begin{pmatrix}\n  1 & 2 \\\\% \\begin{pmatrix} 9 & 9 \\end{pmatrix}\n  3 & 4\n\\end{pmatrix}'
+    const [broken] = readLatexMatrices(afterBreak)
+    expect(broken.cells).to.deep.equal([
+      ['1', '2'],
+      ['3', '4'],
+    ])
+    expect(broken.exact).to.be.false
+    expect(afterBreak.slice(broken.from, broken.to)).to.equal(afterBreak)
   })
 })

@@ -94,7 +94,7 @@ function download(blob: Blob, name: string) {
 export type ProjectMapDialogProps = {
   projectName: string
   theme: string
-  load: () => Promise<DocumentMap>
+  load: (signal?: AbortSignal) => Promise<DocumentMap>
   openPlace: (place: Place) => void
   pictureOf: (paths: string[]) => string | null
   onClose: () => void
@@ -135,19 +135,20 @@ export default function ProjectMapDialog({
   const loadRef = useRef(load)
   const [attempt, setAttempt] = useState(1)
   useEffect(() => {
-    let gone = false
+    const controller = new AbortController()
     setFailed(false)
-    loadRef.current().then(
+    loadRef.current(controller.signal).then(
       result => {
-        if (!gone) setMap(result)
+        if (!controller.signal.aborted) setMap(result)
       },
       error => {
+        if (controller.signal.aborted) return
         debugConsole.error(error)
-        if (!gone) setFailed(true)
+        setFailed(true)
       }
     )
     return () => {
-      gone = true
+      controller.abort()
     }
   }, [attempt])
 

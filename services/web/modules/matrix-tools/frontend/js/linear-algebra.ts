@@ -341,6 +341,15 @@ const quotient = (a: Polynomial, b: Polynomial) => divideWithRest(a, b).quotient
 const derivative = (polynomial: Polynomial): Polynomial =>
   polynomial.slice(1).map((value, i) => mul(value, rational(i + 1)))
 
+// Scales by a positive rational so coefficients stay small integers and signs stay the same
+function primitive(polynomial: Polynomial): Polynomial {
+  if (polynomial.length === 0) return polynomial
+  const scale = polynomial.reduce((l, { d }) => (l / gcd(l, d)) * d, 1n)
+  const whole = polynomial.map(({ n, d }) => n * (scale / d))
+  const divisor = whole.reduce(gcd, 0n) || 1n
+  return whole.map(value => rational(value / divisor))
+}
+
 // How many different real roots are greater than x, by Sturm's theorem
 function signChanges(sequence: Polynomial[], x: Rational) {
   let changes = 0
@@ -360,14 +369,14 @@ function signChanges(sequence: Polynomial[], x: Rational) {
  */
 function integerRoots(polynomial: Polynomial): bigint[] {
   if (polynomial.length < 2) return []
-  const sequence = [polynomial, derivative(polynomial)]
+  const sequence = [primitive(polynomial), primitive(derivative(polynomial))]
   while (sequence[sequence.length - 1].length > 1) {
     const rest = remainder(
       sequence[sequence.length - 2],
       sequence[sequence.length - 1]
     )
     if (rest.length === 0) break
-    sequence.push(rest.map(neg))
+    sequence.push(primitive(rest.map(neg)))
   }
   // without the roots that are there more than once, as the count needs it
   const common = sequence[sequence.length - 1]

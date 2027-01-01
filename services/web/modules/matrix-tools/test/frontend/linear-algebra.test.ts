@@ -405,4 +405,39 @@ describe('matrix tools: linear algebra', function () {
       free: [],
     })
   })
+
+  it('finds rational roots of large polynomials quickly', function () {
+    const a: Matrix = [
+      [
+        rational(-31778761695n, 1n),
+        rational(-25159311957n, 7n),
+        rational(-70917841330n, 79n),
+        rational(1234567891n, 13n),
+      ],
+      [
+        rational(-15729211628n, 19n),
+        rational(250061515888n, 83n),
+        rational(-709962871816n, 97n),
+        rational(987654321n, 17n),
+      ],
+      [
+        rational(5555555551n, 23n),
+        rational(-4444444447n, 29n),
+        rational(3333333331n, 31n),
+        rational(-2222222227n, 37n),
+      ],
+      [
+        rational(1111111111n, 41n),
+        rational(7777777773n, 43n),
+        rational(-8888888887n, 47n),
+        rational(6666666661n, 53n),
+      ],
+    ]
+    const p = characteristicPolynomial(a)
+    const start = Date.now()
+    const { roots, rest } = rationalRoots(p)
+    expect(Date.now() - start).to.be.lessThan(200)
+    expect(roots).to.deep.equal([])
+    expect(rest).to.have.length(5)
+  })
 })

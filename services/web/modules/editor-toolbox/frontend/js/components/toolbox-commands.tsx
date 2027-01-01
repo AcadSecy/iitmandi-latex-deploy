@@ -56,7 +56,7 @@ function ToolboxCommands() {
     on &&
     write &&
     texFileOpen &&
-    Boolean(getMeta('ol-ExposedSettings').handwritingEnabled)
+    Boolean(getMeta('ol-ExposedSettings')?.handwritingEnabled)
   useCommandProvider(() => {
     if (!canWriteByHand) return
     return [

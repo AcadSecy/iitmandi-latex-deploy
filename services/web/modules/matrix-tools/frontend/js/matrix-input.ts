@@ -1,3 +1,4 @@
+import { maskComments } from '../../../page-setup/frontend/js/preamble'
 import type { Brackets } from './matrix-latex'
 import { MAX_SIZE } from './calculate'
 
@@ -89,9 +90,7 @@ function latexRows(body: string) {
 /** The matrices written in a piece of LaTeX, in their order */
 export function readLatexMatrices(source: string): LatexMatrix[] {
   // comments become spaces, so that the places stay the same
-  const text = source.replace(/(^|[^\\])%.*$/gm, (all, before) =>
-    before.padEnd(all.length)
-  )
+  const text = maskComments(source)
   const matrices: LatexMatrix[] = []
   let end = 0
   for (const match of text.matchAll(ENVIRONMENT)) {
@@ -130,6 +129,8 @@ export function readLatexMatrices(source: string): LatexMatrix[] {
     // a matrix of matrices is more than the grid can show
     if (body.includes('\\begin')) continue
     if (body.includes('\\hline')) exact = false
+    // comments would be lost if the dialog wrote the matrix back
+    if (source.slice(from, to) !== text.slice(from, to)) exact = false
     const table = squareOff(latexRows(body))
     if (!table) continue
     matrices.push({

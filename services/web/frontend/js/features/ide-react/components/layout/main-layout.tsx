@@ -1,5 +1,7 @@
 import { Panel, PanelGroup } from 'react-resizable-panels'
+import { ErrorBoundary } from 'react-error-boundary'
 import classNames from 'classnames'
+import { captureException } from '@/infrastructure/error-reporter'
 import { HorizontalResizeHandle } from '@/features/ide-react/components/resize/horizontal-resize-handle'
 import PdfPreview from '@/features/pdf-preview/components/pdf-preview'
 import { RailLayout } from '../rail/rail'
@@ -185,7 +187,15 @@ export default function MainLayout() {
       </div>
       {mainEditorLayoutModalsModules.map(
         ({ import: { default: Component }, path }) => (
-          <Component key={path} />
+          <ErrorBoundary
+            key={path}
+            fallback={null}
+            onError={error => {
+              captureException(error, { tags: { handler: path } })
+            }}
+          >
+            <Component />
+          </ErrorBoundary>
         )
       )}
     </div>
