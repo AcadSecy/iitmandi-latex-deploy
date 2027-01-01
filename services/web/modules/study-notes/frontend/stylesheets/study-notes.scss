@@ -1,0 +1,563 @@
+.study-notes-dialog {
+  @media (width >= 768px) {
+    max-width: min(1180px, 96vw);
+  }
+}
+
+#study-notes-modal .modal-content > .focus-trap-container {
+  display: contents;
+}
+
+.study-notes {
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  p {
+    margin: 0;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--bg-accent-01);
+  }
+
+  .form-control {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+  }
+
+  // the picture of the calendar is dark in every theme
+  input[type='date'] {
+    color-scheme: inherit;
+  }
+
+  .form-group {
+    margin: 0;
+  }
+
+  .form-check {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    margin: 0;
+    padding: 0;
+    gap: var(--spacing-03);
+  }
+
+  .form-check-input {
+    float: none;
+  }
+}
+
+.study-notes-dialog .study-notes {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  height: calc(100vh - 11rem);
+  max-height: 46rem;
+  padding: 0;
+}
+
+.study-notes-tabs {
+  display: flex;
+  flex: none;
+  padding: 0 var(--spacing-06);
+  border-bottom: 1px solid var(--border-divider-themed);
+  gap: var(--spacing-02);
+
+  button {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin-bottom: -1px;
+    padding: var(--spacing-03) var(--spacing-05);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--content-secondary-themed);
+    gap: var(--spacing-03);
+
+    &:hover {
+      color: var(--content-primary-themed);
+    }
+
+    &[aria-selected='true'] {
+      border-bottom-color: var(--bg-accent-01);
+      color: var(--content-primary-themed);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.study-notes-panel {
+  flex: 1;
+  overflow: hidden auto;
+  min-height: 0;
+}
+
+.study-notes-message {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 12rem;
+  padding: var(--spacing-08) var(--spacing-06);
+  gap: var(--spacing-05);
+  text-align: center;
+
+  p {
+    max-width: 34rem;
+  }
+}
+
+.study-notes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-03) var(--spacing-05);
+}
+
+.study-notes-count,
+.study-notes-quiet {
+  color: var(--content-secondary-themed);
+}
+
+.study-notes-warning {
+  color: var(--content-danger-themed);
+}
+
+.study-notes-pair {
+  display: grid;
+  gap: var(--spacing-05);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.study-notes-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-04) var(--spacing-06);
+}
+
+// A new lecture: the form, and beside it what will be written
+
+.study-notes-lecture {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.study-notes-form {
+  display: flex;
+  flex-direction: column;
+  padding: var(--spacing-06);
+  gap: var(--spacing-05);
+
+  h3 {
+    margin: var(--spacing-03) 0 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+  }
+
+  #study-notes-title-note {
+    margin-top: var(--spacing-02);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+  }
+
+  [aria-invalid='true'] + #study-notes-title-note {
+    color: var(--content-danger-themed);
+  }
+}
+
+.study-notes-where {
+  legend {
+    margin-bottom: var(--spacing-02);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    gap: var(--spacing-03);
+  }
+}
+
+.study-notes-files {
+  display: flex;
+  flex-direction: column;
+  padding: var(--spacing-06);
+  background: var(--bg-secondary-themed);
+  gap: var(--spacing-06);
+
+  figure {
+    overflow: hidden;
+    margin: 0;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-medium);
+    background: var(--bg-primary-themed);
+  }
+
+  figcaption {
+    display: flex;
+    align-items: center;
+    padding: var(--spacing-03) var(--spacing-04);
+    border-bottom: 1px solid var(--border-divider-themed);
+    color: var(--content-secondary-themed);
+    gap: var(--spacing-03);
+
+    svg {
+      flex: none;
+      color: var(--link-ui-themed);
+    }
+
+    span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  pre {
+    margin: 0;
+    padding: var(--spacing-04);
+    background: none;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}
+
+// Notes with blanks
+
+.study-notes-blanks {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: var(--spacing-05) var(--spacing-06) var(--spacing-06);
+  gap: var(--spacing-05);
+
+  .form-select {
+    max-width: 20rem;
+  }
+}
+
+.study-notes-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-03);
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 var(--spacing-05);
+    border: 1px solid var(--border-primary-themed);
+    border-radius: var(--border-radius-full);
+    background: none;
+    color: var(--content-primary-themed);
+    gap: var(--spacing-03);
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+
+    &[aria-pressed='true'],
+    &[aria-pressed='mixed'] {
+      border-color: var(--bg-accent-01);
+      box-shadow: inset 0 0 0 1px var(--bg-accent-01);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: 2px;
+    }
+
+    span {
+      color: var(--content-secondary-themed);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+}
+
+.study-notes-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  label {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding: var(--spacing-02) var(--spacing-03);
+    border-radius: var(--border-radius-base);
+    cursor: pointer;
+    gap: var(--spacing-04);
+
+    > span {
+      overflow: hidden;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+  }
+}
+
+.study-notes-heading {
+  padding: var(--spacing-05) var(--spacing-03) var(--spacing-02);
+  border-bottom: 1px solid var(--border-divider-themed);
+  font-weight: 600;
+
+  &:first-child {
+    padding-top: 0;
+  }
+}
+
+.study-notes-gap {
+  padding: 0 0.3em 1px;
+  border-bottom: 2px solid transparent;
+  border-radius: 3px 3px 0 0;
+  font-weight: 600;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+// the word is going to be a line: it is still there to read, but pale
+input:checked ~ span .study-notes-gap {
+  border-bottom-color: var(--content-primary-themed);
+  background: var(--bg-secondary-themed);
+  color: var(--content-secondary-themed);
+}
+
+// The crib sheet
+
+.study-notes-crib {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.study-notes-crib-side {
+  overflow: hidden auto;
+  padding: var(--spacing-05) var(--spacing-05) var(--spacing-06);
+  border-right: 1px solid var(--border-divider-themed);
+}
+
+.study-notes-rules {
+  padding: var(--spacing-03) var(--spacing-04);
+  border-left: 3px solid var(--content-warning-themed);
+  background: var(--bg-secondary-themed);
+}
+
+.study-notes-topic {
+  margin-top: var(--spacing-05);
+
+  legend {
+    float: none;
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+  }
+
+  > label {
+    display: flex;
+    align-items: center;
+    min-height: 32px;
+    padding: var(--spacing-02) 0 var(--spacing-02) var(--spacing-05);
+    border-radius: var(--border-radius-base);
+    cursor: pointer;
+    gap: var(--spacing-03);
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+
+    > span {
+      display: -webkit-box;
+      overflow: hidden;
+      min-width: 0;
+      margin-bottom: 3px;
+      padding-top: 3px;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+  }
+}
+
+.study-notes-crib-main {
+  display: flex;
+  overflow: hidden auto;
+  flex-direction: column;
+  padding: var(--spacing-05) var(--spacing-06) var(--spacing-06);
+  background: var(--bg-secondary-themed);
+  gap: var(--spacing-04);
+}
+
+.study-notes-gauge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-03) var(--spacing-04);
+
+  [role='meter'] {
+    flex: 1 1 10rem;
+    overflow: hidden;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--border-divider-themed);
+
+    span {
+      display: block;
+      height: 100%;
+      border-radius: 5px;
+      background: var(--bg-accent-01);
+      transition: width 0.3s;
+    }
+  }
+
+  &[data-over] [role='meter'] span {
+    background: var(--content-danger-themed);
+  }
+
+  [role='status'] {
+    min-width: 9rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .btn {
+    min-height: 32px;
+  }
+}
+
+// Paper is white in every theme
+.crib-paper {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--border-radius-base);
+  background: var(--bg-light-primary);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
+  color: var(--content-primary);
+}
+
+.crib-paper-page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.crib-paper-columns {
+  height: 100%;
+  column-fill: auto;
+  column-rule: 0.5px solid var(--content-secondary);
+  // as wide as the letters of the PDF
+  font-family: 'Latin Modern Roman', 'CMU Serif', Georgia, serif;
+
+  .latex-formula mjx-container {
+    min-width: 0 !important;
+    margin: 0 !important;
+    font-size: 100% !important;
+  }
+
+  .latex-formula mjx-container[display] {
+    display: block !important;
+    max-width: 100%;
+    text-align: left !important;
+  }
+
+  .latex-formula svg {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+.crib-paper-title {
+  display: block;
+}
+
+.crib-paper-topic {
+  margin: 2pt 0 1pt;
+  padding: 1.5pt;
+  background: var(--neutral-20);
+  break-after: avoid;
+  font-weight: 700;
+}
+
+.crib-paper-item {
+  margin-top: 1pt;
+}
+
+.crib-paper-formula {
+  padding: 1pt 0;
+  break-inside: avoid;
+}
+
+.crib-paper-end {
+  display: block;
+  height: 0;
+}
+
+@media (width <= 767px) {
+  .study-notes-dialog .study-notes {
+    height: auto;
+    max-height: none;
+  }
+
+  .study-notes-tabs {
+    padding: 0 var(--spacing-03);
+    gap: 0;
+
+    button {
+      flex: 1;
+      flex-direction: column;
+      justify-content: center;
+      padding: var(--spacing-03) var(--spacing-02);
+      font-size: var(--font-size-01);
+      gap: var(--spacing-01);
+    }
+  }
+
+  .study-notes-lecture,
+  .study-notes-crib {
+    display: block;
+    height: auto;
+  }
+
+  .study-notes-crib-side {
+    border-right: 0;
+  }
+
+  .study-notes-form,
+  .study-notes-files,
+  .study-notes-blanks,
+  .study-notes-crib-main {
+    padding: var(--spacing-05);
+  }
+}
