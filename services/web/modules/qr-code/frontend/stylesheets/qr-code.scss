@@ -1,0 +1,124 @@
+// The rest of the dialog follows the theme by itself
+.qr-code-body {
+  .form-label,
+  .form-text {
+    color: var(--content-secondary-themed);
+  }
+
+  .form-control {
+    background-color: var(--input-field-bg);
+    border-color: var(--input-field-border-color);
+    color: var(--input-field-color);
+
+    &::placeholder {
+      color: var(--input-placeholder-content);
+    }
+  }
+}
+
+.qr-code-note {
+  color: var(--content-secondary-themed);
+}
+
+.qr-code-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17.5rem;
+  gap: var(--spacing-07);
+}
+
+.qr-code-range {
+  display: block;
+  width: 100%;
+  height: 32px;
+  accent-color: var(--bg-accent-01);
+}
+
+// Paper, so it looks the same in both themes
+.qr-code-paper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-04);
+  min-height: 17rem;
+  padding: var(--spacing-05);
+  margin-bottom: var(--spacing-03);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--white);
+  color: var(--neutral-90);
+}
+
+.qr-code-picture {
+  display: block;
+  max-width: 100%;
+  aspect-ratio: 1;
+  fill: currentcolor;
+  transition: width 0.12s ease-out;
+}
+
+.qr-code-empty {
+  border: 2px dashed var(--neutral-30);
+  border-radius: var(--border-radius-base);
+}
+
+.qr-code-caption {
+  max-width: 100%;
+  font-size: var(--font-size-02);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.qr-code-holds code {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.qr-code-warning {
+  margin-top: var(--spacing-03);
+  color: var(--content-warning-themed);
+  font-size: var(--font-size-02);
+
+  .btn {
+    display: block;
+    padding-left: 0;
+  }
+}
+
+.qr-code-latex {
+  margin-top: var(--spacing-05);
+
+  summary {
+    min-height: 32px;
+    font-size: var(--font-size-02);
+    cursor: pointer;
+  }
+
+  pre {
+    max-height: 12rem;
+    margin: 0;
+    padding: var(--spacing-04);
+    overflow: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+  }
+}
+
+@media (width <= 767px) {
+  .qr-code-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qr-code-paper {
+    min-height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-code-picture {
+    transition: none;
+  }
+}
