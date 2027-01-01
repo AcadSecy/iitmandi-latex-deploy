@@ -86,14 +86,20 @@ export default function ReadAloudPlayer({
         if (player || found.length === 0) return
         player = new Player(sentences, {
           synth,
-          refresh: () => {
+          refresh: index => {
             const reading = currentReading(view.state)
             if (!reading?.changed) return null
             const fresh = speakable(view.state.doc.toString(), reading.range)
             sentencesAreFresh(view)
-            const end = reading.sentence?.to ?? reading.range.from
-            const begun = fresh.sentences.filter(({ from }) => from < end)
-            return { sentences: fresh.sentences, index: begun.length - 1 }
+            const { sentences } = fresh
+            const end = reading.sentence?.to
+            return {
+              sentences,
+              index:
+                end === undefined
+                  ? Math.min(index, sentences.length - 1)
+                  : sentences.filter(({ from }) => from < end).length - 1,
+            }
           },
           voiceFor: text =>
             voiceFor(
@@ -140,17 +146,32 @@ export default function ReadAloudPlayer({
   }, [chosen, rate])
 
   // The toolbox or the palette gives the focus back to where it was: take it
-  // after that, so that the space bar stops the voice at once.
+  // after that, so that the space bar stops the voice at once. But never from
+  // somebody who types again, and not when the browser finds more voices.
+  const writing = useRef(false)
   useEffect(() => {
+    const isWriting = () => {
+      writing.current = true
+    }
+    const events = ['keydown', 'pointerdown'] as const
+    for (const name of events) view.contentDOM.addEventListener(name, isWriting)
+    return () => {
+      for (const name of events)
+        view.contentDOM.removeEventListener(name, isWriting)
+    }
+  }, [view])
+  const isReady = nothing || voices !== null
+  useEffect(() => {
+    if (!isReady) return
     const timers = [100, 400].map(delay =>
       window.setTimeout(() => {
-        if (!dom.contains(document.activeElement)) {
+        if (!writing.current && !dom.contains(document.activeElement)) {
           dom.querySelector<HTMLElement>('[data-first]')?.focus()
         }
       }, delay)
     )
     return () => timers.forEach(timer => window.clearTimeout(timer))
-  }, [dom, nothing, voices])
+  }, [dom, isReady])
 
   const player = playerRef.current
   const isPlaying = playing?.status === 'playing'

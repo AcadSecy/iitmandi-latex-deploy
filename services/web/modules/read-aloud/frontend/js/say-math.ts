@@ -114,6 +114,16 @@ const RELATION = /^(?:,|equals|implies|to|in|not in|is .*)$/
 const SUM = /^(?:plus|minus|plus or minus)$/
 const isSum = (words: string[]) => words.slice(1).some(word => SUM.test(word))
 
+/** x^{n+1} must not sound like x^n+1 */
+const bracketed = (words: string[]) =>
+  isSum(words)
+    ? [
+        `bracket ${words[0]}`,
+        ...words.slice(1, -1),
+        `${words.at(-1)} bracket closed`,
+      ]
+    : words
+
 class TooComplex extends Error {}
 
 class MathReader {
@@ -211,8 +221,7 @@ class MathReader {
         root = degree[0] === '3' ? ['cube', 'root'] : ['root', ...degree]
       }
       const inner = this.atom()
-      if (isSum(inner) && !this.done) throw new TooComplex()
-      return [...root, 'of', ...inner]
+      return [...root, 'of', ...bracketed(inner)]
     }
     if (name === 'vec') return ['vector', ...this.atom()]
     if (Object.hasOwn(ACCENTS, name)) return [...this.atom(), ACCENTS[name]]
@@ -256,7 +265,7 @@ class MathReader {
         words.push('prime')
       } else if (token === '_') {
         this.at++
-        words.push('sub', ...joinLetters(this.script(3)))
+        words.push('sub', ...bracketed(joinLetters(this.script(3))))
       } else if (token === '^') {
         this.at++
         power = this.power()
@@ -284,7 +293,7 @@ class MathReader {
     }
     const ending = words.join('')
     if (/^(?:st|nd|rd|th)$/.test(ending)) return [ending]
-    return ['to the power', ...words]
+    return ['to the power', ...bracketed(words)]
   }
 }
 

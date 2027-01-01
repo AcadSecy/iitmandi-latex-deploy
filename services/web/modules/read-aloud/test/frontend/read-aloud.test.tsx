@@ -227,6 +227,52 @@ describe('read aloud: in the editor', function () {
     screen.getByText('2 of 4')
   })
 
+  it('reads the text as it is now after a pause or a stop', async function () {
+    setup()
+    await open()
+    await speaks('First one.')
+    finish()
+    await speaks('Second one.')
+    press('Pause')
+    const change = (from: string, insert: string) =>
+      act(() => {
+        const at = view.state.doc.toString().indexOf(from)
+        view.dispatch({ changes: { from: at, to: at + from.length, insert } })
+      })
+    change('\\section{A}', '\\section{A longer title}')
+    change('Second', 'Next')
+    press('Play')
+    await speaks('Next one.')
+    expect(marked()).to.equal('Next \\emph{one}.')
+    press('Stop')
+    change('First', 'My first')
+    press('Play')
+    await speaks('My first one.')
+    expect(marked()).to.equal('My first one.')
+    change('first one', 'very first one')
+    fireEvent.change(screen.getByLabelText('Speed'), {
+      target: { value: '1.5' },
+    })
+    await speaks('My very first one.')
+    press('Stop')
+    change('very ', '')
+    press('Next sentence')
+    expect(marked()).to.equal('Next \\emph{one}.')
+  })
+
+  it('does not take the focus from the text when the voices change', async function () {
+    setup()
+    await open()
+    await speaks('First one.')
+    await act(() => new Promise(resolve => setTimeout(resolve, 450)))
+    act(() => view.focus())
+    act(() => {
+      synth.dispatchEvent(new Event('voiceschanged'))
+    })
+    await act(() => new Promise(resolve => setTimeout(resolve, 450)))
+    expect(view.hasFocus).to.equal(true)
+  })
+
   it('goes silent when it is closed, with Escape too', async function () {
     setup()
     await open()

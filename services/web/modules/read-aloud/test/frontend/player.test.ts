@@ -187,7 +187,7 @@ describe('read aloud: player', function () {
 
   it('goes on with the new text when somebody has changed it', function () {
     start()
-    options.refresh.onFirstCall().returns({
+    options.refresh.onCall(options.refresh.callCount).returns({
       sentences: [sentence('One.'), sentence('New.'), sentence('Two.')],
       index: 0,
     })

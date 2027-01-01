@@ -48,7 +48,9 @@ export default class Player {
   }
 
   play() {
-    if (this.state.status !== 'playing') this.start(this.state.index, true)
+    if (this.state.status === 'playing') return
+    this.update()
+    this.start(Math.max(0, this.state.index), true)
   }
 
   pause() {
@@ -79,7 +81,9 @@ export default class Player {
 
   /** Starts the sentence again with the new voice or speed */
   restart() {
-    if (this.state.status === 'playing') this.start(this.state.index, false)
+    if (this.state.status !== 'playing') return
+    this.update()
+    this.start(Math.max(0, this.state.index), false)
   }
 
   private start(index: number, byHand: boolean) {

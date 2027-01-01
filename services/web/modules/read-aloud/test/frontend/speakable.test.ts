@@ -31,6 +31,11 @@ describe('read aloud: LaTeX as spoken text', function () {
       '\\href{https://a.b/c_d}{Our site}, \\url{https://a.b}.',
       ['Our site, web address.'],
     ],
+    [
+      'links with a percent sign',
+      'See \\href{https://a.b/c%20d}{our site} and \\url{https://a.b/c%20d#e}. More.',
+      ['See our site and web address.', 'More.'],
+    ],
     ['a label', 'Text \\label{a}.', ['Text.']],
     ['simple math', 'So $x^2$ grows.', ['So x squared grows.']],
     [

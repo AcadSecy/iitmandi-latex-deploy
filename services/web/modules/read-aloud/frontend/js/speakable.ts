@@ -27,7 +27,6 @@ const SILENT_ARGUMENTS: Record<string, number> = {
   textcolor: 1,
   colorbox: 1,
   fcolorbox: 2,
-  href: 1,
   hyperref: 0,
   foreignlanguage: 1,
   textlang: 1,
@@ -457,7 +456,10 @@ class Reader {
       if (name === 'crefrange' || name === 'Crefrange') this.argument()
       if (argument !== null) this.say('reference', start)
     } else if (/^(?:url|path|nolinkurl)$/.test(name)) {
-      if (this.argument() !== null) this.say('web address', start)
+      if (this.address()) this.say('web address', start)
+    } else if (name === 'href') {
+      this.optional()
+      this.address()
     } else if (name === 'footnote' || name === 'footnotetext') {
       this.optional()
       this.say(' (footnote: ', start)
@@ -685,6 +687,14 @@ class Reader {
     if (close === -1) return false
     this.at = close + 1
     return true
+  }
+
+  /** Reads on over {...} with a web address, where % begins no comment */
+  private address() {
+    return (
+      this.match(/\s*\{(?:[^{}\n\\]|\\.|\{[^{}\n]*\})*\}/y) !== null ||
+      this.argument() !== null
+    )
   }
 
   /** Reads on over {...} and gives what is in it; null when there is none */
