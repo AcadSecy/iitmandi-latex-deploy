@@ -3012,6 +3012,7 @@
   "table_looks_orange": "Orange",
   "table_looks_other_kind": "This kind of table has looks of its own, so this tool leaves it as it is. It is made with:",
   "table_looks_own_width": "own width",
+  "table_looks_reason_lines": "Not for this table, because a cell with several lines would get stripes of its own.",
   "table_looks_reason_multirow": "Not for this table, because a colour would cover the cells that go over several rows.",
   "table_looks_reason_no_numbers": "No column of this table has only numbers.",
   "table_looks_red": "Red",
