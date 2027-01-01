@@ -185,6 +185,22 @@ describe('print setup: changing', function () {
     }
   })
 
+  it('sees and takes out the two sides of the geometry package', function () {
+    const text = doc(
+      '\\documentclass{article}',
+      '\\usepackage[\n  margin=2cm,\n  twoside\n]{geometry}\n'
+    )
+    expect(read(text).setup.twoSides).to.equal(true)
+    expect(
+      applyPrintSetup(text, { ...read(text).setup, twoSides: false })
+    ).to.equal(
+      doc(
+        '\\documentclass{article}',
+        '\\usepackage[\n  margin=2cm\n]{geometry}\n'
+      )
+    )
+  })
+
   it('leaves nothing of a bound book on one side', function () {
     const text = doc('\\documentclass{report}')
     const book = applyPrintSetup(text, bound)

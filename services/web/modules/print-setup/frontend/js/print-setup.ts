@@ -116,6 +116,9 @@ const valueOf = (option: string) => option.slice(option.indexOf('=') + 1)
 const isBinding = (option: string) => keyOf(option) === 'bindingoffset'
 const isBcor = (option: string) => keyOf(option) === 'BCOR'
 const isSides = (option: string) => /^(?:one|two)side$/.test(keyOf(option))
+/** The geometry package switches the two sides on as well */
+const isGeometrySides = (option: string) =>
+  /^(?:twoside|asymmetric)$/.test(keyOf(option))
 const isOpen = (option: string) =>
   /^(?:open(?:right|any|left)|open)$/.test(keyOf(option))
 
@@ -172,20 +175,21 @@ export function readPrintSetup(
   const { name, options } = classOf(commands)
 
   let twoSides = TWO_SIDED_CLASSES.test(name)
-  for (const option of options.filter(isSides)) {
+  const inGeometry = geometryLists(commands).flatMap(({ text }) =>
+    splitList(text)
+  )
+  for (const option of [
+    ...options.filter(isSides),
+    ...inGeometry.filter(isGeometrySides),
+  ]) {
     twoSides =
-      keyOf(option) === 'twoside' && !/=\s*(?:false|no|off)/.test(option)
+      keyOf(option) !== 'oneside' && !/=\s*(?:false|no|off)/.test(option)
   }
   let chaptersRight = RIGHT_CLASSES.test(name)
   for (const option of options.filter(isOpen)) {
     chaptersRight = option === 'openright' || valueOf(option).trim() === 'right'
   }
-  const lengths = [
-    ...options.filter(isBcor),
-    ...geometryLists(commands).flatMap(({ text }) =>
-      splitList(text).filter(isBinding)
-    ),
-  ]
+  const lengths = [...options.filter(isBcor), ...inGeometry.filter(isBinding)]
   const binding =
     lengths.length === 0 ? 0 : toMillimetres(valueOf(lengths.at(-1)!))
   return {
@@ -230,6 +234,7 @@ function changeClassOptions(
 }
 
 function setTwoSides(text: string, twoSides: boolean) {
+  text = dropFromGeometry(text, isGeometrySides)
   const { name } = classOf(commandsOf(text))
   const isDefault = TWO_SIDED_CLASSES.test(name) === twoSides
   return changeClassOptions(
@@ -260,16 +265,14 @@ function removeCommand(text: string, { from, to }: Command) {
     : splice(text, from, to, '')
 }
 
-function setBinding(text: string, binding: number, more: string) {
-  // what is there goes first, wherever it is
-  text = text.replace(BINDING_LINES, '')
-  text = changeClassOptions(text, isBcor, [])
+/** Takes options out of every list that the geometry package reads */
+function dropFromGeometry(text: string, drop: (option: string) => boolean) {
   for (;;) {
     const list = geometryLists(commandsOf(text)).find(({ text }) =>
-      splitList(text).some(isBinding)
+      splitList(text).some(drop)
     )
     if (!list) break
-    const next = changeList(text.slice(list.from, list.to), isBinding, [])
+    const next = changeList(text.slice(list.from, list.to), drop, [])
     text =
       next.trim() !== ''
         ? splice(text, list.from, list.to, next)
@@ -277,6 +280,14 @@ function setBinding(text: string, binding: number, more: string) {
           ? removeCommand(text, list.command)
           : splice(text, list.from - 1, list.to + 1, '')
   }
+  return text
+}
+
+function setBinding(text: string, binding: number, more: string) {
+  // what is there goes first, wherever it is
+  text = text.replace(BINDING_LINES, '')
+  text = changeClassOptions(text, isBcor, [])
+  text = dropFromGeometry(text, isBinding)
   if (binding === 0) return text
 
   const option = `bindingoffset=${binding}mm`
