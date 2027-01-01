@@ -26,6 +26,20 @@ export type ToolName =
   | 'writing-hints'
   | 'slides-maker'
   | 'help-search'
+  | 'chart-maker'
+  | 'force-diagram'
+  | 'chemistry-tools'
+  | 'units-tools'
+  | 'formula-library'
+  | 'picture-editor'
+  | 'excel-table'
+  | 'box-maker'
+  | 'hindi-typing'
+  | 'text-converter'
+  | 'explain-latex'
+  | 'reference-check'
+  | 'mail-merge'
+  | 'slides-handout'
 
 export function isToolOn(name: ToolName) {
   return !getMeta('ol-ExposedSettings')?.editorToolsOff?.includes(name)
