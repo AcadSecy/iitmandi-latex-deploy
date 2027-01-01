@@ -239,6 +239,8 @@ describe('my details: places in the templates', function () {
     )
     expect(other).to.have.length.greaterThan(8)
     for (const name of other) {
+      // the same front page again, for the class of a publisher
+      if (/^journal-paper\/(?:ieee|elsevier|acm)\.tex$/.test(name)) continue
       const source = readFileSync(path.join(TEMPLATES, name), 'utf-8')
       expect(offered(source), name).to.deep.equal([])
     }

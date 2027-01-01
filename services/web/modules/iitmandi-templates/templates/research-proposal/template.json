@@ -1,0 +1,10 @@
+{
+  "name": "Research Proposal",
+  "category": "report",
+  "description": "Proposal or synopsis for a PhD, MS, M.Tech or project: summary, background and gap, objectives, method, timeline as a chart, budget, expected results, risks and references. It is a suggested layout, not an officially approved format of the Institute: check what your School, committee or funding agency asks for.",
+  "author": "IIT Mandi LaTeX",
+  "license": "cc_by_4.0",
+  "mainFile": "main.tex",
+  "compiler": "pdflatex",
+  "shared": ["iitmandi-logo.jpg"]
+}

@@ -1,0 +1,234 @@
+%% Internship report. Fill in the details below, upload the certificate of the
+%% company as certificate.pdf, then write the chapters. The diary is in diary.tex.
+%% This is a suggested layout, not an officially approved format: ask your School
+%% or the placement cell what they need.
+\documentclass[12pt,a4paper]{report}
+
+\usepackage[a4paper,left=30mm,right=25mm,top=25mm,bottom=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{pdfpages}
+\usepackage[nottoc]{tocbibind}
+\usepackage[backend=biber,style=numeric-comp,sorting=none,urldate=long]{biblatex}
+\addbibresource{references.bib}
+\usepackage[hidelinks]{hyperref}
+
+%% ---------------------------------------------------------------- details
+\newcommand{\reporttitle}{Title of the Internship Project}
+\newcommand{\studentname}{Your Name}
+\newcommand{\rollnumber}{B25001}
+\newcommand{\programme}{B.Tech (Computer Science and Engineering)}
+\newcommand{\department}{School of Computing and Electrical Engineering}
+\newcommand{\company}{Company Name}
+\newcommand{\companyplace}{Bengaluru, Karnataka}
+\newcommand{\mentor}{Company Mentor}
+\newcommand{\mentorpost}{Senior Engineer, Data Platform}
+\newcommand{\internshipdates}{18 May 2026 to 10 July 2026}
+\newcommand{\submitted}{August 2026}
+
+%% ---------------------------------------------------------------- layout
+\definecolor{iitmnavy}{HTML}{00237D}
+\onehalfspacing
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\chapter}[hang]
+  {\normalfont\LARGE\bfseries\color{iitmnavy}}{\thechapter}{12pt}{}
+  [\vspace{2pt}{\titlerule[0.8pt]}]
+\titlespacing*{\chapter}{0pt}{-10pt}{20pt}
+% A page without a chapter number that is listed in the table of contents
+\newcommand{\plainchapter}[1]{%
+  \chapter*{#1}\phantomsection\addcontentsline{toc}{chapter}{#1}}
+
+\begin{document}
+
+%% ---------------------------------------------------------------- title page
+\begin{titlepage}
+  \centering\singlespacing
+  \includegraphics[width=38mm]{iitmandi-logo}\par
+  \vspace{12mm}
+  {\large\scshape Internship Report\par}
+  \vspace{6mm}
+  {\color{iitmnavy}\rule{\textwidth}{1pt}\par}
+  \vspace{5mm}
+  {\LARGE\bfseries\color{iitmnavy}\reporttitle\par}
+  \vspace{5mm}
+  {\color{iitmnavy}\rule{\textwidth}{1pt}\par}
+  \vspace{10mm}
+  {\large Work done at\par}
+  \vspace{2mm}
+  {\Large\bfseries\company\par}
+  \vspace{1mm}
+  {\companyplace\par}
+  \vspace{2mm}
+  {\internshipdates\par}
+  \vfill
+  \begin{tabular}{@{}>{\bfseries}l@{\hspace{8mm}}l@{}}
+    Name & \studentname \\
+    Roll number & \rollnumber \\
+    Programme & \programme \\
+    Company mentor & \mentor, \mentorpost \\
+  \end{tabular}\par
+  \vfill
+  {\bfseries\department\par}
+  {\large\bfseries Indian Institute of Technology Mandi\par}
+  \vspace{2mm}
+  {\submitted\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+%% ---------------------------------------------------------------- certificate
+% Upload the signed certificate as certificate.pdf and it replaces this page.
+\newcommand{\certificatefile}{certificate.pdf}
+\IfFileExists{\certificatefile}{%
+  \phantomsection\addcontentsline{toc}{chapter}{Certificate}
+  \includepdf[pages=-,pagecommand={\thispagestyle{plain}}]{\certificatefile}%
+}{%
+  \plainchapter{Certificate}
+  \begin{center}
+    \setlength{\fboxsep}{10mm}%
+    \fbox{\begin{minipage}[c][0.62\textheight][c]{0.8\textwidth}
+      \centering\color{black!65}
+      Place for the certificate of the company\par
+      \medskip
+      {\small Upload the signed certificate to this project as
+      \texttt{certificate.pdf}. It then takes the place of this page.\par}
+    \end{minipage}}
+  \end{center}
+}
+
+%% ---------------------------------------------------------------- front matter
+\plainchapter{Declaration}
+I declare that this report describes the work that I did during my internship at
+\company\ from \internshipdates. Where I used the work of others, I have named
+the source. The report contains nothing that the company has asked me to keep
+confidential.
+
+\vspace{18mm}
+\noindent
+\begin{tabular}[t]{@{}l@{}}Date:\\ Place:\end{tabular}\hfill
+\begin{tabular}[t]{@{}l@{}}\textbf{\studentname}\\ \rollnumber\end{tabular}
+
+\plainchapter{Acknowledgements}
+Thank your mentor, the team you worked with and the people who arranged the
+internship.
+
+\plainchapter{Summary}
+Say in one page where you worked, what the task was, what you did, what came out
+of it and what you learned. Write this page last.
+
+\tableofcontents
+\cleardoublepage
+\pagenumbering{arabic}
+
+%% ---------------------------------------------------------------- chapters
+\chapter{The Company}
+\section{About the company}
+Describe what the company makes or does, for whom, and how large it is. Use the
+company's own pages as a source and cite them~\cite{companysite}.
+
+\section{The team and its work}
+Explain which team you joined, what it is responsible for, and how your task fits
+into its work. Table~\ref{tab:company} gives the facts at a glance.
+
+\begin{table}[htbp]
+  \centering
+  \caption{The internship at a glance.}
+  \label{tab:company}
+  \begin{tabularx}{0.85\textwidth}{@{}>{\bfseries}lX@{}}
+    \toprule
+    Company & \company, \companyplace \\
+    Field & Software for logistics (sample) \\
+    Team & Data platform, six people (sample) \\
+    Mentor & \mentor, \mentorpost \\
+    Dates & \internshipdates \\
+    Hours & 40 hours a week, in the office \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\chapter{The Task}
+\section{The problem}
+State the problem you were given and why the company wants it solved.
+
+\section{Goals}
+\begin{enumerate}
+  \item First goal, in a form that can be checked at the end.
+  \item Second goal.
+  \item What was agreed to be left out.
+\end{enumerate}
+
+\chapter{Work Done}
+\section{Approach}
+Explain how you went about the task, which tools you used and why.
+
+\section{What was built}
+Describe the result so that a student of your year can follow it. Add a diagram
+or a photo if the company allows it.
+
+\section{Results}
+Compare the state before and after your work, as in Table~\ref{tab:results}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Before and after the internship (sample numbers).}
+  \label{tab:results}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Measure & Before & After \\
+    \midrule
+    Time for the daily report (min) & 42 & 9 \\
+    Steps done by hand & 7 & 2 \\
+    Parts covered by tests (\%) & 35 & 71 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Problems and how they were solved}
+Name one or two things that went wrong and what you did about them.
+
+\chapter{Diary}
+Table~\ref{tab:diary} lists the work week by week.
+
+\input{diary}
+
+\chapter{Learning Outcomes}
+Table~\ref{tab:learning} links what was learned to the work and to courses.
+
+\begin{table}[htbp]
+  \centering
+  \caption{What I learned, and where.}
+  \label{tab:learning}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X
+      >{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{32mm}@{}}
+    \toprule
+    Skill or idea & Where I used it & Related course \\
+    \midrule
+    Reviewing code with others & Every change was read by two people & Software
+      Engineering \\
+    Designing a small database & Tables for the daily report & Databases \\
+    Explaining work to others & Demo for the team in week 7 & Technical
+      Communication \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{What I would do differently}
+Write honestly about what you would plan or ask earlier next time.
+
+\chapter{Conclusion}
+Say whether the goals were reached, what the company will do with the result, and
+what remains to be done.
+
+\printbibliography[heading=bibintoc,title={References}]
+
+\end{document}

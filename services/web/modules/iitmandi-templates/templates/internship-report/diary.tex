@@ -1,0 +1,37 @@
+% One row for each week (or for each day, if your School asks for it).
+% Write it every Friday: it is hard to remember in July what happened in May.
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{32mm}
+    >{\raggedright\arraybackslash}p{70mm}>{\raggedright\arraybackslash}p{37mm}@{}}
+  \caption{Diary of the internship, week by week (sample entries).}%
+  \label{tab:diary}\\
+  \toprule
+  \textbf{Week} & \textbf{Work done} & \textbf{Learned} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Week} & \textbf{Work done} & \textbf{Learned} \\
+  \midrule
+  \endhead
+  \midrule
+  \multicolumn{3}{@{}l}{\small\itshape Continued on the next page}\\
+  \endfoot
+  \bottomrule
+  \endlastfoot
+  Week 1\newline 18 to 22 May & Introduction to the team, laptop and accounts.
+    Read the old report scripts. & How the team plans its week \\[6pt]
+  Week 2\newline 25 to 29 May & Listed what the daily report needs. Agreed the
+    goals with the mentor. & Asking precise questions \\[6pt]
+  Week 3\newline 1 to 5 June & Designed the tables and showed them to the
+    team. & Database design \\[6pt]
+  Week 4\newline 8 to 12 June & Wrote the first version and tests for
+    it. & Writing tests first \\[6pt]
+  Week 5\newline 15 to 19 June & Ran old and new reports side by side and
+    removed three differences. & Checking results against old ones \\[6pt]
+  Week 6\newline 22 to 26 June & Changed the slow part after measuring
+    it. & Measuring before changing \\[6pt]
+  Week 7\newline 29 June to 3 July & Demo for the team. Small changes from their
+    remarks. & Presenting to users \\[6pt]
+  Week 8\newline 6 to 10 July & Wrote the instructions, handed the work over and
+    finished this report. & Writing for the next person \\
+\end{longtable}

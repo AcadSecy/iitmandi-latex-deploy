@@ -1,0 +1,207 @@
+%% Lecture notes for a whole course. Fill in the course details, then begin each
+%% lecture with \lecture{number}{date}{topic}. Boxes: definition, theorem,
+%% lemma, example and remember. Words for the index: \term{word} prints the word
+%% in bold and adds it to the index, \index{word} only adds it.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=25mm,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{xcolor}
+\usepackage{array,booktabs}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usepackage[most]{tcolorbox}
+\usepackage{makeidx}
+\makeindex
+\usepackage[hidelinks]{hyperref}
+
+%% ---------------------------------------------------------------- details
+\newcommand{\coursecode}{IC 152}
+\newcommand{\coursename}{Computing and Data Science}
+\newcommand{\semester}{Odd semester 2026 (sample notes)}
+\newcommand{\instructor}{Dr.\ Instructor Name}
+\newcommand{\studentname}{Your Name}
+\newcommand{\rollnumber}{B25001}
+
+%% ---------------------------------------------------------------- boxes
+\definecolor{iitmnavy}{HTML}{00237D}
+\definecolor{notegreen}{HTML}{1B6E4B}
+\definecolor{noteorange}{HTML}{B45309}
+\tcbset{notebox/.style={enhanced, breakable, sharp corners, boxrule=0pt,
+  leftrule=3pt, colframe=#1, colback=#1!5, coltitle=#1, colbacktitle=#1!5,
+  fonttitle=\bfseries, attach title to upper={\ }, before skip=10pt,
+  after skip=10pt, left=8pt, right=8pt, top=5pt, bottom=5pt}}
+% All boxes share one counter: Definition 1.1, Example 1.2, Theorem 1.3
+\newcommand{\boxtitle}[2]{#1 \thetcbcounter
+  \if\relax\detokenize{#2}\relax\else\ (#2)\fi.}
+\newtcolorbox[auto counter,number within=section]{definition}[1][]{%
+  notebox=iitmnavy, title={\boxtitle{Definition}{#1}}}
+\newtcolorbox[use counter from=definition]{theorem}[1][]{%
+  notebox=iitmnavy, title={\boxtitle{Theorem}{#1}}}
+\newtcolorbox[use counter from=definition]{lemma}[1][]{%
+  notebox=iitmnavy, title={\boxtitle{Lemma}{#1}}}
+\newtcolorbox[use counter from=definition]{example}[1][]{%
+  notebox=notegreen, title={\boxtitle{Example}{#1}}}
+\newtcolorbox{remember}{notebox=noteorange, title={Remember.}}
+
+%% ---------------------------------------------------------------- lectures
+\newcommand{\term}[1]{\textbf{#1}\index{#1}}
+\newcommand{\lecture}[3]{%
+  \clearpage
+  \setcounter{section}{\numexpr#1-1\relax}%
+  \section{#3}%
+  \markboth{Lecture #1}{#3}%
+  \noindent{\small\color{black!65}Lecture #1 \textbar\ #2\par}\medskip}
+\newcommand{\lecturesummary}{\subsection*{In short}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\coursecode: \coursename}
+\fancyhead[R]{\small\leftmark}
+\fancyfoot[C]{\small\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlist{itemsep=2pt,topsep=3pt}
+
+\begin{document}
+
+%% ---------------------------------------------------------------- title
+\thispagestyle{plain}
+\begin{tcolorbox}[enhanced, sharp corners, colback=iitmnavy, colframe=iitmnavy,
+    coltext=white, left=10mm, right=10mm, top=9mm, bottom=9mm]
+  {\large\coursecode\par}
+  \vspace{2mm}
+  {\huge\bfseries\coursename\par}
+  \vspace{3mm}
+  {\large Lecture notes \textbar\ \semester\par}
+\end{tcolorbox}
+
+\begin{tabular}{@{}>{\bfseries}l@{\hspace{6mm}}l@{}}
+  Instructor & \instructor \\
+  Notes by & \studentname\ (\rollnumber) \\
+\end{tabular}
+
+\medskip
+These are a student's notes, not official course material. Please tell me about
+mistakes.
+
+{\setlength{\parskip}{0pt}\tableofcontents}
+
+%% ---------------------------------------------------------------- lecture 1
+\lecture{1}{4 August 2026}{How the running time grows}
+
+How long does a program take? The answer depends on the computer, so we count
+steps and ask how their number grows with the size $n$ of the input.
+
+\begin{definition}[Big O]\label{def:bigo}
+Let $f$ and $g$ be functions from the positive integers to the positive real
+numbers. We write $f(n) = O(g(n))$ if there are constants $c > 0$ and $n_0$ such
+that
+\[
+  f(n) \le c\, g(n) \quad\text{for all } n \ge n_0 .
+\]
+This is called \term{big O notation}.
+\end{definition}
+
+\begin{example}
+$3n + 5 = O(n)$: for $n \ge 5$ we have $3n + 5 \le 3n + n = 4n$, so $c = 4$ and
+$n_0 = 5$ will do.
+\end{example}
+
+\begin{theorem}[Sums]
+If $f_1(n) = O(g(n))$ and $f_2(n) = O(g(n))$, then $f_1(n) + f_2(n) = O(g(n))$.
+\end{theorem}
+
+\begin{proof}
+Let $f_1(n) \le c_1 g(n)$ for $n \ge n_1$ and $f_2(n) \le c_2 g(n)$ for
+$n \ge n_2$. For $n \ge \max(n_1, n_2)$ we add the two and get
+$f_1(n) + f_2(n) \le (c_1 + c_2)\, g(n)$.
+\end{proof}
+
+Table~\ref{tab:growth} shows why the growth matters more than a fast computer.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Number of steps for inputs of different size.}
+  \label{tab:growth}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    Growth & $n = 10$ & $n = 100$ & $n = 1000$ \\
+    \midrule
+    $n$ & 10 & 100 & 1\,000 \\
+    $n^2$ & 100 & 10\,000 & 1\,000\,000 \\
+    $n^3$ & 1\,000 & 1\,000\,000 & 1\,000\,000\,000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\lecturesummary
+\begin{itemize}
+  \item Count steps, not seconds.
+  \item Big O\index{big O notation} leaves out constants and small inputs.
+\end{itemize}
+
+%% ---------------------------------------------------------------- lecture 2
+\lecture{2}{6 August 2026}{Binary search}
+
+We look for a number in a list. If the list is sorted, we need not look at every
+entry.
+
+\begin{definition}[Binary search]
+\term{Binary search} compares the wanted number with the middle entry of a
+\term{sorted list} and goes on in the half that can still contain it.
+\end{definition}
+
+\begin{example}[Looking for 23]
+\begin{center}
+  \begin{tikzpicture}[x=11mm,every node/.style={minimum size=8mm}]
+    \foreach \v [count=\i] in {2,5,8,12,16,23,38}
+      \node[draw,fill=white] (n\i) at (\i,0) {\v};
+    \node[draw,fill=notegreen!25] at (4,0) {12};
+    \node[draw,thick,fill=notegreen!50] at (6,0) {23};
+    \node[font=\small] at (4,-0.75) {step 1};
+    \node[font=\small] at (6,-0.75) {step 2};
+  \end{tikzpicture}
+\end{center}
+The middle entry is 12. As $23 > 12$, we go on with 16, 23, 38. Its middle entry
+is 23: found in two steps.
+\end{example}
+
+\begin{theorem}
+Binary search in a sorted list of $n$ entries makes at most
+$\lfloor \log_2 n \rfloor + 1$ comparisons.
+\end{theorem}
+
+\begin{proof}
+After each comparison that does not find the number, at most $\lfloor n/2 \rfloor$
+entries are left. After $k$ comparisons at most $n/2^k$ entries are left. The
+search ends when none is left, which is the case as soon as $2^k > n$. The
+smallest such $k$ is $\lfloor \log_2 n \rfloor + 1$.
+\end{proof}
+
+So binary search needs $O(\log n)$ steps in the sense of
+Definition~\ref{def:bigo}.
+
+\begin{remember}
+Binary search needs a sorted list. Sorting costs more than one linear
+search\index{linear search}, so it pays only if you search often.
+\end{remember}
+
+\lecturesummary
+\begin{itemize}
+  \item Each step halves what is left: $O(\log n)$.
+  \item Questions to ask: what if the same number is there more than once?
+\end{itemize}
+
+%% ---------------------------------------------------------------- index
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Index}
+\printindex
+
+\end{document}

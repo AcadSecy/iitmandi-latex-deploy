@@ -1,0 +1,48 @@
+%% The same paper in the layout of Elsevier. Options: [preprint] for the
+%% reviewers, [final,3p] or [final,5p,twocolumn] for the look of the journal.
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+% Some room between a caption and its table
+\setlength{\belowcaptionskip}{6pt}
+\usepackage[hidelinks]{hyperref}
+
+% The name of the journal you send the paper to
+\journal{Name of the Journal}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Title of the Paper: What Was Studied and What Was Found}
+\author[1]{Your Name\corref{cor}}
+\ead{b25001@students.iitmandi.ac.in}
+\author[2]{Second Author}
+\author[1]{Supervisor Name}
+\cortext[cor]{Corresponding author}
+\affiliation[1]{organization={School of Computing and Electrical Engineering,
+    Indian Institute of Technology Mandi}, city={Mandi}, postcode={175075},
+  country={India}}
+\affiliation[2]{organization={Second Institute}, city={City}, country={Country}}
+
+\begin{abstract}
+\input{abstract}
+\end{abstract}
+
+\begin{keyword}
+keyword one \sep keyword two \sep keyword three
+\end{keyword}
+
+\end{frontmatter}
+
+\input{body}
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

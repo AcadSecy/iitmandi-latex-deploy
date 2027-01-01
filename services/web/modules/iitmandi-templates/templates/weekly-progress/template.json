@@ -1,0 +1,10 @@
+{
+  "name": "Weekly Progress Report",
+  "category": "report",
+  "description": "One page a week for the meeting with your supervisor or team: what was planned last week and what became of it, what is done, what is planned, what is blocked, and questions. Every week is a file of its own, the newest first, so that the whole semester stays together.",
+  "author": "IIT Mandi LaTeX",
+  "license": "cc_by_4.0",
+  "mainFile": "main.tex",
+  "compiler": "pdflatex",
+  "shared": []
+}

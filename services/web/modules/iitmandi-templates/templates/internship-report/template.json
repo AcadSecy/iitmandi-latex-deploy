@@ -1,0 +1,10 @@
+{
+  "name": "Internship Report",
+  "category": "report",
+  "description": "Report for a summer or semester internship: title page, place for the company's certificate, declaration, a page about the company, the work done, a weekly diary, learning outcomes and references. It is a suggested layout, not an officially approved format of the Institute: ask your School or the placement cell what they need.",
+  "author": "IIT Mandi LaTeX",
+  "license": "cc_by_4.0",
+  "mainFile": "main.tex",
+  "compiler": "pdflatex",
+  "shared": ["iitmandi-logo.jpg"]
+}
