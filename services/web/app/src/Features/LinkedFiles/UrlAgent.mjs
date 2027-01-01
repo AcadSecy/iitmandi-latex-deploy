@@ -1,4 +1,5 @@
 import logger from '@overleaf/logger'
+import Settings from '@overleaf/settings'
 import urlValidator from 'valid-url'
 import LinkedFilesErrors from './LinkedFilesErrors.mjs'
 import LinkedFilesHandler from './LinkedFilesHandler.mjs'
@@ -31,10 +32,16 @@ async function createLinkedFile(
       linkedFileData,
       name,
       parentFolderId,
-      userId
+      userId,
+      { maxSizeBytes: Settings.maxUploadSize }
     )
     return file._id
   } catch (error) {
+    if (error instanceof FileTooLargeError) {
+      throw new FileTooLargeError('file too large', {
+        url: linkedFileData.url,
+      }).withCause(error)
+    }
     if (error instanceof RequestFailedError && /too large/.test(error.body)) {
       throw new FileTooLargeError('file too large', {
         url: linkedFileData.url,
