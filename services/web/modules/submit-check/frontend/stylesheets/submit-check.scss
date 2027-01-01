@@ -1,0 +1,533 @@
+.submit-check-dialog {
+  @media (width >= 992px) {
+    max-width: 860px;
+  }
+
+  // The focus trap stands between the frame and its scrolling middle
+  .modal-content > .focus-trap-container {
+    display: contents;
+  }
+
+  @media (width <= 575px) {
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+
+    .modal-content {
+      height: 100%;
+      max-height: none;
+      border: 0;
+      border-radius: 0;
+    }
+  }
+}
+
+.submit-check {
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  h3,
+  h4,
+  p,
+  dl,
+  dd,
+  ul {
+    margin: 0;
+  }
+
+  h3,
+  h4 {
+    color: var(--content-primary-themed);
+    font-weight: 600;
+  }
+
+  h3 {
+    font-size: var(--font-size-05);
+    line-height: var(--line-height-05);
+  }
+
+  h4 {
+    font-size: var(--font-size-03);
+    line-height: var(--line-height-03);
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
+  }
+
+  .form-control {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+
+    &::placeholder {
+      color: var(--input-placeholder-content);
+    }
+  }
+}
+
+.submit-check-loading,
+.submit-check-nothing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 16rem;
+  gap: var(--spacing-03);
+  text-align: center;
+
+  p {
+    color: var(--content-secondary-themed);
+  }
+}
+
+// ------------------------------------------------------------- the result
+
+.submit-check-result {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-06);
+  padding: var(--spacing-05) var(--spacing-06);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background: var(--bg-secondary-themed);
+
+  p {
+    color: var(--content-secondary-themed);
+  }
+
+  strong {
+    color: var(--content-positive-themed);
+    font-weight: 600;
+  }
+}
+
+.submit-check-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  place-items: center;
+  font-size: var(--font-size-04);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+
+  small {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 400;
+  }
+
+  svg:first-child {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+  }
+
+  circle {
+    fill: none;
+    stroke-width: 6;
+  }
+
+  .track {
+    stroke: var(--bg-tertiary-themed);
+  }
+
+  .bar {
+    stroke: var(--bg-accent-01);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.6s ease-out;
+  }
+}
+
+.submit-check-result.is-clear .submit-check-ring {
+  color: var(--content-positive-themed);
+
+  .bar {
+    stroke: var(--content-positive-themed);
+  }
+
+  > svg:last-child {
+    animation: submit-check-arrive 0.45s ease-out;
+  }
+}
+
+@keyframes submit-check-arrive {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  70% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+// ------------------------------------------------------ about the document
+
+.submit-check-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-02) var(--spacing-07);
+  padding: var(--spacing-05) var(--spacing-02);
+
+  > div {
+    display: flex;
+    align-items: baseline;
+    min-height: 32px;
+    gap: var(--spacing-03);
+  }
+
+  dt {
+    flex: none;
+    color: var(--content-secondary-themed);
+    font-weight: 400;
+  }
+
+  dd {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    min-width: 0;
+    gap: var(--spacing-01) var(--spacing-05);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.submit-check-limit {
+  display: inline-flex;
+  align-items: baseline;
+  color: var(--content-secondary-themed);
+  font-weight: 400;
+  gap: var(--spacing-03);
+  white-space: nowrap;
+
+  .form-control {
+    width: 5.5rem;
+    min-height: 32px;
+  }
+}
+
+// ---------------------------------------------------------------- the list
+
+.submit-check-list {
+  section {
+    padding: var(--spacing-05) 0;
+    border-top: 1px solid var(--border-divider-themed);
+
+    > header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: var(--spacing-03);
+      gap: 0 var(--spacing-03);
+
+      svg {
+        color: var(--content-secondary-themed);
+      }
+
+      // Below the heading, in line with its words
+      p {
+        flex-basis: 100%;
+        padding-left: calc(20px + var(--spacing-03));
+        color: var(--content-secondary-themed);
+      }
+    }
+
+    > ul {
+      padding-left: 20px;
+    }
+  }
+
+  .btn-link {
+    min-height: 32px;
+    margin-left: 20px;
+    padding-left: var(--spacing-03);
+    color: var(--link-ui-themed);
+
+    &:hover {
+      color: var(--link-ui-hover-themed);
+    }
+  }
+}
+
+.submit-check-count {
+  min-width: 1.5rem;
+  padding: 0 var(--spacing-02);
+  border-radius: var(--border-radius-full);
+  background: var(--bg-tertiary-themed);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-01);
+  font-weight: 600;
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.submit-check-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--border-radius-base);
+  gap: var(--spacing-03);
+
+  & + & {
+    margin-top: var(--spacing-01);
+  }
+
+  .btn {
+    flex: none;
+    min-height: 32px;
+  }
+
+  // Quiet until it is wanted: there is one on every line
+  .btn-ghost:not(:hover, :focus-visible) {
+    background: none;
+    color: var(--content-secondary-themed);
+  }
+
+  .btn-ghost {
+    font-weight: 400;
+  }
+}
+
+.submit-check-open {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  min-height: 36px;
+  padding: var(--spacing-02) var(--spacing-03);
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: none;
+  color: inherit;
+  gap: 0 var(--spacing-04);
+  text-align: left;
+}
+
+button.submit-check-open:hover {
+  background: var(--bg-secondary-themed);
+
+  .submit-check-place {
+    color: var(--link-ui-hover-themed);
+    text-decoration: underline;
+  }
+}
+
+.submit-check-quote {
+  flex-basis: 100%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.submit-check-text {
+  color: var(--content-secondary-themed);
+}
+
+.submit-check-place {
+  display: inline-flex;
+  align-items: center;
+  color: var(--link-ui-themed);
+  gap: var(--spacing-02);
+  overflow-wrap: anywhere;
+}
+
+.submit-check-more {
+  padding: var(--spacing-05) 0;
+  border-top: 1px solid var(--border-divider-themed);
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  summary {
+    min-height: 32px;
+    cursor: pointer;
+    font-size: var(--font-size-03);
+    font-weight: 600;
+    line-height: 32px;
+
+    .submit-check-count {
+      display: inline-block;
+      margin-left: var(--spacing-03);
+    }
+  }
+}
+
+.submit-check-fine {
+  display: flex;
+  align-items: center;
+  color: var(--content-secondary-themed);
+  gap: var(--spacing-03);
+
+  > svg {
+    flex: none;
+    color: var(--content-positive-themed);
+  }
+
+  > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .btn {
+    flex: none;
+    min-height: 32px;
+  }
+}
+
+.submit-check-clear {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-top: var(--spacing-03) !important;
+  gap: var(--spacing-03) var(--spacing-06);
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    color: var(--content-secondary-themed);
+    gap: var(--spacing-03);
+  }
+
+  svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--content-positive-themed);
+  }
+
+  .is-waiting svg {
+    color: var(--content-secondary-themed);
+  }
+}
+
+.submit-check-footer p {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  margin: 0;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  gap: var(--spacing-03);
+
+  svg {
+    flex: none;
+  }
+}
+
+// ------------------------------------------------- back from the editor
+
+.submit-check-back {
+  position: fixed;
+  z-index: 20;
+  bottom: var(--spacing-06);
+  left: 50%;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-full);
+  background: var(--bg-primary-themed);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  transform: translateX(-50%);
+
+  button {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    border: 0;
+    background: none;
+    color: inherit;
+    gap: var(--spacing-03);
+    white-space: nowrap;
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--focus-ring-color);
+      outline-offset: -3px;
+    }
+  }
+}
+
+.submit-check-back-main {
+  padding: 0 var(--spacing-04) 0 var(--spacing-06);
+  font-weight: 600;
+}
+
+.submit-check-back-close {
+  padding: 0 var(--spacing-05) 0 var(--spacing-04);
+  border-left: 1px solid var(--border-divider-themed) !important;
+}
+
+@media (width <= 575px) {
+  .submit-check-facts,
+  .submit-check-clear {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .submit-check-result {
+    gap: var(--spacing-05);
+    padding: var(--spacing-05);
+  }
+
+  .submit-check-row {
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: var(--spacing-03);
+    gap: 0;
+
+    .btn {
+      align-self: flex-start;
+    }
+
+    .btn-ghost {
+      padding-left: var(--spacing-03);
+    }
+  }
+
+  .submit-check-list section {
+    > header p,
+    > ul {
+      padding-left: 0;
+    }
+  }
+
+  .submit-check-list .btn-link {
+    margin-left: 0;
+  }
+
+  .submit-check-footer p {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submit-check-ring .bar {
+    transition: none;
+  }
+
+  .submit-check-result.is-clear .submit-check-ring > svg:last-child {
+    animation: none;
+  }
+}
