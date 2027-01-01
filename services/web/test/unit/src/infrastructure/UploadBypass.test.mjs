@@ -499,32 +499,44 @@ describe('UploadBypass', function () {
       )
     })
 
+    // folders of uploads whose other parts are still to come
+    function makeUnfinishedUploads(count, total) {
+      for (let i = 0; i < count; i++) {
+        const dir = Path.join(uploadDir, 'chunks', crypto.randomUUID())
+        fs.mkdirSync(dir, { recursive: true })
+        fs.writeFileSync(
+          Path.join(dir, 'meta.json'),
+          JSON.stringify({ userId: 'user-1', total })
+        )
+      }
+    }
+
     it('takes the parts of all the files that the upload dialog allows at once', async function () {
       // the dialog sends the parts of every file before it finishes the first
-      for (let i = 0; i < 180; i++) {
-        const uploadId = crypto.randomUUID()
-        for (const index of ['0', '1']) {
-          const res = makeRes()
-          await UploadBypass.receiveUploadChunk(
-            makeReq({
-              headers: {
-                [UPLOAD_CHUNK_ID_HEADER]: uploadId,
-                [UPLOAD_CHUNK_INDEX_HEADER]: index,
-                [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
-              },
-              file: makeTempFile(`photo-${i}-${index}`),
-            }),
-            res,
-            vi.fn()
-          )
-          expect(res.statusCode, `file ${i + 1}, part ${index}`).toBe(200)
-        }
+      makeUnfinishedUploads(179, 2)
+      const uploadId = crypto.randomUUID()
+      for (const index of ['0', '1']) {
+        const res = makeRes()
+        await UploadBypass.receiveUploadChunk(
+          makeReq({
+            headers: {
+              [UPLOAD_CHUNK_ID_HEADER]: uploadId,
+              [UPLOAD_CHUNK_INDEX_HEADER]: index,
+              [UPLOAD_CHUNK_TOTAL_HEADER]: '2',
+            },
+            file: makeTempFile(`photo-180-${index}`),
+          }),
+          res,
+          vi.fn()
+        )
+        expect(res.statusCode, `part ${index}`).toBe(200)
       }
     })
 
     it('limits the parts of unfinished uploads per user without blocking uploads already under way', async function () {
       const uploadIds = []
-      const partsPerUpload = 8
+      const partsPerUpload = 100
+      mockSettings.maxUploadSize = partsPerUpload * UPLOAD_CHUNK_RAW_BYTES
       const allowed =
         UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / partsPerUpload
       for (let i = 0; i < allowed; i++) {
@@ -604,11 +616,12 @@ describe('UploadBypass', function () {
     })
 
     it('keeps to the limit when uploads start at the same moment', async function () {
-      const partsPerUpload = 8
+      const partsPerUpload = 100
+      mockSettings.maxUploadSize = partsPerUpload * UPLOAD_CHUNK_RAW_BYTES
       const allowed =
         UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / partsPerUpload
       const responses = await Promise.all(
-        Array.from({ length: allowed * 2 }, async (_, i) => {
+        Array.from({ length: allowed * 3 }, async (_, i) => {
           const res = makeRes()
           await UploadBypass.receiveUploadChunk(
             makeReq({
@@ -635,14 +648,7 @@ describe('UploadBypass', function () {
     it('does not get round the limit with two first parts at once or a folder left behind', async function () {
       const chunksRoot = Path.join(uploadDir, 'chunks')
       const allowed = UploadBypass.MAX_UNFINISHED_PARTS_PER_USER / 8
-      for (let i = 0; i < allowed; i++) {
-        const dir = Path.join(chunksRoot, crypto.randomUUID())
-        fs.mkdirSync(dir, { recursive: true })
-        fs.writeFileSync(
-          Path.join(dir, 'meta.json'),
-          JSON.stringify({ userId: 'user-1', total: 8 })
-        )
-      }
+      makeUnfinishedUploads(allowed, 8)
       const send = async (uploadId, index) => {
         const res = makeRes()
         const next = vi.fn()
