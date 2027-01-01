@@ -75,6 +75,17 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'tex',
     },
     {
+      id: 'figure-grid',
+      group: 'draw',
+      name: t('toolbox_figure_grid'),
+      text: t('toolbox_figure_grid_text'),
+      words:
+        'subfigure, subcaption, two images, photo grid, collage, (a) (b), next to each other',
+      command: 'insert-figure-grid',
+      needs: 'tex',
+      ...isNew('figure-grid'),
+    },
+    {
       id: 'flowchart',
       group: 'draw',
       name: t('toolbox_flowchart'),
@@ -103,6 +114,17 @@ export function getTools(t: TFunction): Tool[] {
       words: 'graph, chart, curve, function, bar chart, data, csv, axis',
       command: 'insert-plot',
       needs: 'tex',
+    },
+    {
+      id: 'line-fit',
+      group: 'draw',
+      name: t('toolbox_line_fit'),
+      text: t('toolbox_line_fit_text'),
+      words:
+        'linear regression, best fit, least squares, slope, intercept, error bars, lab data, r squared, trendline, excel, csv',
+      command: 'insert-line-fit',
+      needs: 'tex',
+      ...isNew('line-fit'),
     },
     {
       id: 'gantt',
@@ -193,6 +215,17 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'tex',
       ...isNew('matrix-tools'),
     },
+    {
+      id: 'equation-picture',
+      group: 'maths',
+      name: t('toolbox_equation_picture'),
+      text: t('toolbox_equation_picture_text'),
+      words:
+        'png, svg, image of equation, copy equation, powerpoint, whatsapp, export formula, word',
+      command: 'equation-picture',
+      needs: 'tex',
+      ...isNew('equation-picture'),
+    },
 
     {
       id: 'revision-cards',
@@ -231,7 +264,27 @@ export function getTools(t: TFunction): Tool[] {
       command: 'latex-practice',
       ...isNew('latex-practice'),
     },
+    {
+      id: 'help-search',
+      group: 'study',
+      name: t('toolbox_help_search'),
+      text: t('toolbox_help_search_text'),
+      words:
+        'help, documentation, how to, manual, question, learn, tutorial, faq',
+      command: 'search-help',
+      ...isNew('help-search'),
+    },
 
+    {
+      id: 'submit-check',
+      group: 'check',
+      name: t('toolbox_submit_check'),
+      text: t('toolbox_submit_check_text'),
+      words:
+        'deadline, final check, checklist, leftover text, to do, todo, question marks, submission, before submitting, proofread',
+      command: 'submit-check',
+      ...isNew('submit-check'),
+    },
     {
       id: 'project-health',
       group: 'check',
@@ -258,6 +311,47 @@ export function getTools(t: TFunction): Tool[] {
       words: 'count words, number of words, characters, length, word limit',
       command: 'word_count',
       needs: 'pdf',
+    },
+    {
+      id: 'section-words',
+      group: 'check',
+      name: t('toolbox_section_words'),
+      text: t('toolbox_section_words_text'),
+      words:
+        'word limit, abstract 250 words, chapter length, daily goal, progress, target, count words, statistics',
+      command: 'section-words',
+      ...isNew('section-words'),
+    },
+    {
+      id: 'writing-hints',
+      group: 'check',
+      name: t('toolbox_writing_hints'),
+      text: t('toolbox_writing_hints_text'),
+      words:
+        'grammar, style, proofread, filler words, british american spelling, repeated words, passive, readability',
+      command: 'writing-hints',
+      ...isNew('writing-hints'),
+    },
+    {
+      id: 'read-aloud',
+      group: 'check',
+      name: t('toolbox_read_aloud'),
+      text: t('toolbox_read_aloud_text'),
+      words:
+        'listen, speak, voice, text to speech, audio, proofread, accessibility',
+      command: 'read-aloud',
+      needs: 'tex',
+      ...isNew('read-aloud'),
+    },
+    {
+      id: 'pdf-search',
+      group: 'check',
+      name: t('toolbox_pdf_search'),
+      text: t('toolbox_pdf_search_text'),
+      words: 'ctrl f, search pdf, find a word, look for text, pages',
+      command: 'find-in-pdf',
+      needs: 'pdf',
+      ...isNew('pdf-search'),
     },
     {
       id: 'tidy-bib',
@@ -298,6 +392,17 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'tex',
     },
     {
+      id: 'table-fit',
+      group: 'write',
+      name: t('toolbox_table_fit'),
+      text: t('toolbox_table_fit_text'),
+      words:
+        'wide table, table off the page, overfull, turned page, long table, several pages, small table, wrap text in cells',
+      command: 'fit-table',
+      needs: 'tex',
+      ...isNew('table-fit'),
+    },
+    {
       id: 'snippets',
       group: 'write',
       name: t('toolbox_snippets'),
@@ -305,6 +410,17 @@ export function getTools(t: TFunction): Tool[] {
       words: 'shortcut, template, reuse, macro, autotext, save text, my code',
       command: 'my-snippets',
       needs: 'editor',
+    },
+    {
+      id: 'my-details',
+      group: 'write',
+      name: t('toolbox_my_details'),
+      text: t('toolbox_my_details_text'),
+      words:
+        'roll number, student name, supervisor, programme, author, auto fill, placeholder',
+      command: 'my-details',
+      needs: 'tex',
+      ...isNew('my-details'),
     },
     {
       id: 'citation',
@@ -353,6 +469,16 @@ export function getTools(t: TFunction): Tool[] {
       on: hasFullProjectSearch,
     },
 
+    {
+      id: 'slides-maker',
+      group: 'share',
+      name: t('toolbox_slides_maker'),
+      text: t('toolbox_slides_maker_text'),
+      words:
+        'beamer, presentation, ppt, powerpoint, convert to slides, viva, seminar, talk, defence',
+      command: 'slides-from-report',
+      ...isNew('slides-maker'),
+    },
     {
       id: 'presentation',
       group: 'share',
