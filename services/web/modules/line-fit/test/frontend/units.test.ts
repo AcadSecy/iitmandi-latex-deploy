@@ -70,4 +70,25 @@ describe('line fit: units in headings', function () {
     expect(latex('J/(mol K)')).to.equal('\\mathrm{J\\,mol^{-1}\\,K^{-1}}')
     expect(unitLatex([])).to.equal('')
   })
+
+  it('takes no quantity for a unit', function () {
+    for (const heading of [
+      'N / N0',
+      'ln(V)',
+      'log10(A)',
+      'sqrt(h)',
+      'x(t)',
+      'Time (t)',
+      'Temperature (T)',
+      'Distance (d)',
+    ]) {
+      expect(parseHeading(heading), heading).to.deep.equal({
+        name: heading,
+        unit: null,
+      })
+    }
+    for (const heading of ['V(V)', 'Time t (s)', 'Time (ms)', 'B (T)']) {
+      expect(parseHeading(heading).unit, heading).to.have.length(1)
+    }
+  })
 })

@@ -42,7 +42,8 @@ export function parseUnit(text: string): Unit | null {
     for (const factor of factors) {
       const [, symbol, power] =
         /^(.*?[^\d^-])(?:\^?(-?\d))?$/.exec(factor) ?? []
-      if (!symbol || !SYMBOL.test(symbol)) return null
+      // N0 is a number of particles and no newton
+      if (!symbol || power === '0' || !SYMBOL.test(symbol)) return null
       unit.push({ symbol, power: Number(power ?? 1) * (i === 0 ? 1 : -1) })
     }
   }
@@ -108,14 +109,27 @@ export function unitLatex(unit: Unit) {
   return `\\mathrm{${body}}`
 }
 
+// What stands in the brackets of ln(V), x(t) or Time (t) is no unit
+const NO_UNIT = new RegExp(
+  '(?:^|[^a-z])(?:ln|log|lg|log_?10|exp|sqrt|sin|cos|tan)[|]|√[|]|^[a-zA-Z][|]t$|' +
+    '^(?:[Tt]ime.*[|][tT]|[Tt]emperature.*[|]T|[Mm]ass.*[|]m|[Ff]orce.*[|]F|' +
+    '[Ll]ength.*[|][lL]|[Hh]eight.*[|]h|[Dd](?:istance|epth|iameter).*[|]d|' +
+    '[Aa]rea.*[|]A|[Vv]olume.*[|]V|[Ww]ork.*[|]W)$'
+)
+
 export type Heading = { name: string; unit: Unit | null }
 
 /** Takes "Voltage (mV)", "Voltage / mV" or "Voltage [mV]" apart */
 export function parseHeading(text: string): Heading {
   const whole = text.trim().replace(/\s+/g, ' ')
-  const match =
+  const inBrackets =
     /^(.*?)\s*\(((?:[^()]|\([^()]*\))+)\)$/.exec(whole) ??
-    /^(.*?)\s*\[([^[\]]+)\]$/.exec(whole) ??
+    /^(.*?)\s*\[([^[\]]+)\]$/.exec(whole)
+  if (inBrackets && NO_UNIT.test(`${inBrackets[1]}|${inBrackets[2]}`)) {
+    return { name: whole, unit: null }
+  }
+  const match =
+    inBrackets ??
     /^(.*\S)\s+\/\s*(\S.*)$/.exec(whole) ??
     /^(.*\S)\s+in\s+(\S+)$/.exec(whole)
   const unit = match ? parseUnit(match[2]) : null

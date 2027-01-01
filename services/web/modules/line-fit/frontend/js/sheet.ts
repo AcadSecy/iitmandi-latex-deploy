@@ -73,10 +73,14 @@ export function withPasted(
   const result = readTable(text)
   if ('problem' in result) return result
   const { table } = result
-  // a whole table at the start takes the place of the old one
+  // a whole table at the start takes the place of the old one, but one row
+  // of readings or headings does not
   if (
     isEmptySheet(sheet) ||
-    (row <= 0 && column === 0 && table.heads.length > 1)
+    (row <= 0 &&
+      column === 0 &&
+      table.heads.length > 1 &&
+      table.rows.length > 1)
   ) {
     return { sheet: sheetOf(table) }
   }

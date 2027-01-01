@@ -17,7 +17,7 @@ function shifted(x: number, places: number) {
 }
 
 const exponentOf = (x: number) =>
-  x === 0 ? 0 : Number(x.toExponential(15).split('e')[1])
+  x === 0 ? 0 : Number(x.toExponential().split('e')[1])
 
 const withoutMinusZero = (text: string) =>
   /^-0(?:\.0*)?$/.test(text) ? text.slice(1) : text

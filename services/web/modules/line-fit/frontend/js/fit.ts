@@ -125,13 +125,17 @@ function bestLine(points: Point[], throughOrigin: boolean): Straight | null {
   if (!Number.isFinite(start)) return null
   let b = start
   if (hasErrorsInX) {
-    for (let i = 0; i < 500; i++) {
-      const next = solve(b).b
+    let step = Infinity
+    for (let i = 0; i < 500 && step > 1e-14; i++) {
+      const found = solve(b).b
+      // half the way when the steps go to and fro between two slopes, which
+      // they can when some readings have errors in x only and others in y only
+      const next = i < 100 ? found : (b + found) / 2
       if (!Number.isFinite(next)) return null
-      const isDone = Math.abs(next - b) <= 1e-14 * Math.abs(next)
+      step = next === b ? 0 : Math.abs((next - b) / next)
       b = next
-      if (isDone) break
     }
+    if (step > 1e-9) return null
   }
   const { w, mx, my, u, v, beta } = solve(b)
   const a = throughOrigin ? 0 : my - b * mx
@@ -145,6 +149,8 @@ function bestLine(points: Point[], throughOrigin: boolean): Straight | null {
   const suu = sum(u.map((value, i) => w[i] * value * value))
   const svv = sum(v.map((value, i) => w[i] * value * value))
   const suv = sum(u.map((value, i) => w[i] * value * v[i]))
+  // the average of equal values can be off in the last digit
+  const isLevel = ys.every(y => y === (throughOrigin ? 0 : ys[0]))
   return {
     a,
     b,
@@ -153,7 +159,9 @@ function bestLine(points: Point[], throughOrigin: boolean): Straight | null {
     w,
     residuals,
     rSquared:
-      svv === 0 || suu === 0 ? null : Math.min(1, (suv / suu) * (suv / svv)),
+      isLevel || svv === 0 || suu === 0
+        ? null
+        : Math.min(1, (suv / suu) * (suv / svv)),
     pull: u.map(
       (value, i) =>
         (throughOrigin ? 0 : w[i] / all) + (w[i] * value * value) / suu

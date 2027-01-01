@@ -18,6 +18,8 @@ import {
 } from './lab-numbers'
 import {
   commonExponent,
+  fewTicks,
+  isHidden,
   linearTicks,
   logTicks,
   roomyLogRange,
@@ -211,6 +213,19 @@ export function lineFormula(fit: Fit, [from, to]: [number, number]) {
     : `${a}*exp(${b}*x)`
 }
 
+/** The same for x and y that are counted from these values */
+function movedFormula({ readings, fit }: FigureInput, x0: number, y0: number) {
+  const b = codeNumber(fit.slope)
+  if (fit.model === 'exponential') {
+    return `${codeNumber(valueAt(fit, x0))}*exp(${b}*x)`
+  }
+  // by way of a reading: the intercept is far away and would cancel
+  const [{ x, y }] = readings
+  const atStart =
+    Number(y) - y0 - fit.residuals[0] - fit.slope * (Number(x) - x0)
+  return `${b}*x ${signed(atStart)}`
+}
+
 /** The corner that the line leaves free */
 export const legendCorner = (fit: Fit) =>
   (fit.model === 'power' || fit.model === 'exponential'
@@ -274,7 +289,44 @@ function numberStyle(...axes: number[][]) {
     ...(isSmall ? ['fixed', 'precision=4'] : []),
     ...(isLarge ? ['1000 sep={}'] : []),
   ]
-  return [`tick label style={/pgf/number format/.cd, ${styles.join(', ')}}`]
+  // the last key leads back: pgfplots adds keys of its own for a power of ten
+  return [
+    `tick label style={/pgf/number format/.cd, ${styles.join(', ')}, /tikz/.cd}`,
+  ]
+}
+
+/**
+ * For values that differ little for their size, such as times in seconds since
+ * 1970: pgfplots writes the same number beside each mark, and from about five
+ * equal digits on TeX misses the points or stops. So the marks get their
+ * numbers here, and such values are counted from `start`.
+ */
+function closeAxis(name: 'x' | 'y', values: number[], room: number[]) {
+  const from = Math.min(...values)
+  const span = Math.max(...values) - from
+  const most = Math.max(...values.map(Math.abs))
+  const isFine = most > 5000 * span
+  if (span === 0 || !(isFine || isHidden(linearTicks(roomyRange(values), 7)))) {
+    return { start: 0, options: [] }
+  }
+  const unit = 10 ** Math.ceil(Math.log10(span))
+  const base = Number((Math.floor(from / unit) * unit).toPrecision(15))
+  const start = isFine ? base : 0
+  const range = roomyRange(room.map(value => value - base))
+  const marks = name === 'x' ? fewTicks(range) : linearTicks(range, 5)
+  const number = (value: number) =>
+    Math.abs(value) >= 0.001 || value === 0
+      ? String(value)
+      : `$${latexNumber(plainNumber(value, 12))}$`
+  const whole = (mark: number) => Number((base + mark).toPrecision(15))
+  return {
+    start,
+    options: [
+      `${name}tick={${marks.map(mark => codeNumber(whole(mark) - start, 12)).join(', ')}}`,
+      `${name}ticklabels={${marks.map(mark => number(whole(mark))).join(', ')}}`,
+      `scaled ${name} ticks=false`,
+    ],
+  }
 }
 
 export function figureCode(input: FigureInput) {
@@ -291,14 +343,33 @@ export function figureCode(input: FigureInput) {
       ? 'loglogaxis'
       : 'semilogyaxis'
   const ends = lineEnds(xs, fit.model, toZero)
-  const domain = `domain=${codeNumber(ends[0])}:${codeNumber(ends[1])}`
+  // a power law needs x itself, and logarithmic axes have marks of their own
+  const isPower = fit.model === 'power'
+  const asRead = { start: 0, options: [] }
+  const xAxis = isPower ? asRead : closeAxis('x', [...xs, ...ends], xs)
+  const yAxis =
+    isPower || fit.model === 'exponential' ? asRead : closeAxis('y', ys, ys)
+  const isMoved = xAxis.start !== 0 || yAxis.start !== 0
+  const moved = (text: string, start: number) => {
+    if (start === 0) return text
+    const less = Number(text) - start
+    // with the decimals of the reading, without the noise of the subtraction
+    const decimals = text.split('.')[1]?.length ?? 0
+    return codeNumber(
+      /e/.test(text) ? less : Number(less.toFixed(decimals)),
+      10
+    )
+  }
+  const domain = `domain=${ends
+    .map(end => codeNumber(end - xAxis.start))
+    .join(':')}`
   const isStraight = isLog || fit.model === 'line' || fit.model === 'origin'
   const samples = isStraight ? 2 : 60
   const marks = `only marks, mark=*, mark size=${readings.length > 60 ? 1 : 1.6}pt, blue`
 
   const columns: [string, string[]][] = [
-    ['x', readings.map(({ x }) => x)],
-    ['y', readings.map(({ y }) => y)],
+    ['x', readings.map(({ x }) => moved(x, xAxis.start))],
+    ['y', readings.map(({ y }) => moved(y, yAxis.start))],
     ...errors.map((key): [string, string[]] => [
       ERROR_BAR_KEYS[key],
       readings.map(reading => reading[key] ?? '0'),
@@ -340,15 +411,19 @@ export function figureCode(input: FigureInput) {
   const size = (height: string) => {
     if (residuals === null) return []
     const range = rangeNumbers(
-      isLogX ? roomyLogRange(xs) : roomyRange([...reach(xs, 'ex'), ...ends])
+      isLogX
+        ? roomyLogRange(xs)
+        : roomyRange(
+            [...reach(xs, 'ex'), ...ends].map(value => value - xAxis.start)
+          )
     )
     return [
       `width=7cm, height=${height}, scale only axis`,
       `xmin=${range[0]}, xmax=${range[1]}`,
     ]
   }
-  const xTicks = isLogX ? logTickOptions('x', roomyLogRange(xs)) : []
-  const yTicks = isLog ? logTickOptions('y', roomyLogRange(ys)) : []
+  const xTicks = isLogX ? logTickOptions('x', roomyLogRange(xs)) : xAxis.options
+  const yTicks = isLog ? logTickOptions('y', roomyLogRange(ys)) : yAxis.options
   const farthest = Math.max(...reach(fit.residuals, 'ey').map(Math.abs))
 
   const main = axisCode(
@@ -365,8 +440,8 @@ export function figureCode(input: FigureInput) {
       ...label('ylabel', input.ylabel),
       ...yTicks,
       ...numberStyle(
-        ...(isLogX || residuals !== null ? [] : [xs]),
-        ...(isLog ? [] : [ys])
+        ...(xTicks.length || isLogX || residuals !== null ? [] : [xs]),
+        ...(yTicks.length || isLog ? [] : [ys])
       ),
       ...(legend ? [`legend pos=${legendCorner(fit)}`] : []),
     ],
@@ -374,7 +449,7 @@ export function figureCode(input: FigureInput) {
       ...plot('y'),
       ...(legend ? [`\\addlegendentry{${labelLatex(legend.points)}}`] : []),
       `\\addplot[red, thick, ${domain}, samples=${samples}]`,
-      `${IN}{${lineFormula(fit, ends)}};`,
+      `${IN}{${isMoved ? movedFormula(input, xAxis.start, yAxis.start) : lineFormula(fit, ends)}};`,
       ...(legend ? [`\\addlegendentry{${labelLatex(legend.line)}}`] : []),
     ]
   )
@@ -390,7 +465,10 @@ export function figureCode(input: FigureInput) {
             ...label('xlabel', input.xlabel),
             ...xTicks,
             ...label('ylabel', residuals),
-            ...numberStyle(...(isLogX ? [] : [xs]), reach(fit.residuals, 'ey')),
+            ...numberStyle(
+              ...(xTicks.length || isLogX ? [] : [xs]),
+              reach(fit.residuals, 'ey')
+            ),
           ],
           [...plot('r'), `\\addplot[red, thick, ${domain}, samples=2] {0};`]
         )
@@ -402,6 +480,8 @@ export function figureCode(input: FigureInput) {
     ...(input.setsVersion
       ? [`${IN}\\pgfplotsset{compat=${PGFPLOTS_COMPAT}}`]
       : []),
+    ...(xAxis.start ? [`${IN}% x - ${xAxis.start}`] : []),
+    ...(yAxis.start ? [`${IN}% y - ${yAxis.start}`] : []),
     ...dataTable(readings, columns),
     `${IN}\\begin{tikzpicture}`,
     ...main,

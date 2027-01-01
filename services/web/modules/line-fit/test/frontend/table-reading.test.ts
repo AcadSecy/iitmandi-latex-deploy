@@ -58,6 +58,22 @@ describe('line fit: reading numbers', function () {
     }
   })
 
+  it('takes no slip of the finger for a number', function () {
+    for (const cell of [
+      '0..52',
+      '0,,5',
+      '1.2.3',
+      '1.5,3',
+      '1,234,5',
+      '12.05.2026',
+      '1.2e3.4',
+    ]) {
+      expect(cleanNumber(cell), cell).to.equal(null)
+    }
+    expect(cleanNumber('12,34,567.8')).to.equal('1234567.8')
+    expect(cleanNumber('1.234.567,8')).to.equal('1234567.8')
+  })
+
   it('knows when 1,234 can mean two things', function () {
     expect(cleanNumber('1,234')).to.equal('1.234')
     expect(cleanNumber('1,234', 'thousands')).to.equal('1234')

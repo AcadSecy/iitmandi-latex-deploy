@@ -1,6 +1,6 @@
 // Where the marks of an axis go, for the preview and for logarithmic axes
 
-const clean = (value: number) => Number(value.toPrecision(10))
+const clean = (value: number) => Number(value.toPrecision(15))
 
 const exponentOf = (value: number) =>
   Math.floor(Math.log10(Math.abs(value)) + 1e-9)
@@ -66,6 +66,18 @@ export function commonExponent(ticks: number[]) {
   const exponent = exponentOf(most)
   return exponent < -1 || exponent > 3 ? exponent : 0
 }
+
+/** Whether the power of ten leaves the same number beside every mark */
+export const isHidden = (ticks: number[]) => {
+  const exponent = commonExponent(ticks)
+  return exponent !== 0 && ticks[1] - ticks[0] < 10 ** exponent / 100
+}
+
+/** Few marks for long numbers side by side, but two at least */
+export const fewTicks = (range: [number, number]) =>
+  [3, 4, 5, 6]
+    .map(most => linearTicks(range, most))
+    .find(ticks => ticks.length > 1) ?? []
 
 /** value / 10^exponent, as it stands beside the axis */
 export const tickText = (value: number, exponent: number) =>

@@ -46,6 +46,23 @@ describe('line fit: the grid', function () {
     ])
   })
 
+  it('keeps the readings when one row is pasted at the start', function () {
+    const old = sheetOf({
+      heads: ['x', 'y'],
+      rows: [
+        ['1', '2'],
+        ['3', '4'],
+      ],
+    })
+    expect(pasted(old, '1\t2.5', 0, 0).rows.slice(0, 2)).to.deep.equal([
+      ['1', '2.5', ''],
+      ['3', '4', ''],
+    ])
+    const named = pasted(old, 'Time (s)\tForce (N)', -1, 0)
+    expect(named.heads).to.deep.equal(['Time (s)', 'Force (N)', ''])
+    expect(named.rows[1]).to.deep.equal(['3', '4', ''])
+  })
+
   it('pastes a column where the cursor is', function () {
     const old = sheetOf({
       heads: ['x', 'y'],

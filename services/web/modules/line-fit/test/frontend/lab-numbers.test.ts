@@ -82,6 +82,20 @@ describe('line fit: results the lab way', function () {
     expect(rSquaredText(0.99999996)).to.equal('0.999999960')
   })
 
+  it('takes the power of ten of 1e-11, which is stored a little smaller', function () {
+    expect(labNumber(1.76e-10, 1.05e-11, 1)).to.deep.equal({
+      value: '1.8',
+      error: '0.1',
+      exponent: -10,
+    })
+    expect(plainNumber(1e-11)).to.deep.equal({
+      value: '1',
+      error: null,
+      exponent: -11,
+    })
+    expect(codeNumber(1e-11)).to.equal('1e-11')
+  })
+
   it('writes numbers for the plot without noise', function () {
     expect(codeNumber(0.1 + 0.2)).to.equal('0.3')
     expect(codeNumber(1.099009900990099e234)).to.equal('1.09901e234')

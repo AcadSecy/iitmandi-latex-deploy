@@ -7,6 +7,8 @@ import { labelParts } from '../label-parts'
 import type { CleanReading } from '../table-reading'
 import {
   commonExponent,
+  fewTicks,
+  isHidden,
   linearTicks,
   logTicks,
   roomyLogRange,
@@ -31,6 +33,10 @@ type Axis = {
 function axisOf(values: number[], isLog: boolean, most: number): Axis {
   const range = isLog ? roomyLogRange(values) : roomyRange(values)
   const ticks = isLog ? logTicks(range) : linearTicks(range, most)
+  if (!isLog && isHidden(ticks)) {
+    const marks = most > 6 ? fewTicks(range) : ticks
+    return { range, isLog, ticks: marks, exponent: 0 }
+  }
   return { range, isLog, ticks, exponent: isLog ? 0 : commonExponent(ticks) }
 }
 

@@ -58,6 +58,39 @@ const PEARSON_EY = [1, 1.8, 4, 8, 20, 20, 70, 70, 100, 500].map(
 )
 
 describe('line fit: the mathematics', function () {
+  it('has no R squared when all y are the same', function () {
+    for (const n of [3, 6, 7, 10]) {
+      const x = Array.from({ length: n }, (_, i) => i + 1)
+      for (const y of [0.1, 1 / 3, 9.81]) {
+        const fit = fitOf(
+          readings(
+            x,
+            x.map(() => y)
+          ),
+          'line'
+        )
+        expect(fit.rSquared).to.equal(null)
+        expect(fit.slope).to.equal(0)
+      }
+    }
+  })
+
+  it('finds the line when each reading has an error in x or in y only', function () {
+    // plain steps of the method go to and fro between -0.035 and -5.36
+    const fit = fitOf(
+      readings(
+        [14332.77109, 15513.74872, 16319.13987, 16352.14767, 16814.68607],
+        [-145.3032253, -35.03893176, 153.0892597, -138.5971448, -95.60917508],
+        [302, 60.8, null, null, 56.4],
+        [null, null, 584, 411, null]
+      ),
+      'line'
+    )
+    // least chi squared, found by a search with 40 digits
+    near(fit.slope, -0.16499968983758811, 1e-6)
+    near(fit.chiSquared, 11.584442961971787, 1e-6)
+  })
+
   describe('ordinary least squares', function () {
     it('fits a line', function () {
       const fit = fitOf(readings(X, Y), 'line')

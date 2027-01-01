@@ -175,7 +175,7 @@ describe('line fit: LaTeX of the figure', function () {
     expect(lineFormula(fit, [2001, 2004])).to.equal('1.99*(x - 2001) + 10.04')
     // the years are not written as 2,001
     expect(codeOf(years, 'line')).to.contain(
-      'tick label style={/pgf/number format/.cd, 1000 sep={}}'
+      'tick label style={/pgf/number format/.cd, 1000 sep={}, /tikz/.cd}'
     )
     expect(
       lineFormula(
@@ -199,8 +199,58 @@ describe('line fit: LaTeX of the figure', function () {
   it('keeps small ticks from becoming powers of ten', function () {
     const code = codeOf(readingsOf(['0.02', '0.06', '0.1', '0.14'], Y), 'line')
     expect(code).to.contain(
-      'tick label style={/pgf/number format/.cd, fixed, precision=4}'
+      'tick label style={/pgf/number format/.cd, fixed, precision=4, /tikz/.cd}'
     )
+  })
+
+  it('gives the keys of pgfplots back after the number style', function () {
+    // years with small residuals: the power of ten beside the second plot was
+    // an unknown key and an error in LaTeX
+    const code = codeOf(
+      readingsOf(
+        ['2015', '2016', '2017', '2018'],
+        ['1.1', '1.13', '1.2', '1.22']
+      ),
+      'line',
+      { residuals: 'Residual' }
+    )
+    expect(code.match(/number format\/\.cd/g)).to.have.length(1)
+    expect(code).to.contain('1000 sep={}, /tikz/.cd}')
+  })
+
+  it('counts from a start where TeX cannot tell the values apart', function () {
+    const code = codeOf(
+      readingsOf(
+        ['1700000000', '1700000010.5', '1700000020', '1700000030'],
+        ['101325.0', '101325.4', '101325.9', '101326.2']
+      ),
+      'line'
+    )
+    expect(code).to.contain('% x - 1700000000\n')
+    expect(code).to.contain('% y - 101320\n')
+    expect(code).to.match(/\n +10\.5 +5\.4 +\\\\\n/)
+    expect(code).to.contain('domain=0:30')
+    expect(code).to.contain('xtick={0, 20}')
+    expect(code).to.contain('xticklabels={1700000000, 1700000020}')
+    expect(code).to.contain('scaled x ticks=false')
+    const [, b, a] = /\{(\S+)\*x \+ (\S+)\};/.exec(code)!
+    for (const [x, y] of [
+      [0, 5],
+      [30, 6.2],
+    ]) {
+      expect(Number(b) * x + Number(a)).to.be.closeTo(y, 0.1)
+    }
+  })
+
+  it('writes the numbers beside the marks when a power of ten hides them', function () {
+    const code = codeOf(
+      readingsOf(['49990', '50000', '50010'], ['1', '2', '3.1']),
+      'line'
+    )
+    // pgfplots would write 5, 5 and 5
+    expect(code).to.contain('xtick={49990, 50000, 50010}')
+    expect(code).to.contain('xticklabels={49990, 50000, 50010}')
+    expect(code).to.not.contain('% x')
   })
 
   it('keeps 200 readings short', function () {

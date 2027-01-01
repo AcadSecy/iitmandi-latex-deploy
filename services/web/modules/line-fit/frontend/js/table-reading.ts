@@ -11,6 +11,10 @@ export type TableProblem = { kind: 'empty' } | { kind: 'rows'; count: number }
 const SPACES = /[\u00a0\u2000-\u200b\u202f\u205f\u3000\ufeff]/g
 const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 
+/** 1,234,567.8 and 1.234.567,8 and the Indian 12,34,567 */
+const GROUPED =
+  /^[+-]?\d{1,3}(?:(?:,\d{2,3})*,\d{3}(?:\.\d*)?|(?:\.\d{3})+(?:,\d*)?)(?:e[+-]?\d+)?$/i
+
 /** What a comma between three digits means: 1,234 */
 export type Commas = 'decimal' | 'thousands'
 
@@ -43,6 +47,8 @@ export function cleanNumber(cell: string, commas: Commas = 'decimal') {
   }
   // the end of a list, and not a decimal number
   if (text.endsWith(',')) return null
+  // slips such as 0..5, 1.2.3 and 1.5,3
+  if ((text.match(/[.,]/g) ?? []).length > 1 && !GROUPED.test(text)) return null
   const comma = text.lastIndexOf(',')
   const dot = text.lastIndexOf('.')
   if (comma !== -1 && dot !== -1) {

@@ -59,6 +59,19 @@ describe('LineFitDialog', function () {
     return { screen, onInsert, cell, type, paste, insert, submit }
   }
 
+  it('shows whole numbers beside the marks when values differ little', function () {
+    const { paste } = renderDialog()
+    paste('1700000000\t1\n1700000010\t2\n1700000020\t3.1\n1700000030\t4')
+    const texts = [...document.querySelectorAll('.line-fit-paper text')].map(
+      text => text.textContent
+    )
+    expect(texts.filter(text => text?.startsWith('17'))).to.deep.equal([
+      '1700000000',
+      '1700000020',
+    ])
+    expect(texts.join()).to.not.contain('·10')
+  })
+
   it('fits what is typed', function () {
     const { screen, type, insert } = renderDialog()
     expect(insert().disabled).to.equal(true)
