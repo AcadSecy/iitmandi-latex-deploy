@@ -80,6 +80,9 @@ export const GUIDE_PICTURES = [
   // the two in use show a longer lab report
   { name: 'submit-check', width: 800, height: 692 },
   { name: 'slides-maker', width: 1000, height: 603 },
+  { name: 'charts', width: 1000, height: 630 },
+  { name: 'force-diagram', width: 1000, height: 602 },
+  { name: 'hindi-typing', width: 800, height: 619 },
 ]
 
 const VIEWPORT = { width: 1280, height: 800 }
@@ -1290,6 +1293,57 @@ async function main() {
           modal
         )
         await page.keyboard.press('Escape')
+      })
+
+      await capture('charts', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await openTool(page, 'Charts')
+        const modal = page.getByRole('dialog').first()
+        await modal.getByRole('button', { name: 'Example' }).click()
+        await page.waitForTimeout(1000)
+        await saveClip(
+          'charts',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
+      })
+
+      await capture('force-diagram', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await openTool(page, 'Force diagram')
+        const modal = page.getByRole('dialog').first()
+        await modal.getByText('Block on a slope').first().click()
+        await page.waitForTimeout(1000)
+        await saveClip(
+          'force-diagram',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
+      })
+
+      await capture('hindi-typing', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await openTool(page, 'Type in Hindi')
+        const modal = page.getByRole('dialog').first()
+        await page.keyboard.type('namaste, mera naam asha hai.')
+        await page.waitForTimeout(1000)
+        await saveClip(
+          'hindi-typing',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
       })
 
       await capture('handwriting-panel', async () => {
