@@ -3,6 +3,7 @@ import {
   BoxInput,
   counterToShare,
   freeLabel,
+  losesFloat,
   planBox,
   preambleFor,
   trimmed,
@@ -168,6 +169,46 @@ describe('boxes and theorems: LaTeX', function () {
       '{warningboxa}'
     )
     expect(planBox(input('example'), project).env).to.equal('examplea')
+  })
+
+  it('takes another name when a command or a counter has the usual one', function () {
+    for (const taken of [
+      '\\newcommand{\\example}{x}',
+      '\\newcommand\\example{x}',
+      '\\def\\example{x}',
+      '\\newcounter{example}',
+    ]) {
+      expect(put(main(taken), 'example'), taken).to.contain(
+        '\\newtheorem{examplea}{Example}'
+      )
+    }
+  })
+
+  it('keeps a bracket at the start of the text out of the title', function () {
+    const body = '[0, 1] is closed.'
+    expect(planBox(input('theorem', { body }), read(main())).code).to.contain(
+      '\\begin{theorem}\n{}[0, 1]'
+    )
+    expect(
+      planBox(input('theorem', { body, title: 'A' }), read(main())).code
+    ).to.contain('\\begin{theorem}[A]\n[0, 1]')
+  })
+
+  it('knows that a coloured box loses figures and margin notes', function () {
+    const project = read(main())
+    const loses = (id: KindId, text: string) =>
+      losesFloat(kindOf(id), text, project)
+    const figure = '\\begin{figure}[ht]\na\n\\end{figure}'
+    expect(loses('tip-box', figure)).to.equal(true)
+    expect(loses('tip-box', '\\begin{table*}a\\end{table*}')).to.equal(true)
+    expect(loses('tip-box', 'a\\todo{b}')).to.equal(true)
+    expect(loses('theorem', figure)).to.equal(false)
+    expect(loses('tip-box', figure.replace('ht', 'H'))).to.equal(false)
+    expect(loses('tip-box', `% ${figure.split('\n')[0]}`)).to.equal(false)
+    expect(loses('tip-box', 'a\\todo[inline]{b}')).to.equal(false)
+    expect(
+      losesFloat(kindOf('tip-box'), figure, read(main('', 'Text', 'beamer')))
+    ).to.equal(false)
   })
 
   it('writes boxes of \\newtcbtheorem in their way', function () {

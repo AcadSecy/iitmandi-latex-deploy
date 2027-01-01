@@ -30,6 +30,8 @@ export type ProjectBoxes = {
   hasChapters: boolean
   hasSections: boolean
   environments: Map<string, Environment>
+  /** Commands and counters, whose names an environment can't have */
+  names: Set<string>
   packages: Set<string>
   hasTheoremStyle: boolean
   /** The style that new lines at the end of the preamble have, if known */
@@ -241,6 +243,9 @@ function environmentsIn(text: string, result: Map<string, Environment>) {
   }
 }
 
+const NAMES =
+  /\\(?:(?:(?:re)?new|provide)command|DeclareRobustCommand|DeclareMathOperator|(?:New|Renew|Provide|Declare)(?:Expandable)?DocumentCommand|newlength|newsavebox|def|let)\*?\s*\{?\s*\\([a-zA-Z]+)|\\newcounter\s*\{\s*([^{}\s]+)\s*\}/g
+
 /** What the document has already, from the masked texts of its files */
 export function readBoxes(main: string | null, texts: string[]): ProjectBoxes {
   const documentClass =
@@ -297,6 +302,7 @@ export function readBoxes(main: string | null, texts: string[]): ProjectBoxes {
     hasChapters: /\\chapter\s*[[{*]/.test(all),
     hasSections: /\\section\s*[[{*]/.test(all),
     environments,
+    names: new Set([...all.matchAll(NAMES)].map(match => match[1] ?? match[2])),
     packages,
     hasTheoremStyle: /\\theoremstyle(?![a-zA-Z])/.test(all),
     styleAtEnd:

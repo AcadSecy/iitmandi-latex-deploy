@@ -90,9 +90,9 @@ export function usualNumbering(project: ProjectBoxes): Numbering {
   return project.hasChapters || project.hasSections ? 'section' : 'own'
 }
 
-function freeName(name: string, { environments }: ProjectBoxes) {
+function freeName(name: string, { environments, names }: ProjectBoxes) {
   let free = name
-  for (let i = 0; environments.has(free); i++) {
+  for (let i = 0; environments.has(free) || names.has(free); i++) {
     free = `${name}${String.fromCharCode(97 + i)}`
   }
   return free
@@ -210,13 +210,20 @@ export function planBox(
       : { ...newColourBox(kind, project), hasNumber: false }
   const style = existing?.title ?? 'option'
   const name = made.hasNumber ? label.trim() : ''
+  // a [ at the start of the text would be read as the title
+  const isOption =
+    style !== 'tcbtheorem' && !option && !name && text.trimStart()[0] === '['
   const start =
     style === 'tcbtheorem'
       ? `\\begin{${made.env}}{${heading}}{${name || ''}}`
       : `\\begin{${made.env}}${style === 'option' ? option : ''}${name ? `\\label{${name}}` : ''}`
   return {
     ...made,
-    code: inFrame([start, text, `\\end{${made.env}}`]).join('\n'),
+    code: inFrame([
+      start,
+      isOption ? `{}${text}` : text,
+      `\\end{${made.env}}`,
+    ]).join('\n'),
     isReused: existing !== undefined,
     takesTitle: style !== 'none',
   }
@@ -237,7 +244,7 @@ export function freeLabel(kind: BoxKind, title: string, taken: Set<string>) {
   return label
 }
 
-export type WrapProblem = 'preamble' | 'place' | 'cut' | 'heading'
+export type WrapProblem = 'preamble' | 'place' | 'cut' | 'heading' | 'float'
 
 // Environments that text with a box can be in
 const HOLDS = /^(?:itemize|enumerate|description|tcolorbox)$/
@@ -302,6 +309,21 @@ export function wrapProblem(
     outsideBlocks(text, start, to, HOLDS) === to
     ? null
     : 'place'
+}
+
+const FLOATS =
+  /\\begin\s*\{(?:sideways)?(?:figure|table|algorithm)\*?\}(?!\s*\[[^\]]*H)|\\(?:marginpar|todo)(?![a-zA-Z])(?!\s*\[[^\]]*inline)/
+
+/** Whether the box would lose a figure or a margin note: LaTeX gives an error */
+export function losesFloat(
+  kind: BoxKind,
+  selection: string,
+  project: ProjectBoxes
+) {
+  const isColoured =
+    kind.family === 'colour' ||
+    existingFor(kind, project)?.title === 'tcbtheorem'
+  return !project.beamer && isColoured && FLOATS.test(maskComments(selection))
 }
 
 /** Takes the white space at both ends out of a range */

@@ -145,16 +145,22 @@ function OpenBoxMaker({ open, close }: { open: OpenTool; close: () => void }) {
   const write = useCallback(
     (input: BoxInput) => {
       if (!logic || !start) return false
-      const [{ planBox, preambleFor, trimmed, wrapChanges, wrapProblem }] =
-        logic
+      const [
+        { losesFloat, planBox, preambleFor, trimmed, wrapChanges, wrapProblem },
+      ] = logic
       const { state } = view
       const doc = state.doc.toString()
-      const plan = planBox(input, readNow(logic))
+      const boxes = readNow(logic)
+      const plan = planBox(input, boxes)
       const preamble = preambleFor(doc, plan)
       const { from, to } = state.selection.main
       const range = trimmed(doc, from, to)
       let result
-      if (start.selection && !start.problem) {
+      if (
+        start.selection &&
+        !start.problem &&
+        !losesFloat(input.kind, start.selection, boxes)
+      ) {
         if (
           doc.slice(range.from, range.to) !== start.selection ||
           wrapProblem(doc, range.from, range.to)

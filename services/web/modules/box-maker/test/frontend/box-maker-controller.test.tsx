@@ -174,6 +174,17 @@ describe('BoxMakerController', function () {
     expect(text()).to.contain('a $x + y$\n\\begin{theorem}\n% write here')
   })
 
+  it('leaves a figure alone that a coloured box would lose', async function () {
+    const figure = '\\begin{figure}[ht]\na\n\\end{figure}'
+    await setup(MAIN.replace('@', `«${figure}»`))
+    fireEvent.click(screen.getByRole('radio', { name: 'Tip' }))
+    screen.getByText(text => text.startsWith(t('box_problem_float')))
+    insert()
+    expect(view.state.doc.toString())
+      .to.contain(figure)
+      .and.to.contain('\\begin{tipbox}\n% write here\n\\end{tipbox}')
+  })
+
   it('refuses when somebody else changes the selected text', async function () {
     await setup(MAIN.replace('@', '«Some words.»'))
     const at = text().indexOf('words')

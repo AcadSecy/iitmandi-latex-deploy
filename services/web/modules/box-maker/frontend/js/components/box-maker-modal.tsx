@@ -23,6 +23,7 @@ import {
   counterToShare,
   existingFor,
   freeLabel,
+  losesFloat,
   Numbering,
   Plan,
   planBox,
@@ -60,7 +61,7 @@ export default function BoxMakerModal({
   isReading,
   hasPreamble,
   selection,
-  problem,
+  problem: placeProblem,
   needsFrame,
   labels,
   onInsert,
@@ -75,6 +76,9 @@ export default function BoxMakerModal({
   const [hasFailed, setFailed] = useState(false)
 
   const kind = kindOf(kindId)
+  const problem =
+    placeProblem ??
+    (losesFloat(kind, selection, project) ? ('float' as const) : null)
   const wraps = selection !== '' && problem === null
   const existing = existingFor(kind, project)
   const shared = counterToShare(project)
@@ -212,7 +216,9 @@ export default function BoxMakerModal({
                         ? 'box_problem_heading'
                         : problem === 'cut'
                           ? 'box_problem_cut'
-                          : 'box_problem_place'
+                          : problem === 'float'
+                            ? 'box_problem_float'
+                            : 'box_problem_place'
                   )}{' '}
                   {t('box_problem_empty')}
                 </p>
