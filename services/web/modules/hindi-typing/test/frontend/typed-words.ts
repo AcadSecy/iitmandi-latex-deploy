@@ -79,6 +79,33 @@ dekhna देखना|dekho देखो|dekha देखा|sunna सुनन�
 rakhna रखना|milna मिलना|baitho बैठो|uthna उठना|sochna सोचना|poochna पूछना|banana बनाना|batao बताओ|bataiye बताइए|kijiye कीजिए
 dijiye दीजिए|lijiye लीजिए|aaiye आइए|chalo चलो|jao जाओ|jaunga जाऊँगा|jayega जाएगा|hoga होगा|honge होंगे|khelna खेलना|seekhna सीखना
 girna गिरना|todna तोड़ना|jodna जोड़ना|chhodna छोड़ना|dhoondhna ढूँढ़ना|padhai पढ़ाई|dikhao दिखाओ|bulana बुलाना|gaana गाना
+hum हम|ham हम|humein हमें|hamein हमें|humne हमने|hamne हमने|humare हमारे|hamare हमारे|maine मैंने|mujhko मुझको|tumne तुमने
+usne उसने|isne इसने|unhein उन्हें|inhone इन्होंने|aapne आपने|dhyan ध्यान|dhyaan ध्यान|dein दें|len लें|rahul राहुल|jaankari जानकारी
+jankari जानकारी|saarani सारणी|sarni सारणी|snatak स्नातक|june जून|jun जून|julai जुलाई|april अप्रैल|janwari जनवरी|agast अगस्त
+october अक्टूबर|chhatravas छात्रावास|vibhagadhyaksh विभागाध्यक्ष|prarthana प्रार्थना|praarthana प्रार्थना|pradesh प्रदेश|jila जिला
+gaon गाँव|shehar शहर|log लोग|sab सब|sabhi सभी|phir फिर|fir फिर|kyunki क्योंकि|kyonki क्योंकि|isi इसी|usi उसी|wahi वही|yahi यही
+jahan जहाँ|tarike तरीके|tarika तरीका|prakaar प्रकार|dwaara द्वारा|dvara द्वारा|antargat अंतर्गत|sambandhit संबंधित|adhaarit आधारित
+aadharit आधारित|aadhaar आधार|anya अन्य|any अन्य|vibhinna विभिन्न|sahit सहित|sadhan साधन|sansadhan संसाधन|yojna योजना
+nirdeshan निर्देशन|nirdeshak निर्देशक|abhiyantriki अभियांत्रिकी|abhiyaantriki अभियांत्रिकी|yantrik यांत्रिक|sanganak संगणक
+ankada आँकड़ा|aankda आँकड़ा|aankdon आँकड़ों|pramaan प्रमाण|parikalpana परिकल्पना|vivran विवरण|vivaran विवरण|varnit वर्णित
+prastut प्रस्तुत|prastuti प्रस्तुति|adhyayan अध्ययन|lekhak लेखक|shodharthi शोधार्थी|margdarshak मार्गदर्शक|dhanyawaad धन्यवाद
+aabhar आभार|aabhaar आभार|krupya कृपया|soochna सूचना|samuh समूह|samooh समूह|sadasyon सदस्यों|pustakon पुस्तकों|chhatron छात्रों
+vidyarthiyon विद्यार्थियों|prashnon प्रश्नों|uttaron उत्तरों|niyamon नियमों|deta देता|deti देती|dete देते|leta लेता|lete लेते
+gayi गई|aayi आई|hue हुए|rahenge रहेंगे|hoti होती|hote होते|honi होनी|karni करनी|dekhkar देखकर|likhkar लिखकर|padhkar पढ़कर
+batana बताना|samjhana समझाना|seekhte सीखते|jaate जाते|jaati जाती|jata जाता|chalna चलना|chalte चलते|rehna रहना|rahna रहना|rehte रहते
+rahte रहते|khareedna खरीदना|bechna बेचना|peena पीना|uth उठ|baithna बैठना|milkar मिलकर|sath साथ|hissa हिस्सा|bhaag भाग|ansh अंश
+star स्तर|prabandhan प्रबंधन|prashasan प्रशासन|arthik आर्थिक|aarthik आर्थिक|samajik सामाजिक|saamajik सामाजिक|rajnitik राजनीतिक
+vaastavik वास्तविक|vastav वास्तव|satat सतत|urjaa ऊर्जा|parmanu परमाणु|aavesh आवेश|dhruv ध्रुव|chumbakiya चुंबकीय|taral तरल
+aavartan आवर्तन|sanyojan संयोजन|sanyog संयोग|sanyukt संयुक्त|sanrakshan संरक्षण|sanshodhan संशोधन|sankshep संक्षेप
+sankshipt संक्षिप्त|sampadan संपादन|sampark संपर्क|sampoorn संपूर्ण|sampurna संपूर्ण|poorn पूर्ण|purn पूर्ण|karan कारण|kintu किंतु
+balki बल्कि|halanki हालाँकि|taaki ताकि|taki ताकि|jabki जबकि|chunki चूँकि|arthaat अर्थात|udaharanarth उदाहरणार्थ|shesh शेष
+visheshta विशेषता|yogyata योग्यता|safal सफल|asafal असफल|prayatna प्रयत्न|avsar अवसर|awasar अवसर|uplabdh उपलब्ध|uplabdhi उपलब्धि
+anivarya अनिवार्य|upasthit उपस्थित|upasthiti उपस्थिति|anupasthit अनुपस्थित|nivedan निवेदन|avkash अवकाश|prarthna प्रार्थना
+mahoday महोदय|mahodaya महोदया|shriman श्रीमान|savinay सविनय|nivas निवास|pata पता|naam नाम|umra उम्र|dinank दिनांक
+hastakshar हस्ताक्षर|bhavdiya भवदीय|bhavadiya भवदीय|aadarniya आदरणीय|pranam प्रणाम|suprabhat सुप्रभात|shubhkamnayen शुभकामनाएँ
+badhai बधाई|janmdin जन्मदिन|hardik हार्दिक|karykram कार्यक्रम|samaroh समारोह|utsav उत्सव|pratiyogita प्रतियोगिता|vijeta विजेता
+pramanpatra प्रमाणपत्र|ayojan आयोजन|aayojan आयोजन|aayojit आयोजित|aamantran आमंत्रण|aamantrit आमंत्रित|mukhya मुख्य|atithi अतिथि
+sangoshthi संगोष्ठी|vyakhyan व्याख्यान|karyashala कार्यशाला
 `
 
 export const OTHER_WORDS = `

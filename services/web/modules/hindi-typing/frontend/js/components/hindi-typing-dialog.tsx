@@ -385,7 +385,9 @@ export default function HindiTypingDialog({
             <OLButton
               variant="link"
               size="sm"
-              onClick={() => setKept(kept => ({ ...kept, chosen: {} }))}
+              onClick={() =>
+                setKept(kept => ({ ...kept, chosen: Object.create(null) }))
+              }
             >
               {t('hindi_typing_forget')}
             </OLButton>

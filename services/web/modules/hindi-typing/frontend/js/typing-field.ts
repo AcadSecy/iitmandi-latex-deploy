@@ -29,8 +29,12 @@ export const emptyField: Field = { text: '', at: 0, words: [] }
 const HINDI = /[\u0900-\u0963\u0970-\u097f]/
 const PIECES = /[A-Za-z][A-Za-z~^]*|[^A-Za-z]/g
 
+// "constructor" is a word too, and every object has one
 const write = (typed: string, { chosen }: FieldOptions) =>
-  choicesFor(typed, chosen[typed])[0] ?? typed
+  choicesFor(
+    typed,
+    Object.hasOwn(chosen, typed) ? chosen[typed] : undefined
+  )[0] ?? typed
 
 /** Whether the text before is waiting for the second mark */
 const isKept = (before: string) => before.split(KEEP_MARK).length % 2 === 0

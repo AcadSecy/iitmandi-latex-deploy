@@ -839,7 +839,9 @@ export function choicesFor(typed: string, chosen?: string): string[] {
   if (chosen) add(chosen, -9)
   const usual = /[A-Z]/.test(typed.slice(1))
     ? undefined
-    : TYPED_AS[typed.toLowerCase()]
+    : Object.hasOwn(TYPED_AS, typed.toLowerCase())
+      ? TYPED_AS[typed.toLowerCase()]
+      : undefined
   // a single letter is most often the start of a word
   const start = typed.length === 1 ? RULES_LATER + 0.01 : -2
   usual?.forEach((word, i) => add(word, start + i * 0.1))

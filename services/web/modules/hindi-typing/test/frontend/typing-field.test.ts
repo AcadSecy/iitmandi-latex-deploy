@@ -37,6 +37,13 @@ function type(keys: string, field = emptyField, options = OPTIONS): Field {
 }
 
 describe('Hindi typing field', function () {
+  it('takes words that every object knows', function () {
+    for (const word of ['constructor', 'valueOf', 'toString']) {
+      expect(type(word).words[0].typed).to.equal(word)
+      expect(finishedText(type(word))).to.match(/^[\u0900-\u097f]+$/)
+    }
+  })
+
   it('shows Hindi with every key', function () {
     expect(type('n').text).to.equal('न')
     expect(type('namaste').text).to.equal('नमस्ते')
