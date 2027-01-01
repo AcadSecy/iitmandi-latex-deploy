@@ -1,0 +1,31 @@
+.new-file-made {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-04);
+  padding: var(--spacing-06) var(--spacing-05);
+  color: var(--content-primary-themed);
+  text-align: center;
+
+  > svg {
+    color: var(--content-positive-themed);
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-05);
+    overflow-wrap: anywhere;
+  }
+
+  ul {
+    max-width: 36rem;
+    margin: 0;
+    padding-left: var(--spacing-06);
+    text-align: left;
+  }
+
+  li {
+    margin-bottom: var(--spacing-03);
+  }
+}
