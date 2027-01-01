@@ -6,6 +6,7 @@ import {
 } from '../../../../revision-cards/frontend/js/components/latex-content'
 import { typedLine } from '../../../../question-paper/frontend/js/typed-text'
 import type { Deck } from '../deck'
+import { equationTex } from '../equation'
 import { Fields, LayoutId, pointsOf, shownRows, termsOf } from '../layouts'
 
 const NO_MACROS: [] = []
@@ -158,9 +159,7 @@ function Body({
         </div>
       )
     case 'equation': {
-      const tex = fields.equation
-        .trim()
-        .replace(/^(?:\$\$?|\\\[)|(?:\$\$?|\\\])$/g, '')
+      const tex = equationTex(fields.equation)
       return (
         <>
           <Formula tex={tex} display oneLine />

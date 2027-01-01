@@ -17,10 +17,7 @@ import { debugConsole } from '@/utils/debugging'
 import { retryImport } from '@/utils/retry-import'
 import getMeta from '@/utils/meta'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
-import {
-  PreambleNeeds,
-  preambleChanges,
-} from '../../../../editor-toolbox/frontend/js/preamble-needs'
+import type { PreambleNeeds } from '../../../../editor-toolbox/frontend/js/preamble-needs'
 import {
   OpenTool,
   useInsertTool,
@@ -108,7 +105,11 @@ function OpenSlideHelper({
         view.state.selection.main.to,
         code
       )
-      const preamble = preambleChanges(doc, needs)
+      const preamble = logic.preambleFor(
+        doc,
+        needs,
+        code.includes('\\texthindi{')
+      )
       const shift = preamble.reduce(
         (total, change) =>
           change.to <= at

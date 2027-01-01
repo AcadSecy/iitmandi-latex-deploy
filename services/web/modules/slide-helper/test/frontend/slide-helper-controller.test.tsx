@@ -223,6 +223,19 @@ describe('SlideHelperController', function () {
     screen.getByText(/^A \$ sign has no partner/)
   })
 
+  it('loads a Hindi font for a slide with Hindi, once', async function () {
+    await setup(DECK)
+    choose('points')
+    type('Title', 'नमस्ते')
+    press('Insert the slide')
+    expect(text()).to.include('\\begin{frame}{\\texthindi{नमस्ते}}')
+    expect(text().split('\\begin{document}')[0]).to.include(
+      '\\setotherlanguage{hindi}'
+    )
+    undo(view)
+    expect(text()).to.equal(DECK.replace('¦', ''))
+  })
+
   it('says what the main file needs in a file of its own', async function () {
     await setup('\\begin{frame}{One}\n¦\\end{frame}\n', {
       'main.tex':

@@ -9,6 +9,8 @@ import {
   slideCode,
   termsOf,
 } from '../../frontend/js/layouts'
+import { equationTex } from '../../frontend/js/equation'
+import { withHindi } from '../../frontend/js/hindi'
 
 const fields = (more: Partial<Fields>): Fields => ({
   ...emptyFields(),
@@ -170,5 +172,55 @@ describe('slide layouts: LaTeX', function () {
     const { code } = slideCode('picture', fields({ picture: 'img/a b.png' }))
     expect(code).to.include('keepaspectratio]{img/a b.png}')
     expect(code).not.to.include('example-image')
+  })
+})
+
+describe('slide helper: equations and Hindi', function () {
+  it('takes an equation out of whatever stands around it', function () {
+    expect(equationTex('$$E = mc^2$$')).to.equal('E = mc^2')
+    expect(
+      equationTex('\\begin{equation}\\label{eq:a} x \\end{equation}')
+    ).to.equal('x')
+    expect(
+      equationTex('\\begin{align*}a &= b \\\\ c &= d\\end{align*}')
+    ).to.equal('\\begin{aligned}\na &= b \\\\ c &= d\n\\end{aligned}')
+  })
+
+  it('gives rows an environment, and only once', function () {
+    expect(equationTex('a &= b \\\\ c &= d')).to.match(/^\\begin\{aligned\}/)
+    expect(equationTex('a = b \\\\ c')).to.match(/^\\begin\{gathered\}/)
+    for (const tex of [
+      'A = \\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}',
+      '\\begin{aligned} a &= b \\\\ c &= d \\end{aligned}',
+      'x = \\text{A \\& B}',
+      '\\begin{align} no end',
+    ])
+      expect(equationTex(tex)).to.equal(tex)
+  })
+
+  it('keeps a star at the start of a row', function () {
+    const { code } = slideCode('table', {
+      ...emptyFields(),
+      rows: [
+        ['', 'A'],
+        ['x', '1'],
+        ['*y', '2'],
+      ],
+    })
+    expect(code).to.include('{}*y & 2')
+  })
+
+  it('prints Hindi as the document does', function () {
+    const code = '\\texthindi{नमस्ते} x'
+    expect(withHindi('x', '').lines).to.deep.equal([])
+    expect(withHindi(code, '\\documentclass{beamer}').lines).to.include(
+      '\\usepackage{polyglossia}'
+    )
+    expect(
+      withHindi(
+        code,
+        '\\usepackage{fontspec}\n\\newfontfamily\\dev[Script=Devanagari]{Noto Sans Devanagari}'
+      )
+    ).to.deep.equal({ code: '{\\dev नमस्ते} x', lines: [] })
   })
 })

@@ -12,6 +12,8 @@ import {
   outsideBlocks,
 } from '../../../iitmandi-logo/frontend/js/logo-insertion'
 
+export { preambleFor } from '../../../text-converter/frontend/js/insertion'
+
 const CLASS =
   /\\documentclass\s*(?:\[((?:[^\][{}]|\{[^{}]*\})*)\])?\s*\{\s*(?:beamer|ctexbeamer)\s*\}/
 

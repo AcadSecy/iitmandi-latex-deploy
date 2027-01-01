@@ -7,6 +7,7 @@ import {
   typedLine,
   typedToLatex,
 } from '../../../question-paper/frontend/js/typed-text'
+import { equationTex } from './equation'
 
 export const LAYOUTS = [
   'points',
@@ -418,8 +419,8 @@ export function slideCode(
           const tex = cell.trim() ? writer.line('rows', cell) : ''
           return r === 0 && tex ? `\\textbf{${tex}}` : tex
         })
-        // a [ after \\ would be read as a length
-        const first = r > 0 && cells[0].startsWith('[') ? '{}' : ''
+        // a [ or * after \\ would be read as a part of it
+        const first = r > 0 && /^[[*]/.test(cells[0]) ? '{}' : ''
         writer.add(`${first}${cells.join(' & ').trimStart()} \\\\`, '    ')
         if (r === 0) lines.push('    \\midrule')
       })
@@ -439,7 +440,7 @@ export function slideCode(
     case 'equation': {
       begin()
       const { tex, problem } = typedToLatex(
-        `$$${shown.equation.trim().replace(/^(?:\$\$?|\\\[)|(?:\$\$?|\\\])$/g, '')}$$`,
+        `$$${equationTex(shown.equation)}$$`,
         false
       )
       if (problem) writer.problems.push({ field: 'equation', problem })

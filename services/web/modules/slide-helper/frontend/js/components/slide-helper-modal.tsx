@@ -34,6 +34,7 @@ import {
 import { hasPackage } from '../../../../page-setup/frontend/js/preamble'
 import { plainText } from '../../../../project-map/frontend/js/latex-scan'
 import type { Deck } from '../deck'
+import { withHindi } from '../hindi'
 import {
   emptyFields,
   Fields,
@@ -214,7 +215,14 @@ function DeckTools({
     .map(({ name }) => name)
     // beamer loads graphicx itself
     .filter(name => name !== 'graphicx' && !hasPackage(main, [name]))
-  const preamble = missing.map(name => `\\usepackage{${name}}`).join('\n')
+  const printed = useMemo(
+    () => withHindi(result.code, main),
+    [main, result.code]
+  )
+  const preamble = [
+    ...missing.map(name => `\\usepackage{${name}}`),
+    ...printed.lines,
+  ].join('\n')
   const onFit = useCallback((fits: boolean) => setFits(fits), [])
 
   const choose = (id: LayoutId) => {
@@ -241,7 +249,7 @@ function DeckTools({
       )
       return
     }
-    onInsert(code, {
+    onInsert(withHindi(code, main).code, {
       packages: (needs.packages ?? []).filter(
         ({ name }) => name !== 'graphicx'
       ),
@@ -352,7 +360,7 @@ function DeckTools({
             )}
             <details className="slide-helper-latex">
               <summary>{t('latex_to_insert')}</summary>
-              <pre data-testid="slide-helper-code">{result.code}</pre>
+              <pre data-testid="slide-helper-code">{printed.code}</pre>
             </details>
           </div>
         </div>
