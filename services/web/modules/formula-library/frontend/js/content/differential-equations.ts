@@ -103,9 +103,9 @@ export const differentialEquations: FormulaText[] = [
     id: 'logistic-growth',
     name: 'Logistic growth',
     tex: r`\frac{dN}{dt} = rN\left(1 - \frac{N}{K}\right), \qquad N(t) = \frac{K}{1 + \frac{K - N_0}{N_0}\,e^{-rt}}`,
-    where: r`$r$ is the growth rate, $K$ the largest population and $N_0 = N(0)$`,
+    where: r`$r$ is the growth rate, $K$ the population that can live there in the long run and $N_0 = N(0)$`,
     holds: r`for $N_0 > 0$`,
-    words: 'population, verhulst',
+    words: 'population, verhulst, carrying capacity',
   },
   {
     id: 'heat-equation',

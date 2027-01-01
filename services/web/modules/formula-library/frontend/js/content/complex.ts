@@ -115,7 +115,7 @@ export const complex: FormulaText[] = [
     name: 'Argument principle',
     tex: r`\frac{1}{2\pi i}\oint_C \frac{f'(z)}{f(z)}\,dz = N - P`,
     where: r`$N$ is the number of zeros and $P$ the number of poles of $f$ inside $C$, each counted with its order`,
-    holds: r`when $f$ has no zero and no pole on $C$`,
+    holds: r`when $f$ is analytic inside and on $C$ except for poles inside, and has no zero on $C$`,
     words: 'zeros, poles, nyquist',
   },
   {
