@@ -150,7 +150,7 @@ describe('help on what leaves the site', () => {
   })
 
   it('names Ask AI as an outside service only when it is one', () => {
-    const text = 'Your text goes to an outside service only if'
+    const text = 'sends your text to an outside service only if'
     expect(
       renderHelp({ askAi: { url: 'https://ask.example.com/?q=' } })
     ).toContain(text)

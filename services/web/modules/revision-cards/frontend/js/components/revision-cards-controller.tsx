@@ -2,20 +2,25 @@ import { lazy, Suspense, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
 import { useDetachCompileContext } from '@/shared/context/detach-compile-context'
+import { retryImport } from '@/utils/retry-import'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
 import { isToolOn } from '../../../../editor-toolbox/frontend/js/tool-switch'
 
-const RevisionCardsModal = lazy(
-  () =>
-    import(
-      /* webpackChunkName: "revision-cards-modal" */ './revision-cards-modal'
-    )
+const RevisionCardsModal = lazy(() =>
+  retryImport(
+    () =>
+      import(
+        /* webpackChunkName: "revision-cards-modal" */ './revision-cards-modal'
+      )
+  )
 )
-const FormulaSheetModal = lazy(
-  () =>
-    import(
-      /* webpackChunkName: "formula-sheet-modal" */ './formula-sheet-modal'
-    )
+const FormulaSheetModal = lazy(() =>
+  retryImport(
+    () =>
+      import(
+        /* webpackChunkName: "formula-sheet-modal" */ './formula-sheet-modal'
+      )
+  )
 )
 
 // Rendered beside the editor, so that people who may only read the project

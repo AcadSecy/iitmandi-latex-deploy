@@ -128,4 +128,13 @@ describe('revision cards: reading the notes', function () {
     expect(endOfEnvironment(nested, 'a', 9)).to.equal(nested.length - 7)
     expect(endOfEnvironment('no end', 'a*', 0)).to.equal(-1)
   })
+
+  it('is quick with braces that are never closed', function () {
+    const started = performance.now()
+    readNotes(
+      new Map([['main.tex', '\\section{ab '.repeat(17_000)]]),
+      'main.tex'
+    )
+    expect(performance.now() - started).to.be.lessThan(4000)
+  })
 })

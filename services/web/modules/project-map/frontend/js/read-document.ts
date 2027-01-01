@@ -80,6 +80,7 @@ export type DocumentMap = {
 type Files = Map<string, string>
 
 const MAX_DEPTH = 20
+const MAX_WALKS = 5000
 const FORMULA_LENGTH = 1500
 
 function normalise(path: string) {
@@ -283,9 +284,12 @@ export async function readDocument(
   const active = new Set<string>()
   const used = new Set<string>()
   let documentEnded = false
+  let walks = 0
 
   const walk = async (path: string, depth: number) => {
     if (active.has(path) || depth > MAX_DEPTH) return
+    // files that input the next one twice double with each
+    if (++walks > MAX_WALKS) return
     active.add(path)
     used.add(path)
     const events = eventsOf(path)

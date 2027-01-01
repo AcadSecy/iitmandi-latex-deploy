@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
@@ -60,7 +60,9 @@ export function useInsertTool({
     if (!canInsert) setOpen(null)
   }, [canInsert])
 
+  const textBefore = useRef(view.state.doc)
   const show = useCallback(() => {
+    textBefore.current = view.state.doc
     const { from, to } = view.state.selection.main
     setOpen({
       hasPreamble: hasPreamble(view.state.doc.toString()),
@@ -70,7 +72,13 @@ export function useInsertTool({
 
   const close = useCallback(() => {
     setOpen(null)
-    focusAfterDialog(view)
+    if (view.state.doc === textBefore.current) {
+      focusAfterDialog(view)
+    } else {
+      // The dialog gives the focus back to the tile of the toolbox. After
+      // something was inserted, the next key belongs to the text.
+      window.setTimeout(() => view.dom.isConnected && view.focus())
+    }
   }, [view])
 
   const insert = useCallback(

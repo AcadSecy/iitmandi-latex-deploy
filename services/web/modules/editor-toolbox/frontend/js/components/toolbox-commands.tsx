@@ -8,12 +8,14 @@ import { useRailContext } from '@/features/ide-react/context/rail-context'
 import { requestPresenterView } from '@/features/pdf-preview/util/presenter-view'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import getMeta from '@/utils/meta'
+import { retryImport } from '@/utils/retry-import'
+import DialogGuard from './dialog-guard'
 import { useAskAi } from '../../../../ask-ai/frontend/js/use-ask-ai'
 import { captureSelection } from '../../../../ask-ai/frontend/js/selection-target'
 import { isToolOn } from '../tool-switch'
 import { TOOLBOX_TAB } from '../toolbox-tab'
 
-const ToolboxDialog = lazy(() => import('./toolbox-dialog'))
+const ToolboxDialog = lazy(() => retryImport(() => import('./toolbox-dialog')))
 
 // Always there, in focus mode too (mainEditorLayoutModals). Offers "Open the toolbox", and gives
 // a command to the tools that only have a button of their own.
@@ -118,14 +120,23 @@ function ToolboxCommands() {
   return (
     <>
       {dialogUsed && (
-        <Suspense fallback={null}>
-          <ToolboxDialog
-            show={showDialog}
-            onHide={close}
-            onRun={onRun}
-            onExited={onExited}
-          />
-        </Suspense>
+        <DialogGuard
+          tool="editor-toolbox"
+          title={t('toolbox')}
+          onClose={() => {
+            setShowDialog(false)
+            setDialogUsed(false)
+          }}
+        >
+          <Suspense fallback={null}>
+            <ToolboxDialog
+              show={showDialog}
+              onHide={close}
+              onRun={onRun}
+              onExited={onExited}
+            />
+          </Suspense>
+        </DialogGuard>
       )}
       {askAiDialog}
     </>

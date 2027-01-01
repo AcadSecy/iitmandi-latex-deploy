@@ -114,4 +114,17 @@ describe('revision cards: macros of the project', function () {
     expect(source.locate(source.code.indexOf('x=1')).line).to.equal(4)
     expect(source.locate(source.code.indexOf('beta')).line).to.equal(6)
   })
+
+  it('does not fill in definitions that grow without end', function () {
+    const lines = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `\\def\\a@${String.fromCharCode(65 + (i % 26))}${i > 25 ? 'x' : ''}{${i ? `\\a@${String.fromCharCode(65 + ((i - 1) % 26))}${i > 26 ? 'x' : ''}`.repeat(2) : 'x'}}`
+    )
+    const macros = collectMacros(
+      `\\makeatletter\n${lines.join('\n')}\n\\def\\big{\\a@Nx}\n\\makeatother`
+    )
+    const { definitions, tex } = forPreview('\\big', macros)
+    expect(definitions.join('').length + tex.length).to.be.lessThan(200_000)
+  })
 })

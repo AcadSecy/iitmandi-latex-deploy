@@ -455,4 +455,16 @@ describe('project map: text helpers', function () {
     expect(entries[1].year).to.equal('in press')
     expect(entries[2].title).to.equal('Round')
   })
+
+  it('ends with files that input the next one twice', async function () {
+    this.timeout(8000)
+    const files: Record<string, string> = {
+      'main.tex': inBody('\\input{f0}'),
+    }
+    for (let i = 0; i < 24; i++) {
+      files[`f${i}.tex`] = `\\section{S}\\input{f${i + 1}}\\input{f${i + 1}}`
+    }
+    files['f24.tex'] = 'end'
+    expect((await read(files)).nodes.length).to.be.lessThan(6000)
+  })
 })

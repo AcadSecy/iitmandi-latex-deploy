@@ -764,7 +764,7 @@ block content
 							li
 								| Projects you own are deleted #{settings.retention.trashDays} days after you move them to the trash, also for the people you shared them with. Take back anything you still need before then.
 						li
-							| A project you delete from the trash cannot be restored by you. An administrator can recover it for #{Math.round(settings.projectHardDeletionDelay / 86400000)} days; after that it is removed for good.
+							| A project you delete from the trash cannot be restored by you. An administrator can recover it for #{Math.round(settings.projectHardDeletionDelay / 86400000)} days; after that it is removed from the site.
 						li
 							| Keep your own copy of important work. <strong>File › Download › Download as source</strong> gives a .zip file with all files of the project.
 
@@ -827,12 +827,14 @@ block content
 							li
 								| It keeps a record of sign-ins, sharing and similar steps, with the network address, for #{auditLogDays} days.
 						li
+							| Backup copies of the site are kept for some weeks longer, also outside the server, so that it can be restored after a fault.
+						li
 							| Only you and the people you share a project with see it in their project list. The administrators of the site can open a project when they need to, for example to solve a problem you reported.
 						li
 							| The spelling checker, the word count, the equation editor and Python work in your browser.
 						if hasAskAi && !hasManagedAskAi
 							li
-								| Your text goes to an outside service only if you send it there yourself with <strong>Ask AI</strong>. See #[a(href='#ask-ai') Ask AI].
+								| The editor sends your text to an outside service only if you do it yourself with <strong>Ask AI</strong>. See #[a(href='#ask-ai') Ask AI].
 						else if hasManagedAskAi
 							li
 								| <strong>Ask AI</strong> sends only the text that you confirm. See #[a(href='#ask-ai') Ask AI].

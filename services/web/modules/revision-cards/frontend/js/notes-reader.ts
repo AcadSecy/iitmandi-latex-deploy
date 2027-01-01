@@ -56,6 +56,10 @@ export function maskVerbatim(text: string) {
  * The group that opens at `from`, after white space. Null when there is none
  * or it never closes.
  */
+// One that is not closed must not be looked for to the end of the file, again
+// for each that begins
+const MAX_GROUP = 10_000
+
 export function readGroup(
   text: string,
   from: number,
@@ -67,7 +71,8 @@ export function readGroup(
   if (text[start] !== open) return null
   let depth = 0
   let braces = 0
-  for (let i = start; i < text.length; i++) {
+  const end = Math.min(text.length, start + MAX_GROUP)
+  for (let i = start; i < end; i++) {
     const char = text[i]
     if (char === '\\') i++
     else if (open !== '{' && char === '{') braces++

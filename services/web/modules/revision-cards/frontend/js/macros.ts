@@ -202,6 +202,7 @@ export function asCommand({ name, args, optional, body }: Macro) {
   return `\\newcommand{\\${name}}${count}${first}{${body}}`
 }
 
+const MAX_FILLED_IN = 20_000
 const COMMANDS = /\\(?:([a-zA-Z]+)|[^])/g
 
 /**
@@ -219,10 +220,13 @@ export function forPreview(tex: string, macros: Macro[]) {
       .filter(macro => isInternal(macro) && !macro.args)
       .reduceRight(
         (text, { name, body }) =>
-          text.replace(
-            new RegExp(`\\\\${name}(?![a-zA-Z@])`, 'g'),
-            () => `{${body}}`
-          ),
+          // definitions that use each other twice would grow without end
+          text.length > MAX_FILLED_IN
+            ? text
+            : text.replace(
+                new RegExp(`\\\\${name}(?![a-zA-Z@])`, 'g'),
+                () => `{${body}}`
+              ),
         text
       )
   const renewed = new Set(

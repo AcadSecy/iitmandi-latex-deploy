@@ -148,6 +148,22 @@ describe('useInsertTool', function () {
     expect(view.state.doc.toString()).to.equal(MAIN)
   })
 
+  it('puts the cursor into the text after inserting, not back on the tile', async function () {
+    const tile = document.body.appendChild(document.createElement('button'))
+    setup()
+    show()
+    insert('block')
+    tile.focus() // as the dialog does when it goes
+    await waitFor(() => expect(view.hasFocus).to.equal(true))
+
+    show()
+    tile.focus()
+    act(() => tool.close()) // nothing was inserted
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(document.activeElement).to.equal(tile)
+    tile.remove()
+  })
+
   it('inserts into the text as it is now, not as it was when it opened', function () {
     setup()
     show()
