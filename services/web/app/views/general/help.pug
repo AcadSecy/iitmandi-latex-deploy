@@ -26,7 +26,10 @@ block content
 	- const supportEmail = rawAdminEmail && rawAdminEmail.length <= 254 && rawAdminEmail.toLowerCase() !== 'placeholder@example.com' && /^([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(rawAdminEmail) ? rawAdminEmail : null
 	- const supportMailto = supportEmail ? 'mailto:' + encodeURIComponent(supportEmail).replace('%40', '@') : null
 	- const hasReportProblem = Boolean(supportEmail && settings.nav && (settings.nav.left_footer || []).some(link => link.url === '/report-problem'))
+	- const isToolOn = name => !(settings.editorToolsOff || []).includes(name)
 	- const texLiveChoices = settings.allowedImageNames || []
+	- const sendsNoEmail = ExposedSettings.emailEnabled === false
+	- const auditLogDays = settings.retention && settings.retention.auditLogDays > 0 ? settings.retention.auditLogDays : null
 
 	mixin helpFigure(name, width, height, alt, caption)
 		- const pictureFile = typeof helpPictureFile === 'function' ? helpPictureFile(name) : null
@@ -43,29 +46,76 @@ block content
 
 	mixin helpContents
 		ul
-			li: a(href='#first-project') Start your first project
+			li: a(href='#first-project') Start in 5 minutes
+			li: a(href='#what-you-can-do') What you can do
 			li: a(href='#templates') Start from a template
-			li: a(href='#hindi') Hindi in a template
-			li: a(href='#arabic-urdu') Arabic and Urdu
+			li.help-contents-sub: a(href='#hindi') Hindi in a template
+			li.help-contents-sub: a(href='#arabic-urdu') Arabic and Urdu
 			li: a(href='#existing-work') Bring in existing work
-			li: a(href='#import') Import LaTeX projects
-			li: a(href='#import-check') Check each imported project
-			li: a(href='#mendeley') References from Mendeley
-			li: a(href='#faq') Common questions
+			li.help-contents-sub: a(href='#import') Import LaTeX projects
+			li.help-contents-sub: a(href='#import-check') Check each imported project
+			li.help-contents-sub: a(href='#mendeley') References from Mendeley
 			li: a(href='#visual-editor') Editing without knowing LaTeX
 			if settings.enableBibEditor
-				li: a(href='#bibliography') References in a .bib file
+				li.help-contents-sub: a(href='#bibliography') References in a .bib file
 			if settings.enableSymbolRecognition
-				li: a(href='#draw-symbol') Find a symbol by drawing it
-			li: a(href='#learning') Learning LaTeX
+				li.help-contents-sub: a(href='#draw-symbol') Find a symbol by drawing it
+			li: a(href='#inserting') Insert equations, plots, tables
+			li.help-contents-sub: a(href='#slash-menu') The "/" menu
+			li.help-contents-sub: a(href='#equations') Equations and symbols
+			li.help-contents-sub: a(href='#plots') Plots
+			li.help-contents-sub: a(href='#diagrams') Commutative diagrams
+			li.help-contents-sub: a(href='#paste') Tables from Excel, pictures
+			li.help-contents-sub: a(href='#citations') Citations and cross references
+			li.help-contents-sub: a(href='#snippets') My snippets
+			li.help-contents-sub: a(href='#python') Run Python
+			if isToolOn('editor-toolbox')
+				li: a(href='#toolbox') Toolbox: find every tool
+			if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools'].some(isToolOn)
+				li: a(href='#draw-and-calculate') Draw and calculate
+			if isToolOn('flowchart-maker')
+				li.help-contents-sub: a(href='#flowcharts') Flowcharts
+			if isToolOn('circuit-maker')
+				li.help-contents-sub: a(href='#circuits') Circuits
+			if isToolOn('gantt-chart')
+				li.help-contents-sub: a(href='#gantt-charts') Work plans (Gantt charts)
+			if isToolOn('matrix-tools')
+				li.help-contents-sub: a(href='#matrices') Matrices and truth tables
+			if isToolOn('qr-code')
+				li.help-contents-sub: a(href='#qr-codes') QR codes
+			if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
+				li: a(href='#study') Revise and practise
+			if isToolOn('revision-cards')
+				li.help-contents-sub: a(href='#revision-cards') Revision cards and formula sheet
+			if isToolOn('project-map')
+				li.help-contents-sub: a(href='#project-map') Project map
+			if isToolOn('latex-practice')
+				li.help-contents-sub: a(href='#latex-practice') LaTeX practice
+			li: a(href='#work-faster') Work faster
+			li.help-contents-sub: a(href='#project-search') Search in all files
+			li.help-contents-sub: a(href='#shortcuts') Shortcuts and focus mode
+			li.help-contents-sub: a(href='#tidy') Tidy up
+			li.help-contents-sub: a(href='#word-count') Count words
+			li.help-contents-sub: a(href='#spelling') Spelling
+			li: a(href='#pdf') The PDF
+			li.help-contents-sub: a(href='#pdf-view') View the PDF
+			li.help-contents-sub: a(href='#presenting') Give a talk
+			li.help-contents-sub: a(href='#downloads') Download
 			li: a(href='#compile-errors') Fixing compile errors
-			li: a(href='#project-checks') Check the whole project
+			li.help-contents-sub: a(href='#project-checks') Check the whole project
 			li: a(href='#compile-time') Long documents and compile time
 			li: a(href='#sharing') Sharing and collaborating
 			li: a(href='#review') Comments and suggested changes
+			li.help-contents-sub: a(href='#chat') Chat
+			li.help-contents-sub: a(href='#history') History and labels
 			li: a(href='#projects') Projects
 			if hasStorageQuota
 				li: a(href='#storage') Storage space
+			li: a(href='#your-account') Account, theme and phone
+			li.help-contents-sub: a(href='#theme') Light or dark
+			li.help-contents-sub: a(href='#profile') Name and photo
+			li.help-contents-sub: a(href='#phone') On a phone
+			li: a(href='#privacy') What is stored
 			if hasAskAi
 				li: a(href='#ask-ai') Ask AI
 			if hasHandwriting
@@ -76,7 +126,9 @@ block content
 				li: a(href='#editor-waiting-room') When the editor is full
 			if settings.enableGitBridge
 				li: a(href='#git') Git
+			li: a(href='#learning') Learning LaTeX
 			li: a(href='#browsers') Browsers
+			li: a(href='#faq') Common questions
 			li: a(href='#contact') Contact
 
 	main#main-content.content
@@ -90,26 +142,55 @@ block content
 				.help-article
 					h1 Help
 					p
-						| #{settings.appName} is the Institute's collaborative LaTeX editor. This page covers the platform itself; to learn LaTeX, see #[a(href='#learning') Learning LaTeX].
+						| #{settings.appName} is the Institute's LaTeX editor. You write reports, theses and slides in the browser, alone or together. This page explains the site. To learn LaTeX itself, see #[a(href='#learning') Learning LaTeX]. For a quick answer, see #[a(href='#faq') Common questions].
 					details.help-contents.help-contents-folded
 						summary On this page
 						nav(aria-label='On this page')
 							+helpContents
 
-					h2.h3#first-project Start your first project
+					h2.h3#first-project Start in 5 minutes
 					ol
 						if settings.oidc && settings.oidc.enable
-							li Sign in with your IIT Mandi Google account.
+							li Sign in with your IIT Mandi Google account. Its address ends in <code>iitmandi.ac.in</code> or <code>students.iitmandi.ac.in</code>. The first sign-in makes your account here, so there is nothing to fill in. A personal Gmail account does not work.
 						else
 							li Sign in using the account provided for #{settings.appName}.
 						li
 							| Click <strong>New project</strong> (on your first visit, <strong>Create a new project</strong>), then <strong>Blank project</strong>. Give the project a name.
 							+helpFigure('new-project-menu', 244, 351, 'The open New project menu with options for a blank project, importing files, and templates.', 'The New project menu.')
-						li Type in the editor on the left. A LaTeX file is plain text; the commands in it start with a backslash, such as <code>\section{Introduction}</code>.
+						li Type in the editor on the left. A LaTeX file is plain text; the commands in it start with a backslash, such as <code>\section{Introduction}</code>. If you don't want to see the commands, click <strong>Visual</strong> above the text.
 						li
-							| Click <strong>Recompile</strong>. The PDF appears on the right.
+							| Click <strong>Recompile</strong>, or press Ctrl+Enter. The PDF appears on the right.
 							+helpFigure('editor-recompile-pdf', 1280, 720, 'Project editor with the file list on the left, LaTeX source code in the middle, the Recompile button above the preview, and the compiled PDF on the right.', 'The editor, the Recompile button, and the compiled PDF.')
-						li To start from a ready-made layout instead, see #[a(href='#templates') Start from a template].
+						li Click the download button next to <strong>Recompile</strong> to save the PDF.
+						li Your work is saved while you type. There is no save button.
+					p
+						| For a thesis, a lab report, slides or a resume, do not start from nothing: #[a(href='#templates') start from a template]. If you have a Word file or an Overleaf project, #[a(href='#existing-work') bring it in].
+
+					h2.h3#what-you-can-do What you can do
+					ul
+						li
+							| <strong>Start:</strong> from a #[a(href='#templates') template], from #[a(href='#existing-work') a Word file or an Overleaf project], in #[a(href='#hindi') Hindi] or in #[a(href='#arabic-urdu') Arabic and Urdu].
+						li
+							| <strong>Write:</strong> #[a(href='#visual-editor') without seeing the LaTeX code], with the #[a(href='#slash-menu') "/" menu], and with #[a(href='#citations') citations and cross references] picked from a list.
+						li
+							| <strong>Insert:</strong> #[a(href='#equations') equations], #[a(href='#plots') plots], #[a(href='#diagrams') commutative diagrams], #[a(href='#paste') tables from Excel and pictures from the clipboard], and #[a(href='#snippets') your own snippets]. You can also #[a(href='#python') run Python].
+						if isToolOn('editor-toolbox')
+							li
+								| <strong>Find any tool</strong> in the #[a(href='#toolbox') Toolbox] on the left edge of the editor.
+						if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'matrix-tools'].every(isToolOn)
+							li
+								| <strong>Draw and calculate:</strong> #[a(href='#flowcharts') flowcharts], #[a(href='#circuits') circuits], #[a(href='#gantt-charts') work plans], and #[a(href='#matrices') matrices and truth tables] with every step.
+						if ['revision-cards', 'project-map', 'latex-practice'].every(isToolOn)
+							li
+								| <strong>Revise and practise:</strong> turn notes into #[a(href='#revision-cards') revision cards and a formula sheet], see the #[a(href='#project-map') map of your project], and play #[a(href='#latex-practice') LaTeX practice].
+						li
+							| <strong>Work faster:</strong> #[a(href='#project-search') search and replace in all files], #[a(href='#shortcuts') keyboard shortcuts and focus mode], #[a(href='#tidy') tidy your files], #[a(href='#word-count') count words], and #[a(href='#spelling') check spelling].
+						li
+							| <strong>PDF:</strong> #[a(href='#pdf-view') jump between the text and the PDF], #[a(href='#presenting') give a talk from the browser], and #[a(href='#downloads') download for arXiv, Word or the web].
+						li
+							| <strong>Work together:</strong> #[a(href='#sharing') share a project], #[a(href='#review') comment and suggest changes], #[a(href='#chat') chat], and #[a(href='#history') go back to an earlier version].
+						li
+							| <strong>If something goes wrong:</strong> #[a(href='#compile-errors') fix compile errors], #[a(href='#compile-time') speed up a long document], or #[a(href='#contact') write to us].
 
 					h2.h3#templates Start from a template
 					ol
@@ -118,7 +199,7 @@ block content
 							| Pick the one that fits (see
 							|
 							a(href='#which-template') Which template to use
-							| ). The gallery shows a few at a time: type the name in <strong>Search</strong>, or click <strong>Next</strong> to see more.
+							| ). The gallery shows six at a time: type the name in <strong>Search</strong>, or click <strong>Next</strong> to see more.
 							+helpFigure('template-gallery', 960, 560, 'Template gallery showing the search box, template cards, and pagination controls.', 'The template gallery with Search and template cards.')
 						li Click <strong>Open as Template</strong>; this makes your own copy. Click <strong>Recompile</strong>, then replace the sample text, such as <em>Your Name</em>, with your own.
 						li To change the font size, line spacing or margins, choose <strong>Format › Page setup…</strong>. See #[a(href='#visual-editor') Editing without knowing LaTeX].
@@ -126,28 +207,28 @@ block content
 					ul
 						li
 							strong IIT Mandi Thesis
-							|  — a PhD, MS (by Research), M.Tech (by Research) or I-PhD thesis.
+							| : a PhD, MS (by Research), M.Tech (by Research) or I-PhD thesis.
 						li
 							strong IIT Mandi Project Report
-							|  — a DP, ISTP, MTP, M.Tech or M.Sc project, by one student or a group.
+							| : a DP, ISTP, MTP, M.Tech or M.Sc project, by one student or a group.
 						li
 							strong IIT Mandi Lab Report
-							|  — a report on a lab experiment.
+							| : a report on a lab experiment.
 						li
 							strong IIT Mandi Assignment
-							|  — numbered problems with marks, and your solutions.
+							| : numbered problems with marks, and your solutions.
 						li
 							strong IIT Mandi Presentation
-							|  — slides for a talk, a seminar or a viva.
+							| : slides for a talk, a seminar or a viva.
 						li
 							strong IIT Mandi Research Poster
-							|  — an A0 portrait poster for a conference or a poster session.
+							| : an A0 portrait poster for a conference or a poster session.
 						li
 							strong IIT Mandi Formal Letter
-							|  — a letter you write yourself, such as an application. It is not the Institute's official letterhead.
+							| : a letter you write yourself, such as an application. It is not the Institute's official letterhead.
 						li
 							strong IIT Mandi Resume
-							|  — a one-page resume for placements and internships.
+							| : a one-page resume for placements and internships.
 					p
 						| These templates are drafts: the Institute has not yet approved any of them as an official format. The thesis, project report and resume templates follow the best sources available, not an official circular. Check the current guidelines of the Academic Section or the Career and Placement Cell before you submit.
 
@@ -161,7 +242,7 @@ block content
 							| \setotherlanguage{hindi}
 							| \newfontfamily\devanagarifont[Script=Devanagari]{Mangal}
 					p
-						| Then write the Hindi text as <code>\texthindi{परिचय}</code>. Click <strong>Recompile</strong>: the compile switches to XeLaTeX by itself.
+						| Then write the Hindi text as <code>\texthindi{परिचय}</code> and click <strong>Recompile</strong>. The project changes to the XeLaTeX compiler by itself, and a message tells you so.
 					ul
 						li
 							| These Word font names work: <code>Mangal</code> and <code>Nirmala UI</code> give Noto Sans Devanagari, and <code>Kokila</code> gives Noto Serif Devanagari. You can also name <code>Noto Sans Devanagari</code> or <code>Noto Serif Devanagari</code> directly.
@@ -232,128 +313,6 @@ block content
 					p
 						| The project is not connected to your Mendeley account. Export BibTeX, not RIS or EndNote. Give every reference its own citation key: if two share one, only the first is used.
 
-					h2.h3#faq Common questions
-					if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0
-						details.help-question#faq-compile-paused
-							summary Why did my compile pause?
-							p
-								| When other people are waiting for a compile slot, a long compile pauses after #{Math.round(settings.compileQueue.turnMs / 1000)} seconds and lets the next one run. Yours carries on by itself when a slot is free. You don't need to click anything.
-							p
-								| If a compile reaches its time limit, a readable partial PDF may contain the pages finished so far. If no page was completed, there may be no PDF. See
-								|
-								a(href='#compile-time') Long documents and compile time
-								| .
-					if hasWaitingRoom
-						details.help-question#faq-waiting-room
-							summary Why am I in a waiting room?
-							p
-								| Only a limited number of people can have the editor open at once, so that editing stays fast. Keep the tab open. Your project opens by itself when a place is free. See
-								|
-								a(href='#editor-waiting-room') When the editor is full
-								| .
-					if hasStorageQuota
-						details.help-question#faq-storage-full
-							summary My storage is full. What can I do?
-							ol
-								li Open your account settings and look at the list of your largest projects.
-								li Delete files you no longer need, or delete old projects and empty the trash.
-								li If you still need more space, write to the address under Contact.
-							p
-								| See
-								|
-								a(href='#storage') Storage space
-								| .
-					details.help-question#faq-share-link
-						summary Why does a share link open the project read-only?
-						p
-							if settings.shareLinksCanEdit === false
-								| A share link only lets people view a project. To let someone edit, open
-								|
-								strong Share
-								|
-								| in the editor and invite them by their IIT Mandi email address as an editor.
-							else
-								| A link set to view-only lets people read the project but not change it. To let someone edit, open
-								|
-								strong Share
-								|
-								| in the editor and invite them by their IIT Mandi email address as an editor, or turn on the edit link.
-					details.help-question#faq-new-share-link
-						summary A share link reached the wrong people. How do I stop it?
-						p
-							| If you own the project, open
-							|
-							strong Share
-							|
-							| in the editor and click
-							|
-							strong Get a new link
-							| . The old link stops working, and everyone who opened the project with it loses access. People you invited by email address keep theirs.
-					details.help-question#faq-restore-version
-						summary How do I go back to an earlier version?
-						ol
-							li Open the project, then choose <strong>History</strong>.
-							li Click a version in the list to see what the project looked like then.
-							li If you have edit access, to bring back one file, choose it on the left and click <strong>Restore this version</strong>.
-							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
-						+helpFigure('history-restore', 1280, 575, 'History view with project files on the left, the selected file in the middle with Restore this version above it, and the list of versions with the actions menu on the right.', 'History with an older version selected and the Restore this version button.')
-					if settings.enablePandocConversions
-						details.help-question#faq-export-word
-							summary Can I give someone a Word file?
-							p
-								| Yes. In the editor, click the project name and choose <strong>Export as Word document (.docx)</strong>. The same menu has a web page (HTML) and Markdown; each of these two comes as a .zip file with the pictures.
-							p
-								| It is a copy to read, comment on and edit, not a second version of your PDF. Headings, equations, tables, figures, drawings and references come across. The page layout, custom title pages, posters and slides do not. Look it through before you send it, and keep working in the LaTeX project: changes in the Word file do not come back.
-							if settings.enableWordImport
-								p
-									| To turn a Word file into a new project, see
-									|
-									a(href='#existing-work') Bring in existing work
-									| .
-							+helpFigure('project-export-menu', 250, 299, 'Open project name menu showing options to export as Word document, Markdown, and HTML.', 'The project name menu with export options.')
-					details.help-question#faq-tex-live-year
-						summary Which TeX Live year should I choose?
-						if texLiveChoices.length > 1
-							p
-								| Each project compiles with one TeX Live release, and new projects use the newest. To change it, open the project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab, and choose a TeX Live version. Choose an older year only if a document written earlier fails to compile on the newest one. Packages differ between years, so changing the year can change the PDF. Compile again and check the result.
-						else
-							p
-								| You don't have to choose. Every project here compiles with the same release#{texLiveChoices.length === 1 && texLiveChoices[0].imageDesc ? ', ' + texLiveChoices[0].imageDesc : ''}. If a document written for an older release fails to compile, read the first error in the log: a package may have changed since then.
-					details.help-question#faq-one-chapter
-						summary How do I compile only one chapter?
-						ol
-							li Put each chapter in its own file and load it in the main file with <code>\include{chapter3}</code>. If the main file uses <code>\input{chapter3}</code>, change it to <code>\include</code>: only chapters loaded with <code>\include</code> can be skipped, and each one starts on a new page.
-							li Compile the whole document once. This saves the page numbers and references of every chapter.
-							li Open the menu next to <strong>Recompile</strong>. Under <strong>Compile one chapter</strong>, choose the chapter you are working on.
-							li The choice applies in this browser for this project and does not edit the shared source. Choose <strong>Whole document</strong> in the same menu when you want every chapter again.
-					details.help-question#faq-errors
-						summary How do I read a compile error?
-						ol
-							li Open the logs next to the PDF.
-							li Find the first error. Later errors often follow from it.
-							li Read the line number it gives and look at that line in your file.
-							if hasAskAi
-								li Click the sparkle button on the error to ask #{settings.askAi.name || 'AI'} what it means. See <a href="#ask-ai">Ask AI</a>.
-							else
-								li Search the message on <a href="https://tex.stackexchange.com/" target="_blank" rel="noopener noreferrer">TeX Stack Exchange</a>.
-					details.help-question#faq-report-problem
-						summary How do I report a problem?
-						if hasReportProblem
-							p
-								| Open
-								|
-								a(href='/report-problem') Report a problem
-								| . Write what happened, leave out the page link if you prefer, and send it. The page also shows the support address.
-						else if supportEmail
-							p
-								| Write to
-								|
-								a(href=supportMailto) #{supportEmail}
-								| . Include the address of the page, what you did, and what you expected. Copy the error text if there is one. There is no guaranteed reply time.
-						else
-							p
-								| Contact the Institute's IT support team. Include the address of the page, what you did, and what you expected. Copy the error text if there is one.
-
 					h2.h3#visual-editor Editing without knowing LaTeX
 					ul
 						li
@@ -369,13 +328,15 @@ block content
 							|
 							code \documentclass
 							| .
-							+helpFigure('page-setup-window', 520, 600, 'Page setup dialog showing choices for font size, line spacing, margins, paper size, font, and the Apply and recompile button.', 'The Page setup window.')
+							+helpFigure('page-setup-window', 640, 629, 'Page setup dialog showing choices for font size, line spacing, margins, paper size, font, and the Apply and recompile button.', 'The Page setup window.')
 						li
 							strong Insert › IIT Mandi logo
 							|
 							| puts the Institute logo where the cursor is. New blank projects already show it at the top; delete those lines if you don't need it.
 						li
 							| To find where something in the PDF comes from, double-click it in the PDF: the editor jumps to that place.
+						li
+							| Hold the mouse over a toolbar button to see its name. Buttons that do not fit are behind the three dots.
 						li
 							| Undo (Ctrl+Z) takes back the last changes, and
 							|
@@ -404,22 +365,240 @@ block content
 							| The first time, your browser loads about 43 MB for this. Your drawing stays in your browser.
 						+helpFigure('symbol-draw-panel', 420, 340, 'Insert symbol panel with the Draw a symbol pen button active, a drawing box, and space for matching commands.', 'The Insert symbol panel with Draw a symbol open.')
 
-					h2.h3#learning Learning LaTeX
+					h2.h3#inserting Insert equations, plots, tables and more
+					p
+						| Most of these are in the <strong>Insert</strong> menu at the top of the editor. Each puts ordinary LaTeX where the cursor is. One Undo (Ctrl+Z) takes it back. A package that is needed is added to the first lines of the main file. In a chapter file, the window tells you which package the main file must load.
+
+					h3.h4#slash-menu The "/" menu
+					p
+						| On an empty line in <strong>Code</strong>, type <code>/</code>. A list opens with headings, lists, tables, figures, equations, footnotes, citations and your own snippets. Type a few letters to find one, and press Enter.
+					+helpFigure('slash-menu', 338, 216, 'A slash typed on an empty line, with a list below it that starts with Bullet list, Citation, Code listing, Display math and Equation editor.', 'The list that opens when you type / on an empty line.')
+
+					h3.h4#equations Equations and symbols
 					ul
 						li
-							a(href='https://www.learnlatex.org/' target='_blank' rel='noopener noreferrer') Learn LaTeX
-							|  — short lessons for beginners, with examples to try.
+							| <strong>Insert › Equation editor</strong> lets you type an equation the way it looks. Type <code>x^2</code>, <code>1/2</code> or <code>\sqrt</code>, and see the result at once. The LaTeX is shown below, and you can change it there too. <strong>Inline</strong> puts the equation in the sentence, <strong>Display</strong> on a line of its own.
 						li
-							a(href='https://en.wikibooks.org/wiki/LaTeX' target='_blank' rel='noopener noreferrer') LaTeX Wikibook
-							|  — a reference for document structure, tables, figures, mathematics and bibliographies.
+							| To change an equation later, put the cursor in it and open the equation editor again.
 						li
-							a(href='https://ctan.org/' target='_blank' rel='noopener noreferrer') CTAN
-							|  — the documentation of every LaTeX package.
+							| <strong>Insert › Symbol</strong> (Ω) lists Greek letters, arrows, operators and relations.
+						li
+							| When the cursor is in an equation, a small preview shows how it will look.
+					+helpFigure('equation-editor', 960, 463, 'Equation editor window with a typed equation, its LaTeX below, the choice between Inline and Display, and the Insert button.', 'The equation editor, with the LaTeX it makes.')
+
+					h3.h4#plots Plots
+					ul
+						li
+							| <strong>Insert › Plot</strong> draws a function such as <code>exp(-x)</code> or <code>sin(x)</code>. Give the first and last x, the names of the axes and a caption.
+						li
+							| Or choose <strong>Data file</strong> to plot your measurements. Upload a .csv file to the project first. Excel saves one with <strong>Save as</strong>. Then choose the columns for x and y. When you upload a newer file under the same name, the plot changes at the next compile.
+					+helpFigure('insert-plot-window', 960, 813, 'Insert plot window with Data file chosen, a .csv file, its columns for x and y, axis labels, a caption, and the LaTeX that will be inserted.', 'A plot of measured values from a .csv file.')
+
+					h3.h4#diagrams Commutative diagrams
+					p
+						| <strong>Insert › Commutative diagram</strong> is for the diagrams of algebra and topology. Type the objects in a grid, then add arrows between them with a label and a style.
+
+					h3.h4#paste Tables from Excel and pictures from the clipboard
+					ul
+						li
+							| Copy cells in Excel, LibreOffice or Google Sheets and paste them in the editor. Click <strong>Convert to table</strong> in the small box that appears. Signs such as % and &amp; are written the way LaTeX needs them.
+						li
+							| A table copied from a web page works in the same way. In <strong>Visual</strong>, it becomes a table at once.
+						li
+							| Paste a screenshot or a copied picture (PNG or JPEG) into a .tex file. It is saved in the folder <code>figures</code>, and a figure with an empty caption is put in the text.
+						li
+							| <strong>Insert › Figure</strong> takes a picture from your computer, from the project or from another project of yours. <strong>Insert › Table</strong> starts an empty table.
+
+					h3.h4#citations Citations and cross references
+					ul
+						li
+							| <strong>Insert › Citation</strong> opens a list of the references in the .bib files of the project. Search by author, title or year, pick one and click <strong>Insert</strong>. In the text, Ctrl+Space between the braces of <code>\cite{}</code> opens the same list.
+						li
+							| <strong>Insert › Cross reference</strong> lists the labels of your sections, equations, tables and figures. Pick one: the PDF shows its number, and the number stays right when you add something before it.
+
+					h3.h4#snippets My snippets
+					p
+						| Save a piece of LaTeX that you use often, and insert it in any of your projects. Open <strong>Insert › My snippets…</strong> and click <strong>New snippet</strong>. You also find your snippets in the "/" menu. You can keep up to 100, and only you see them.
+
+					h3.h4#python Run Python
+					p
+						| Open or make a file that ends in <code>.py</code> and click <strong>Run</strong>. The output is shown beside the code. NumPy and Matplotlib work, and your code can read the files of the project. A picture that you save with <code>plt.savefig("decay.pdf")</code> goes into the project, ready for your report. Python runs in your browser, so the first run takes longer.
+
+					if isToolOn('editor-toolbox')
+						h2.h3#toolbox Toolbox: find every tool
+						p
+							| The toolbox icon on the left edge of the editor opens a list of all tools, from flowcharts to page setup.
+						ul
+							li
+								| Type what you want to do, such as <em>line spacing</em>, <em>footnote</em> or <em>excel</em>. You get the right tool, or the lines of LaTeX to copy.
+							li
+								| Click a tool to open it. Press its star to keep it at the top.
+							li
+								| On a phone, open the menu with the small arrow at the top and choose <strong>Toolbox</strong>.
+						+helpFigure('toolbox', 358, 560, 'Toolbox panel with a search box and tiles for drawing, maths and study tools.', 'The Toolbox on the left of the editor.')
+
+					if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools'].some(isToolOn)
+						h2.h3#draw-and-calculate Draw and calculate
+						p
+							| You find these tools in the Toolbox and under <strong>Insert › Draw and calculate</strong>. Each writes ordinary LaTeX where the cursor is. To change a flowchart, a circuit or a work plan later, put the cursor in it and open the same tool again. If you changed its LaTeX by hand in a way the tool cannot read, the tool says so and leaves it as it is.
+
+					if isToolOn('flowchart-maker')
+						h3.h4#flowcharts Flowcharts
+						ul
+							li
+								| Press a shape to add it after the selected one, or drag it to its place. Type its text right away. Write math between $ signs.
+							li
+								| Drag from a round grip to another shape to draw an arrow. Press twice on a shape or an arrow to change its text.
+							li
+								| <strong>Tidy up</strong> puts everything in order, downwards or to the right.
+
+					if isToolOn('circuit-maker')
+						h3.h4#circuits Circuits
+						ul
+							li
+								| Choose a part, then drag from one grid point to another, or click both points. There are 27 parts, from resistors to op-amps, and ready examples such as a voltage divider.
+							li
+								| Click a part with <strong>Select and move</strong> to change its label and value, or to show its voltage and current. Values such as <code>10 k\Omega</code> get the right unit.
+							li
+								| You can choose American or European (IEC) symbols.
+						+helpFigure('circuit-maker', 960, 579, 'Circuit window with a list of parts, a drawn circuit on a grid, and the settings of the selected part.', 'Drawing a circuit.')
+
+					if isToolOn('gantt-chart')
+						h3.h4#gantt-charts Work plans (Gantt charts)
+						ul
+							li
+								| Pick a plan to start from, for example for a B.Tech project or a PhD, and change the names and times in the list.
+							li
+								| Drag a bar to move it, or drag its ends to make it longer or shorter. <strong>Paste rows</strong> brings in name, start and end from a spreadsheet.
+
+					if isToolOn('matrix-tools')
+						h3.h4#matrices Matrices and truth tables
+						ul
+							li
+								| <strong>Matrix</strong>: type the entries, or paste them from a spreadsheet. Insert the matrix, or calculate its determinant, inverse, rank, row echelon form, eigenvalues or the solution of Ax = b. You can show every row operation or only the result. All calculations use exact fractions.
+							li
+								| Put the cursor in a matrix you already have to change it or to calculate with it.
+							li
+								| <strong>Truth table</strong> turns an expression such as <code>p and (q or not r)</code> into a table. It also tells you whether two expressions are equivalent, and finds the shortest sum of products.
+
+					if isToolOn('qr-code')
+						h3.h4#qr-codes QR codes
+						p
+							| For a poster or a slide: type a link, an email address or a short text, and choose the size. If the tool warns that the squares are too small, make the code larger or the text shorter. Scan the printed page with your own phone before you share it.
+
+					if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
+						h2.h3#study Revise and practise
+						p
+							| These tools only read your project. Open them from the Toolbox, or press Ctrl+P and type their name.
+
+					if isToolOn('revision-cards')
+						h3.h4#revision-cards Revision cards and formula sheet
+						ul
+							li
+								| <strong>Revision cards</strong> makes a card from every definition, theorem and example in your notes. Press the space bar to see the answer, then say whether you knew it. Cards you did not know come back sooner.
+							li
+								| Give a definition a name in square brackets, as in <code>\begin{definition}[Prime number]</code>. The name is then on the front of the card.
+							li
+								| <strong>Formula sheet</strong> collects the displayed formulas of the project on one compact page. Tick the ones you want, then copy the LaTeX, download the file or add it to your project. Check the rules of your exam before you take it with you.
+
+					if isToolOn('project-map')
+						h3.h4#project-map Project map
+						ul
+							li
+								| The map shows your whole document as one picture. Each chapter has its own colour, and a circle grows with the number of words. Lines show what refers to what, and which papers you cite. Click anything to see its details or to open it in the editor.
+							li
+								| <strong>What stands out</strong> lists figures you never mention, references that lead nowhere, and chapters that are much longer or shorter than the others.
+							li
+								| <strong>Save as picture</strong> gives you the map as a file.
+						+helpFigure('project-map', 1100, 688, 'Project map of a thesis with coloured groups of circles for the chapters, and lines between them.', 'The map of a thesis.')
+
+					if isToolOn('latex-practice')
+						h3.h4#latex-practice LaTeX practice
+						p
+							| A small game that teaches you to write formulas. You see a formula and type its LaTeX. It counts as soon as yours looks the same, whatever spelling you use. <strong>Learn</strong> shows new commands step by step, <strong>Sprint</strong> gives you three minutes, and <strong>Five a day</strong> has the same five formulas for everybody. Your progress stays in this browser.
+						+helpFigure('latex-practice', 800, 502, 'LaTeX practice window with a formula to copy, the typed LaTeX, and the result beside it.', 'One round of LaTeX practice.')
+
+					h2.h3#work-faster Work faster
+
+					h3.h4#project-search Search and replace in all files
+					p
+						| Click <strong>Project search</strong>, the magnifying glass on the left edge. Type a word and press Enter to see every place in the project. Click a place to open it. To change them all, fill in <strong>Replace with</strong> and click <strong>Replace All</strong>. You are asked first, and see how many places will change. For one file only, press Ctrl+F.
+					+helpFigure('project-search', 311, 430, 'Project search panel with a search word, a replacement, the Replace All button, and the places found in two files.', 'Search and replace in the whole project.')
+
+					h3.h4#shortcuts Shortcuts and focus mode
+					ul
+						li
+							| Ctrl+P opens the command palette. Type part of a command or of a file name, and press Enter.
+						li
+							| Ctrl+Enter compiles. Ctrl+B is bold, Ctrl+I is italic, and Ctrl+/ turns a line into a comment. <strong>Help › Keyboard shortcuts</strong> has the full list. On a Mac, most of them use Cmd instead of Ctrl.
+						li
+							| To compile while you type, open the menu next to <strong>Recompile</strong> and turn on <strong>Auto compile</strong>.
+						li
+							| Ctrl+Shift+M turns focus mode on and off. It hides everything but your text.
+						li
+							| If you know Vim or Emacs, choose their keys in <strong>Settings › Editor › Keybindings</strong>. <strong>Settings</strong> is the wheel at the bottom left of the editor.
+
+					h3.h4#tidy Tidy up
+					ul
+						li
+							| <strong>Format › Tidy indentation</strong> puts the right number of spaces before each line. It shows you the lines first and never changes the PDF.
+						li
+							| Open a .bib file, press Ctrl+P and choose <strong>Tidy .bib file</strong>. It sorts the references, writes them all in the same way and removes exact copies.
+
+					h3.h4#word-count Count words
+					p
+						| <strong>File › Word count</strong> counts the words in the text, the headings, the captions and the footnotes. To count only a part, such as the abstract, select it first.
+
+					h3.h4#spelling Spelling
+					ul
+						li
+							| Words the spelling checker does not know are underlined in red. Click one with the right mouse button to see suggestions, or choose <strong>Add to dictionary</strong> for a name or a technical word.
+						li
+							| Choose the language under <strong>Settings › Spelling and language</strong>. <strong>Edit</strong> next to <strong>Dictionary</strong> shows the words you added. They count in all your projects.
+
+					h2.h3#pdf The PDF
+
+					h3.h4#pdf-view View the PDF
+					ul
+						li
+							| Double-click a word in the PDF to go to it in the text. To go the other way, use the arrows on the line between the text and the PDF. The third button there makes the PDF follow your cursor.
+						li
+							| <strong>Layout options</strong>, at the top right, puts the PDF beside or below the text, or in a window of its own for a second screen.
+						li
+							| <strong>Bookmarks</strong>, above the PDF, lists the chapters and sections. Your document needs <code>\usepackage{hyperref}</code> for this. The thesis template has it.
+						li
+							| The zoom menu (the percentage above the PDF) can also show two pages side by side.
+						li
+							| In the dark theme, a button above the PDF turns its colours dark too. The file that you download does not change.
+
+					h3.h4#presenting Give a talk
+					ul
+						li
+							| Open the zoom menu above the PDF and choose <strong>Presentation mode</strong>. The slides fill the screen. Go on with the arrow keys, the space bar or a click. Press Esc to stop.
+						li
+							| Press P for the <strong>presenter view</strong>. It opens a second window for you with the slide on show, the next slide and the time. Leave the slides on the projector and keep this window on your laptop. If nothing opens, allow pop-up windows for this site.
+						li
+							| While the presenter view is open, press B to make the projector black, and B again to go on.
+					+helpFigure('presenter-view', 1100, 700, 'Presenter view with the current slide, the next slide, a clock, and buttons for the previous slide, the next slide and a blank screen.', 'The presenter view, for your own screen.')
+
+					h3.h4#downloads Download
+					ul
+						li
+							| <strong>File › Download</strong> has the PDF and the source files (.zip).
+						if settings.enablePandocConversions
+							li
+								| The same menu makes a Word document, a web page or Markdown. See #[a(href='#faq-export-word') Can I give someone a Word file?]
+						li
+							| <strong>Download for arXiv</strong> makes the .zip file that arXiv asks for, with the finished list of references. Compile without errors first.
+						li
+							| <strong>Save page as image</strong>, in the zoom menu above the PDF, saves the page you see as a PNG picture, for a poster or a message.
+						li
+							| <strong>Insert › Accessible PDF</strong> adds a line to the main file so that screen readers can read the headings, lists and tables in the right order. Give every figure an alt text too. It does not work for slides, and a few packages do not support it yet. If the compile then fails, remove the line.
 
 					h2.h3#compile-errors Fixing compile errors
 					ul
 						li
-							| The logs next to the PDF list each error with the line that caused it. Fix the first error first: the ones after it often follow from it.
+							| <strong>View logs</strong>, the page button next to <strong>Recompile</strong>, lists each error with the line that caused it. Fix the first error first: the ones after it often follow from it.
 						li
 							| For an unfamiliar message, search
 							|
@@ -506,24 +685,27 @@ block content
 					+helpFigure('recompile-menu', 250, 717, 'Open menu next to the Recompile button showing Auto compile, Compile mode with Fast draft, Compile one chapter, and Recompile from scratch.', 'The menu next to Recompile, with draft mode, Compile one chapter, and Recompile from scratch.')
 
 					h2.h3#sharing Sharing and collaborating
+					ol
+						if sendsNoEmail
+							li Ask the other person to sign in to #{settings.appName} once. This server sends no email, so they find your invitation here and not in their inbox.
+						li Open the project and click <strong>Share</strong>, at the top right.
+						li Type their IIT Mandi email address. Choose what they may do, and click <strong>Invite</strong>.
+						if sendsNoEmail
+							li They refresh their project list, see your invitation at the top, and click <strong>Join Project</strong>.
 					ul
 						li
-							| Use
-							|
-							strong Share
-							|
+							| An <strong>Editor</strong> can change everything. A <strong>Reviewer</strong> can comment and suggest changes. A <strong>Viewer</strong> can only read.
+						li
+							| Everyone types in the same project at the same time. You see the others' cursors, and their first letter at the top right.
+						li
 							if settings.shareLinksCanEdit === false
-								|  in the editor to invite people by their IIT Mandi email address as viewers or editors, or to turn on a view-only link. Nobody can edit a project unless its owner invited them by name.
+								| Instead of inviting people one by one, you can click <strong>Turn on link sharing</strong> and send the link. People who open it can only read. To let someone edit, invite them by their address.
 							else
-								|  in the editor to invite people by their IIT Mandi email address, or to turn on view-only and edit links.
-						if ExposedSettings.emailEnabled === false
-							li This server does not send invitation emails. Ask your friend to sign in before you invite them, then to refresh their project list and click <strong>Join project</strong>.
+								| Instead of inviting people one by one, you can click <strong>Turn on link sharing</strong> and send a link for reading or a link for editing.
 						li
 							| Shared projects and links open only after logging in with an IIT Mandi account.
 						li
-							strong History
-							|
-							| shows every change to a project and can restore earlier versions.
+							| An invitation that nobody accepts ends after 30 days. Click <strong>#{sendsNoEmail ? 'Renew invite' : 'Resend'}</strong> in the Share window to start it again.
 					+helpFigure('share-window', 640, 586, 'Share window showing the email invite field, role menu, and link sharing controls.', 'The Share window, with email invitations and link sharing.')
 
 					h2.h3#review Comments and suggested changes
@@ -543,14 +725,7 @@ block content
 							strong Resolved comments
 							| .
 						li
-							| You can suggest changes instead of making them. Click the pencil button in the editor toolbar, next to
-							|
-							strong Code
-							|
-							| and
-							|
-							strong Visual
-							| , and choose
+							| You can suggest changes instead of making them. Click <strong>Editing</strong> (the pencil) in the editor toolbar and choose
 							|
 							strong Reviewing
 							| . What you type and delete is then shown as a suggestion, marked in colour, until someone accepts or rejects it.
@@ -559,24 +734,39 @@ block content
 							|
 							strong Review
 							|
-							| panel, click the tick on a suggestion to accept it, or the cross to reject it.
+							| panel, click the tick on a suggestion to accept it, or the cross to reject it. To accept or reject many at once, select the text that holds them: a small tick and cross appear for all of them.
 						li
 							| When you share a project, you can give someone the
 							|
 							strong Reviewer
 							|
 							| role. A reviewer can comment and suggest changes, but cannot change the text directly. Give it to a supervisor who should mark up a draft without editing it.
-					+helpFigure('review-comment-suggestion', 920, 420, 'Editor in Reviewing mode with a highlighted comment and a suggested change beside the open Review panel showing accept and reject buttons.', 'A comment and a suggested change in Reviewing mode, with the Review panel open.')
+					+helpFigure('review-comment-suggestion', 820, 376, 'Editor in Reviewing mode with a highlighted comment and a suggested change beside the open Review panel showing accept and reject buttons.', 'A comment and a suggested change in Reviewing mode, with the Review panel open.')
+
+					h3.h4#chat Chat
+					p
+						| Click <strong>Chat</strong> on the left edge of the editor to write to the others in the project. For a remark on one place in the text, use a comment instead.
+
+					h3.h4#history History and labels
+					ul
+						li
+							| <strong>History</strong>, the clock at the top right, keeps every change with its time and author.
+						li
+							| Give a version a name before you send it to your supervisor: open the menu (⋮) next to it and choose <strong>Label this version</strong>, for example "First draft". Choose <strong>Labels</strong> at the top to see only the named versions.
+						li
+							| To bring back a file or the whole project, see #[a(href='#faq-restore-version') How do I go back to an earlier version?]
 
 					h2.h3#projects Projects
 					ul
 						li
-							| Archiving a project hides it from your project list without deleting it.
+							| <strong>Archive</strong> hides a project from your list and keeps it. <strong>New tag</strong>, at the left of the project list, puts projects into groups, for example one for each course.
 						if settings.retention && settings.retention.trashDays > 0
 							li
-								| Projects you own are deleted #{settings.retention.trashDays} days after you move them to the trash, so take back anything you still need before then.
+								| Projects you own are deleted #{settings.retention.trashDays} days after you move them to the trash, also for the people you shared them with. Take back anything you still need before then.
 						li
 							| A project you delete from the trash cannot be restored by you. An administrator can recover it for #{Math.round(settings.projectHardDeletionDelay / 86400000)} days; after that it is removed for good.
+						li
+							| Keep your own copy of important work. <strong>File › Download › Download as source</strong> gives a .zip file with all files of the project.
 
 					if hasStorageQuota
 						h2.h3#storage Storage space
@@ -586,6 +776,8 @@ block content
 							if settings.storageQuota.maxMB > settings.storageQuota.defaultMB
 								li
 									| Those #{formatQuotaMB(settings.storageQuota.defaultMB)} are always yours, and you are not stopped there: while the server has room, you can use up to #{formatQuotaMB(settings.storageQuota.maxMB)}. If the server runs low on space, people using more than #{formatQuotaMB(settings.storageQuota.defaultMB)} are asked to free some before adding files.
+							if maxUploadMB
+								li One file that you upload can be at most #{maxUploadMB} MB.
 							li
 								| The project list and your account settings show how much you are using, and the settings list your largest projects. Earlier versions kept in a project's history don't count.
 							li
@@ -601,6 +793,52 @@ block content
 									| contact the Institute's IT support team
 								| .
 						+helpFigure('storage-settings', 1156, 254, 'Storage space section in account settings showing used space and the list of largest projects.', 'Storage space in account settings.')
+
+					h2.h3#your-account Your account, theme and phone
+
+					h3.h4#theme Light or dark
+					p
+						| Open <strong>Settings</strong> in the editor (the wheel at the bottom left), then <strong>Appearance</strong>. <strong>Overall theme</strong> can be light, dark, or the same as your computer. The same choice is in the <strong>Account</strong> menu of the project list.
+
+					h3.h4#profile Name and photo
+					p
+						| Open <strong>Account</strong> in the project list and choose <strong>Account settings</strong>.
+						if settings.oidc && settings.oidc.enable && settings.oidc.updateUserDetailsOnLogin
+							|  Your name comes from your Google account each time you sign in, so change it there.
+						else
+							|  You can change your name there.
+						if settings.enableProfilePhoto
+							|  You can add a photo (JPG or PNG).
+						|  People who share a project with you see your name and your email address.
+
+					h3.h4#phone On a phone
+					p
+						| Open the same address in the browser of your phone. There is no app to install. The tabs at the top switch between <strong>Files</strong>, <strong>Code</strong>, <strong>PDF</strong> and <strong>Chat</strong>. A phone is good for reading and for small corrections. For long work, a laptop is easier.
+					+helpFigure('phone-editor', 796, 640, 'Two phone screens: the text of a report under the Code tab, and its page under the PDF tab.', 'The editor on a phone: the text, and the PDF.')
+
+					h2.h3#privacy What is stored, and what leaves this site
+					ul
+						li
+							| #{settings.appName} runs on the Institute's own servers. It stores your projects with their history, comments and chat, and your settings, dictionary and snippets.
+						if settings.oidc && settings.oidc.enable
+							li
+								| From Google it gets your name and your email address, and not your password.
+						if auditLogDays
+							li
+								| It keeps a record of sign-ins, sharing and similar steps, with the network address, for #{auditLogDays} days.
+						li
+							| Only you and the people you share a project with see it in their project list. The administrators of the site can open a project when they need to, for example to solve a problem you reported.
+						li
+							| The spelling checker, the word count, the equation editor and Python work in your browser.
+						if hasAskAi && !hasManagedAskAi
+							li
+								| Your text goes to an outside service only if you send it there yourself with <strong>Ask AI</strong>. See #[a(href='#ask-ai') Ask AI].
+						else if hasManagedAskAi
+							li
+								| <strong>Ask AI</strong> sends only the text that you confirm. See #[a(href='#ask-ai') Ask AI].
+						if settings.enableBibEditor
+							li
+								| When you look up a DOI or a researcher in a .bib file, your browser asks crossref.org, doi.org or orcid.org.
 
 					if hasAskAi
 						h2.h3#ask-ai Ask AI
@@ -618,11 +856,11 @@ block content
 								li
 									| Select some text and click <strong>Ask AI</strong> in the editor toolbar, or click the sparkle button on a compile error. A window shows the text that will be sent.
 								li
-									| Read it through and take out anything confidential. Passwords and keys are removed when they are recognised, but not every one is.
+									| Read it through and take out anything confidential. It can be up to 2,000 characters long, or fewer in Hindi. Passwords and keys are removed when they are recognised, but not every one is.
 								li
 									| Tick the box and click <strong>Open #{settings.askAi.name || 'AI'}</strong>. It opens next to the editor with your question filled in.
 								li
-									| #{settings.askAi.name || 'AI'} is an outside service, not part of #{settings.appName}, and you use it under your own account there. Only the text in that window is sent, not the files of your project.
+									| #{settings.askAi.name || 'AI'} is an outside service, not part of #{settings.appName}, and you use it under your own account there. Only the text in that window is sent, not the files of your project. The text can stay in the history of your browser and of #{settings.askAi.name || 'the service'}.
 
 					if hasHandwriting
 						h2.h3#handwriting Handwriting to LaTeX
@@ -756,9 +994,165 @@ block content
 							li
 								| A project cannot contain a folder named #[code .git]. If a file name has characters #{settings.appName} does not allow, the push is rejected and suggests a new name.
 
+					h2.h3#learning Learning LaTeX
+					ul
+						li
+							a(href='https://www.learnlatex.org/' target='_blank' rel='noopener noreferrer') Learn LaTeX
+							| : short lessons for beginners, with examples to try.
+						li
+							a(href='https://en.wikibooks.org/wiki/LaTeX' target='_blank' rel='noopener noreferrer') LaTeX Wikibook
+							| : a reference for document structure, tables, figures, mathematics and bibliographies.
+						li
+							a(href='https://ctan.org/' target='_blank' rel='noopener noreferrer') CTAN
+							| : the documentation of every LaTeX package.
+
 					h2.h3#browsers Browsers
 					p
 						| Use a version of Chrome, Firefox, Safari or Edge released in the last year. Older browsers, and Internet Explorer, are not supported.
+
+					h2.h3#faq Common questions
+					if settings.oidc && settings.oidc.enable
+						details.help-question#faq-who-can-sign-in
+							summary Who can sign in?
+							p
+								| Everyone with an IIT Mandi Google account: an address that ends in <code>iitmandi.ac.in</code> or <code>students.iitmandi.ac.in</code>. You need no other password, and this site never sees the password of your Google account.
+							p
+								| People outside the Institute cannot sign in, so you cannot share a project with them. Send them the PDF, or the files (<strong>File › Download › Download as source</strong>).
+					if sendsNoEmail
+						details.help-question#faq-invitation-missing
+							summary My friend does not see my invitation. Why?
+							ol
+								li Your friend must have signed in to #{settings.appName} at least once before you invite them. If not, ask them to sign in now. Then open <strong>Share</strong> and click <strong>Renew invite</strong> next to their address.
+								li Check the address. It must be the one your friend signs in with.
+								li Ask your friend to refresh their project list. The invitation is at the top. They click <strong>Join Project</strong>.
+							p
+								| This site sends no email, so there is nothing to look for in the inbox or in Spam.
+					if settings.compileQueue && settings.compileQueue.slots > 0 && settings.compileQueue.turnMs > 0
+						details.help-question#faq-compile-paused
+							summary Why did my compile pause?
+							p
+								| When other people are waiting for a compile slot, a long compile pauses after #{Math.round(settings.compileQueue.turnMs / 1000)} seconds and lets the next one run. Yours carries on by itself when a slot is free. You don't need to click anything.
+							p
+								| If a compile reaches its time limit, a readable partial PDF may contain the pages finished so far. If no page was completed, there may be no PDF. See
+								|
+								a(href='#compile-time') Long documents and compile time
+								| .
+					if hasWaitingRoom
+						details.help-question#faq-waiting-room
+							summary Why am I in a waiting room?
+							p
+								| Only a limited number of people can have the editor open at once, so that editing stays fast. Keep the tab open. Your project opens by itself when a place is free. See
+								|
+								a(href='#editor-waiting-room') When the editor is full
+								| .
+					if hasStorageQuota
+						details.help-question#faq-storage-full
+							summary My storage is full. What can I do?
+							ol
+								li Open your account settings and look at the list of your largest projects.
+								li Delete files you no longer need, or delete old projects and empty the trash.
+								li If you still need more space, write to the address under Contact.
+							p
+								| See
+								|
+								a(href='#storage') Storage space
+								| .
+					details.help-question#faq-share-link
+						summary Why does a share link open the project read-only?
+						p
+							if settings.shareLinksCanEdit === false
+								| A share link only lets people view a project. To let someone edit, open
+								|
+								strong Share
+								|
+								| in the editor and invite them by their IIT Mandi email address as an editor.
+							else
+								| A link set to view-only lets people read the project but not change it. To let someone edit, open
+								|
+								strong Share
+								|
+								| in the editor and invite them by their IIT Mandi email address as an editor, or turn on the edit link.
+					details.help-question#faq-new-share-link
+						summary A share link reached the wrong people. How do I stop it?
+						p
+							| If you own the project, open
+							|
+							strong Share
+							|
+							| in the editor and click
+							|
+							strong Get a new link
+							| . The old link stops working, and everyone who opened the project with it loses access. People you invited by email address keep theirs.
+					details.help-question#faq-restore-version
+						summary How do I go back to an earlier version?
+						ol
+							li Open the project, then click <strong>History</strong>, the clock at the top right.
+							li Click a version in the list to see what the project looked like then.
+							li If you have edit access, to bring back one file, choose it on the left and click <strong>Restore this version</strong>.
+							li With edit access, to bring back the whole project, open the menu (⋮) next to the version and choose <strong>Restore project to this version</strong>.
+						+helpFigure('history-restore', 1280, 575, 'History view with project files on the left, the selected file in the middle with Restore this version above it, and the list of versions with the actions menu on the right.', 'History with an older version selected and the Restore this version button.')
+					if settings.enablePandocConversions
+						details.help-question#faq-export-word
+							summary Can I give someone a Word file?
+							p
+								| Yes. In the editor, click the project name and choose <strong>Export as Word document (.docx)</strong>. The same menu has a web page (HTML) and Markdown; each of these two comes as a .zip file with the pictures. You find the same choices under <strong>File › Download</strong>.
+							p
+								| It is a copy to read, comment on and edit, not a second version of your PDF. Headings, equations, tables, figures, drawings and references come across. The page layout, custom title pages, posters and slides do not. Look it through before you send it, and keep working in the LaTeX project: changes in the Word file do not come back.
+							if settings.enableWordImport
+								p
+									| To turn a Word file into a new project, see
+									|
+									a(href='#existing-work') Bring in existing work
+									| .
+							+helpFigure('project-export-menu', 250, 299, 'Open project name menu showing options to export as Word document, Markdown, and HTML.', 'The project name menu with export options.')
+					details.help-question#faq-tex-live-year
+						summary Which TeX Live year should I choose?
+						if texLiveChoices.length > 1
+							p
+								| Each project compiles with one TeX Live release, and new projects use the newest. To change it, open the project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab, and choose a TeX Live version. Choose an older year only if a document written earlier fails to compile on the newest one. Packages differ between years, so changing the year can change the PDF. Compile again and check the result.
+						else
+							p
+								| You don't have to choose. Every project here compiles with the same release#{texLiveChoices.length === 1 && texLiveChoices[0].imageDesc ? ', ' + texLiveChoices[0].imageDesc : ''}. If a document written for an older release fails to compile, read the first error in the log: a package may have changed since then.
+					details.help-question#faq-one-chapter
+						summary How do I compile only one chapter?
+						ol
+							li Put each chapter in its own file and load it in the main file with <code>\include{chapter3}</code>. If the main file uses <code>\input{chapter3}</code>, change it to <code>\include</code>: only chapters loaded with <code>\include</code> can be skipped, and each one starts on a new page.
+							li Compile the whole document once. This saves the page numbers and references of every chapter.
+							li Open the menu next to <strong>Recompile</strong>. Under <strong>Compile one chapter</strong>, choose the chapter you are working on.
+							li The choice applies in this browser for this project and does not edit the shared source. Choose <strong>Whole document</strong> in the same menu when you want every chapter again.
+					details.help-question#faq-errors
+						summary How do I read a compile error?
+						ol
+							li Click <strong>View logs</strong>, the page button next to <strong>Recompile</strong>.
+							li Find the first error. Later errors often follow from it.
+							li Read the line number it gives and look at that line in your file.
+							if hasAskAi
+								li Click the sparkle button on the error to ask #{settings.askAi.name || 'AI'} what it means. See <a href="#ask-ai">Ask AI</a>.
+							else
+								li Search the message on <a href="https://tex.stackexchange.com/" target="_blank" rel="noopener noreferrer">TeX Stack Exchange</a>.
+					details.help-question#faq-report-problem
+						summary How do I report a problem?
+						if hasReportProblem
+							p
+								| Open
+								|
+								a(href='/report-problem') Report a problem
+								| . Write what happened and what you were doing.
+								if sendsNoEmail
+									|  Then click <strong>Open in email app</strong>. Your own email app opens with everything filled in, and you press send there. If you have no email app, write to the address on that page.
+								else
+									|  Leave out the page link if you prefer, and send it. The page also shows the support address.
+							p
+								| Add the project's link if it is about a project, and copy the error text if there is one. You can see on that page what else is sent. Nothing from your files is included.
+						else if supportEmail
+							p
+								| Write to
+								|
+								a(href=supportMailto) #{supportEmail}
+								| . Include the address of the page, what you did, and what you expected. Copy the error text if there is one. There is no guaranteed reply time.
+						else
+							p
+								| Contact the Institute's IT support team. Include the address of the page, what you did, and what you expected. Copy the error text if there is one.
 
 					h2.h3#contact Contact
 					if hasReportProblem
@@ -766,7 +1160,7 @@ block content
 							| For questions, problems with your account, something that is broken or anything this page doesn't answer,
 							|
 							a(href='/report-problem') write to us
-							| . You see what is sent with your message: your browser and the version of #{settings.appName}. If it is about a project, add the project's link.
+							| . You see on that page what is sent with your message: your browser and the version of #{settings.appName}. If it is about a project, add the project's link.
 						p
 							| You can also write to
 							|

@@ -109,6 +109,10 @@ $text-page-width: 60ch;
       text-decoration: underline;
     }
   }
+
+  .help-contents-sub a {
+    padding-left: var(--spacing-08);
+  }
 }
 
 .help-contents-side {
