@@ -7,6 +7,7 @@ import Features from '../../infrastructure/Features.mjs'
 import { Project } from '../../models/Project.mjs'
 import { Folder } from '../../models/Folder.mjs'
 import ProjectEntityUpdateHandler from './ProjectEntityUpdateHandler.mjs'
+import LatexHelper from '../Helpers/LatexHelper.mjs'
 import ProjectDetailsHandler from './ProjectDetailsHandler.mjs'
 import HistoryManager from '../History/HistoryManager.mjs'
 import { User } from '../../models/User.mjs'
@@ -355,8 +356,11 @@ async function _buildTemplate(templateName, userId, projectName) {
   const data = {
     app_name: Settings.appName,
     logo: Settings.institutionLogo?.fileName,
-    project_name: projectName,
-    user,
+    project_name: LatexHelper.escapeLatexText(projectName),
+    user: {
+      first_name: LatexHelper.escapeLatexText(user?.first_name),
+      last_name: LatexHelper.escapeLatexText(user?.last_name),
+    },
     year: new Date().getUTCFullYear(),
     month: MONTH_NAMES[new Date().getUTCMonth()],
   }
