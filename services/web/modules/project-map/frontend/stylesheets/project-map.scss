@@ -1,0 +1,960 @@
+// The colours of the chapters. They are data, not interface: eight that can be
+// told apart in this order, also by most people who are colour-blind.
+.project-map {
+  --project-map-chapter-1: #338ced;
+  --project-map-chapter-2: #e76624;
+  --project-map-chapter-3: #00a888;
+  --project-map-chapter-4: #d28e05;
+  --project-map-chapter-5: #e24d8b;
+  --project-map-chapter-6: #0aac23;
+  --project-map-chapter-7: #9887ef;
+  --project-map-chapter-8: #eb6263;
+  --project-map-background: var(--bg-primary-themed);
+  --project-map-muted: var(--content-placeholder-themed);
+}
+
+[data-theme='light'] .project-map {
+  --project-map-chapter-1: #257de0;
+  --project-map-chapter-2: #f47230;
+  --project-map-chapter-3: #00b894;
+  --project-map-chapter-4: #f2a600;
+  --project-map-chapter-5: #ee7fac;
+  --project-map-chapter-6: #008a17;
+  --project-map-chapter-7: #6a4ce2;
+  --project-map-chapter-8: #ec4647;
+}
+
+.project-map-modal {
+  .modal-dialog {
+    max-width: none;
+  }
+
+  .modal-content {
+    border: 0;
+    border-radius: 0;
+    background: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  .modal-content > .focus-trap-container {
+    display: contents;
+  }
+}
+
+.project-map {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  h3,
+  h4 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-weight: 600;
+  }
+
+  h3 {
+    font-size: var(--font-size-03);
+    line-height: var(--line-height-03);
+  }
+
+  h4 {
+    font-size: var(--font-size-02);
+    line-height: var(--line-height-02);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  code,
+  pre {
+    color: inherit;
+    overflow-wrap: anywhere;
+  }
+
+  .btn-link {
+    min-height: 32px;
+    color: var(--link-ui-themed);
+
+    &:hover {
+      color: var(--link-ui-hover-themed);
+    }
+  }
+
+  button:focus-visible,
+  summary:focus-visible,
+  canvas:focus-visible {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: -2px;
+  }
+}
+
+.project-map-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spacing-05);
+  padding: var(--spacing-04) var(--spacing-06);
+  border-bottom: 1px solid var(--border-divider-themed);
+}
+
+.project-map-title {
+  flex: 1 1 0;
+  min-width: 0;
+
+  .modal-title {
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-04);
+    line-height: var(--line-height-03);
+    font-weight: 600;
+  }
+
+  p {
+    overflow: hidden;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    line-height: var(--line-height-01);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.project-map-tabs {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--border-radius-full);
+  background: var(--bg-secondary-themed);
+
+  button {
+    min-height: 32px;
+    padding: 0 var(--spacing-06);
+    border: 0;
+    border-radius: var(--border-radius-full);
+    background: transparent;
+    color: var(--content-secondary-themed);
+
+    &:hover {
+      color: var(--content-primary-themed);
+    }
+
+    &[aria-selected='true'] {
+      background: var(--bg-accent-01);
+      color: var(--white);
+      font-weight: 600;
+    }
+  }
+}
+
+.project-map-tools {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-04);
+
+  .form-control-wrapper {
+    width: 240px;
+    min-width: 0;
+  }
+
+  .dropdown-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-02);
+    min-height: 32px;
+    white-space: nowrap;
+  }
+}
+
+.project-map-close {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: transparent;
+  color: var(--content-primary-themed);
+
+  &:hover {
+    background: var(--bg-secondary-themed);
+  }
+}
+
+.project-map-kinds {
+  display: flex;
+  flex: none;
+  gap: var(--spacing-03);
+  overflow-x: auto;
+  padding: var(--spacing-03) var(--spacing-06);
+  border-bottom: 1px solid var(--border-divider-themed);
+  scrollbar-width: none;
+}
+
+.project-map-kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spacing-02);
+  min-height: 32px;
+  padding: 0 var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-full);
+  background: var(--bg-secondary-themed);
+  color: var(--content-primary-themed);
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--border-hover-themed);
+  }
+
+  &[aria-pressed='false'] {
+    background: transparent;
+    color: var(--content-secondary-themed);
+    text-decoration: line-through;
+
+    .project-map-icon {
+      opacity: 0.35;
+    }
+  }
+}
+
+.project-map-icon {
+  flex: none;
+  color: var(--project-map-muted);
+  fill: currentcolor;
+}
+
+.project-map-count {
+  min-width: 1.6em;
+  padding: 0 var(--spacing-02);
+  border-radius: var(--border-radius-full);
+  background: var(--bg-tertiary-themed);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-01);
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: center;
+  display: inline-block;
+}
+
+.project-map-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.project-map-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+
+  &.view-chapters,
+  &.view-list {
+    overflow-y: auto;
+  }
+}
+
+.project-map-view,
+.project-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.project-map-canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.project-map-zoom {
+  position: absolute;
+  bottom: var(--spacing-06);
+  left: var(--spacing-06);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background: var(--bg-primary-themed);
+
+  button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    background: transparent;
+    color: var(--content-primary-themed);
+
+    &:hover {
+      background: var(--bg-secondary-themed);
+    }
+
+    & + button {
+      border-top: 1px solid var(--border-divider-themed);
+    }
+  }
+}
+
+.project-map-small-hint {
+  position: absolute;
+  inset: auto 0 var(--spacing-08);
+  padding: 0 72px;
+  color: var(--content-secondary-themed);
+  text-align: center;
+  pointer-events: none;
+}
+
+.project-map-loading,
+.project-map-message {
+  padding: var(--spacing-05) var(--spacing-06);
+}
+
+.project-map-loading {
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+
+.project-map-nothing {
+  padding: var(--spacing-08);
+  color: var(--content-secondary-themed);
+  text-align: center;
+}
+
+.project-map-hint {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  line-height: var(--line-height-01);
+}
+
+// ------------------------------------------------------------------- panel
+
+.project-map-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 340px;
+  min-height: 0;
+  border-left: 1px solid var(--border-divider-themed);
+}
+
+.project-map-panel-toggle {
+  display: none;
+}
+
+.project-map-panel-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--spacing-05);
+  outline: none;
+  overscroll-behavior: contain;
+}
+
+.project-map-item {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: baseline;
+  gap: var(--spacing-03);
+  padding: var(--spacing-02) var(--spacing-03);
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: transparent;
+  color: var(--content-primary-themed);
+  text-align: left;
+
+  .project-map-icon {
+    align-self: flex-start;
+    margin-top: 3px;
+  }
+
+  &:hover {
+    background: var(--bg-secondary-themed);
+  }
+
+  &[aria-current='true'] {
+    background: var(--bg-tertiary-themed);
+  }
+}
+
+.project-map-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.project-map-item-name {
+  font-weight: 500;
+}
+
+.project-map-item-detail,
+.project-map-item-note {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+}
+
+.project-map-item-note {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-map-insights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+}
+
+.project-map-fine {
+  display: flex;
+  gap: var(--spacing-03);
+  padding: var(--spacing-04);
+  border-radius: var(--border-radius-base);
+  background: var(--bg-secondary-themed);
+
+  svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--content-positive-themed);
+  }
+}
+
+.project-map-finding {
+  border: 1px solid var(--border-divider-themed);
+  border-left: 3px solid var(--content-warning-themed);
+  border-radius: var(--border-radius-base);
+
+  &.tone-fix {
+    border-left-color: var(--content-danger-themed);
+  }
+
+  &.tone-note {
+    border-left-color: var(--content-info-themed);
+  }
+
+  summary {
+    display: flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-03);
+    padding: var(--spacing-02) var(--spacing-04);
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  > .project-map-hint {
+    padding: 0 var(--spacing-04) var(--spacing-02);
+  }
+
+  ul {
+    padding: 0 var(--spacing-02) var(--spacing-02);
+  }
+}
+
+.project-map-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  margin-bottom: var(--spacing-05);
+
+  h3 {
+    font-size: var(--font-size-04);
+    line-height: var(--line-height-03);
+    overflow-wrap: anywhere;
+  }
+
+  dl {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-01);
+    margin: 0;
+
+    > div {
+      display: flex;
+      gap: var(--spacing-03);
+    }
+  }
+
+  dt {
+    flex: 0 0 38%;
+    color: var(--content-secondary-themed);
+    font-weight: 400;
+  }
+
+  dd {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.project-map-card-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-02);
+}
+
+.project-map-card-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-03);
+  color: var(--content-secondary-themed);
+}
+
+.project-map-back {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  margin-left: calc(-1 * var(--spacing-03));
+  place-items: center;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: transparent;
+  color: var(--content-primary-themed);
+
+  &:hover {
+    background: var(--bg-secondary-themed);
+  }
+}
+
+.project-map-picture {
+  max-width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  align-self: center;
+  border-radius: var(--border-radius-base);
+  // Plots have black axes on nothing, in the dark theme too
+  background: var(--white);
+}
+
+.project-map-formula {
+  overflow-x: auto;
+  padding: var(--spacing-04);
+  border-radius: var(--border-radius-base);
+  background: var(--bg-secondary-themed);
+
+  mjx-container[display='true'] {
+    margin: 0 !important;
+  }
+}
+
+.project-map-warning {
+  color: var(--content-danger-themed);
+}
+
+.project-map-open {
+  align-self: flex-start;
+}
+
+.project-map-links {
+  padding-top: var(--spacing-04);
+  border-top: 1px solid var(--border-divider-themed);
+
+  ul {
+    margin: var(--spacing-02) calc(-1 * var(--spacing-03)) 0;
+  }
+}
+
+.project-map-found {
+  ul {
+    margin-top: var(--spacing-03);
+  }
+}
+
+// ---------------------------------------------------------------- chapters
+
+.project-map-chapters,
+.project-map-list {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: var(--spacing-07) var(--spacing-06) var(--spacing-10);
+}
+
+.project-map-strip {
+  display: flex;
+  gap: 3px;
+  margin: var(--spacing-05) 0 var(--spacing-08);
+}
+
+.project-map-strip-chapter {
+  display: block;
+  flex: 1 1 0;
+  min-width: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+
+  &:hover .project-map-strip-parts {
+    transform: scaleY(1.12);
+  }
+}
+
+.project-map-strip-parts {
+  display: flex;
+  gap: 1px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 4px;
+  transition: transform 0.15s ease-out;
+
+  span {
+    flex: 1 1 0;
+    background: currentcolor;
+  }
+}
+
+.project-map-strip-name {
+  display: block;
+  overflow: hidden;
+  margin-top: var(--spacing-02);
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-map-table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: var(--spacing-03);
+    border-bottom: 1px solid var(--border-divider-themed);
+    vertical-align: middle;
+    text-align: left;
+  }
+
+  thead th {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    font-weight: 600;
+  }
+
+  tbody th {
+    width: 32%;
+    font-weight: 500;
+  }
+
+  .is-selected {
+    background: var(--bg-secondary-themed);
+  }
+
+  .column-words {
+    width: 26%;
+  }
+}
+
+.project-map-chapter-name {
+  display: flex;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  gap: var(--spacing-03);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--content-primary-themed);
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.project-map-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.project-map-cell-name {
+  display: none;
+}
+
+.project-map-bar {
+  display: block;
+  height: 10px;
+
+  span {
+    display: block;
+    min-width: 3px;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+  }
+}
+
+.project-map-value {
+  font-variant-numeric: tabular-nums;
+
+  small {
+    color: var(--content-secondary-themed);
+  }
+}
+
+// -------------------------------------------------------------------- list
+
+.project-map-list {
+  section {
+    margin-bottom: var(--spacing-06);
+    // Hundreds of rows cost nothing until they are looked at
+    content-visibility: auto;
+    contain-intrinsic-size: auto 400px;
+  }
+
+  h3 {
+    padding-bottom: var(--spacing-02);
+    border-bottom: 1px solid var(--border-divider-themed);
+  }
+
+  h3 .project-map-item-name {
+    font-weight: 600;
+  }
+
+  h3 .project-map-icon {
+    margin-top: 5px;
+  }
+}
+
+// ------------------------------------------------------------------- empty
+
+.project-map-empty {
+  display: flex;
+  max-width: 460px;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-04);
+  margin: 0 auto;
+  padding: var(--spacing-06);
+  text-align: center;
+
+  p {
+    color: var(--content-secondary-themed);
+  }
+
+  svg {
+    width: 100%;
+    max-width: 320px;
+    fill: var(--content-placeholder-themed);
+
+    .lines {
+      fill: none;
+      stroke: var(--border-primary-themed);
+      stroke-dasharray: 4 4;
+      opacity: 0.6;
+    }
+
+    .one {
+      fill: var(--project-map-chapter-1);
+    }
+
+    .two {
+      fill: var(--project-map-chapter-2);
+    }
+
+    .three {
+      fill: var(--project-map-chapter-3);
+    }
+  }
+
+  pre {
+    margin: 0;
+    padding: var(--spacing-04) var(--spacing-05);
+    border-radius: var(--border-radius-base);
+    background: var(--bg-secondary-themed);
+    text-align: left;
+  }
+}
+
+// ----------------------------------------------------------- small windows
+
+@media (max-width: 1100px) {
+  .project-map-save-text {
+    display: none;
+  }
+
+  .project-map-tools .form-control-wrapper {
+    width: 180px;
+  }
+
+  .project-map-panel {
+    width: 300px;
+  }
+}
+
+@media (max-width: 767px) {
+  .project-map-header {
+    flex-wrap: wrap;
+    gap: var(--spacing-03);
+    padding: var(--spacing-03) var(--spacing-04);
+  }
+
+  .project-map-title {
+    flex: 1 1 100%;
+    padding-right: 40px;
+  }
+
+  // Long names in other languages must not push the dialog sideways
+  .project-map-tabs {
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+
+    button {
+      overflow: hidden;
+      min-width: 0;
+      padding: 0 var(--spacing-04);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .project-map-tools {
+    flex: 1 1 180px;
+    min-width: 0;
+    gap: var(--spacing-02);
+
+    .form-control-wrapper {
+      flex: 1;
+      width: auto;
+    }
+
+    .project-map-close {
+      position: absolute;
+      top: var(--spacing-03);
+      right: var(--spacing-03);
+    }
+  }
+
+  .project-map-kinds {
+    padding: var(--spacing-02) var(--spacing-04);
+  }
+
+  .project-map-body {
+    flex-direction: column;
+  }
+
+  .project-map-panel {
+    width: auto;
+    max-height: 48%;
+    border-top: 1px solid var(--border-divider-themed);
+    border-left: 0;
+
+    &:not(.is-open) .project-map-panel-content {
+      display: none;
+    }
+  }
+
+  .project-map-panel-toggle {
+    display: flex;
+    flex: none;
+    min-height: 44px;
+    align-items: center;
+    gap: var(--spacing-03);
+    padding: 0 var(--spacing-05);
+    border: 0;
+    background: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-weight: 600;
+
+    > span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    > svg {
+      flex: none;
+      margin-left: auto;
+    }
+  }
+
+  .project-map-zoom {
+    bottom: var(--spacing-04);
+    left: var(--spacing-04);
+  }
+
+  .project-map-chapters,
+  .project-map-list {
+    padding: var(--spacing-05) var(--spacing-04) var(--spacing-08);
+  }
+
+  .project-map-table {
+    display: block;
+
+    thead {
+      display: none;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--spacing-02) var(--spacing-03);
+      padding: var(--spacing-04) 0;
+      border-bottom: 1px solid var(--border-divider-themed);
+    }
+
+    th,
+    td {
+      padding: 0;
+      border: 0;
+    }
+
+    tbody th,
+    .column-words {
+      width: auto;
+      grid-column: 1 / -1;
+    }
+  }
+
+  .project-map-cell-name {
+    display: block;
+    overflow: hidden;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-map-strip-parts {
+    transition: none;
+  }
+}
