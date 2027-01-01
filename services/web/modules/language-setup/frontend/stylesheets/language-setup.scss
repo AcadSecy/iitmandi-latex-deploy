@@ -1,0 +1,210 @@
+.language-setup-dialog {
+  --bs-modal-width: min(1000px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body,
+    .modal-footer {
+      padding: var(--spacing-05) !important;
+    }
+  }
+}
+
+.language-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+  align-items: start;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  gap: var(--spacing-08);
+  line-height: var(--line-height-02);
+
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0 0 var(--spacing-02);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+    line-height: var(--line-height-02);
+  }
+
+  @media (width <= 767px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacing-06);
+  }
+}
+
+.language-setup-list,
+.language-setup-details {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--spacing-05);
+}
+
+.language-setup-details {
+  position: sticky;
+  top: 0;
+
+  @media (width <= 767px) {
+    position: static;
+  }
+}
+
+.language-setup-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.1rem, 1fr));
+  gap: var(--spacing-03);
+}
+
+.language-setup-tile {
+  position: relative;
+  margin: 0;
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  > span {
+    display: flex;
+    min-height: 3.5rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--spacing-02) var(--spacing-01);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-medium);
+    color: var(--content-primary-themed);
+    text-align: center;
+  }
+
+  bdi {
+    font-size: var(--font-size-03);
+    line-height: 1.5;
+  }
+
+  small {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.3;
+  }
+
+  &:hover > span {
+    background: var(--bg-secondary-themed);
+  }
+
+  input:checked + span {
+    border-color: var(--bg-accent-01);
+    background: color-mix(in srgb, var(--bg-accent-01) 12%, transparent);
+    box-shadow: inset 0 0 0 1px var(--bg-accent-01);
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+}
+
+.language-setup-sample {
+  padding: var(--spacing-06) var(--spacing-05);
+  border-radius: var(--border-radius-medium);
+  background: var(--bg-secondary-themed);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: var(--font-size-05);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  text-align: center;
+
+  &[lang='ur'] {
+    font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif;
+    line-height: 2.1;
+  }
+}
+
+.language-setup-use {
+  display: flex;
+  flex-direction: column;
+
+  label {
+    display: flex;
+    min-height: 32px;
+    align-items: center;
+    margin: 0;
+    cursor: pointer;
+    gap: var(--spacing-03);
+  }
+
+  input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    margin: 0;
+    accent-color: var(--bg-accent-01);
+  }
+}
+
+.language-setup-code {
+  display: flex;
+  align-items: flex-start;
+  border-radius: var(--border-radius-base);
+  background: var(--bg-secondary-themed);
+
+  pre {
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+    padding: var(--spacing-04);
+    border: 0;
+    background: none;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  + button {
+    margin-top: var(--spacing-03);
+  }
+}
+
+.language-setup-line {
+  display: flex;
+  gap: var(--spacing-03);
+
+  svg {
+    flex: none;
+  }
+
+  div {
+    min-width: 0;
+  }
+}
+
+.language-setup-good svg {
+  color: var(--content-positive-themed);
+}
+
+.language-setup-note svg {
+  color: var(--link-ui-themed);
+}
+
+.language-setup-warning svg {
+  color: var(--content-warning-themed);
+}
+
+.language-setup-foot {
+  .form-check {
+    flex: 1 1 14rem;
+    margin: 0;
+  }
+}
