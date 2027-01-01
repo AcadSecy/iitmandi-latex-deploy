@@ -9,7 +9,13 @@ import {
   sizeOf,
 } from './measure-table'
 import { PageSize, toPoints } from './page-size'
-import { ARRAY_START, Item, Table, writeSpecification } from './read-table'
+import {
+  ARRAY_START,
+  Item,
+  Table,
+  trimSpecification,
+  writeSpecification,
+} from './read-table'
 import type { PreambleNeeds } from '../../../editor-toolbox/frontend/js/preamble-needs'
 
 export const WAY_IDS = [
@@ -238,9 +244,10 @@ function tidySpecification(specification: string, indent: string) {
   if (specification.length + indent.length < LONGEST_LINE - 24) {
     return specification
   }
-  return specification
-    .replace(/\s*(>\{)/g, `\n${indent}  $1`)
-    .replace(/$/, `\n${indent}`)
+  return (
+    specification.replace(/\s*(>\{)/g, `\n${indent}  $1`).trimEnd() +
+    `\n${indent}`
+  )
 }
 
 /** \multirow{2}{*}{long text} has to follow the width of its new column */
@@ -311,6 +318,7 @@ function inParagraph(table: Table, edits: Edit[]): Edit[] {
 }
 
 const INSIDE = (table: Table) =>
+  table.holder?.name === 'wraptable' ||
   table.around.length > 0 ||
   table.between.some(name => !/^(?:center|flushleft|flushright)$/.test(name)) ||
   table.before.some(({ kind }) => kind === 'open')
@@ -446,7 +454,6 @@ function wrap(measured: Measured, columns: number[]): Way {
     wrappedColumns(table, columns, 'X')
   )
   const nameEnd = text.indexOf('}', tabular.from) + 1
-  const end = text.lastIndexOf('\\end', tabular.to)
   return {
     id: 'wrap',
     edits: inParagraph(table, [
@@ -460,7 +467,11 @@ function wrap(measured: Measured, columns: number[]): Way {
         insert: tidySpecification(specification, indentAt(text, tabular.from)),
       },
       ...multirowEdits(measured, columns, width),
-      { from: end, to: tabular.to, insert: '\\end{tabularx}' },
+      {
+        from: tabular.body.to,
+        to: tabular.to,
+        insert: '\\end{tabularx}',
+      },
     ]),
     reason: null,
     needs: {
@@ -584,7 +595,7 @@ function pages(measured: Measured, columns: number[], headRows: number): Way {
         table,
         wrappedColumns(table, columns, `p{${part}\\linewidth}`)
       )
-    : source.trim()
+    : trimSpecification(source)
 
   const indent = indentAt(text, tabular.from) || '  '
   const firstBody = rows[headRows]
@@ -606,43 +617,38 @@ function pages(measured: Measured, columns: number[], headRows: number): Way {
   const head = trimLines(slice(tabular.body.from, headEnd))
 
   const beside = [...table.before, ...table.after]
-  const caption = beside.find(({ kind }) => kind === 'caption')
-  const label = beside.find(({ kind }) => kind === 'label')
+  const captions = beside.filter(({ kind }) => kind === 'caption')
+  const labels = beside
+    .filter(({ kind }) => kind === 'label')
+    .map(item => inText(table, item))
+    .join('')
   const settings = table.before.filter(({ kind }) =>
     /^(?:size|spacing|setting)$/.test(kind)
   )
-  const keep = (items: Item[]) =>
-    items
-      .filter(({ kind }) => kind === 'other' || kind === 'comment')
-      .map(item => inText(table, item).trim())
-  const above = keep(table.before).filter(line => !/^\\vspace/.test(line))
-  const notes = table.after.filter(
-    ({ kind, name }) =>
-      /^(?:other|comment|size|setting|spacing)$/.test(kind) && name !== 'vspace'
-  )
+  const isKept = ({ kind, name }: Item) =>
+    /^(?:other|comment|size|setting|spacing)$/.test(kind) && name !== 'vspace'
+  const above = table.before.filter(isKept)
+  // what was set in the table environment must not reach the rest of the text
+  const isScoped = above.some(({ kind }) => kind === 'other')
+  const notes = table.after.filter(isKept)
 
-  const captionText = caption
-    ? inText(table, caption).replace(
+  const captionText = captions
+    .map(caption =>
+      inText(table, caption).replace(
         /^\\captionof\s*(\*?)\s*\{[^{}]*\}/,
         '\\caption$1'
       )
-    : ''
+    )
+    .join('\\\\\n')
+  const caption = captions.length > 0
   const unnumbered = captionText.startsWith('\\caption*')
   const first: string[] = []
   if (caption) {
-    first.push(captionText + (label ? inText(table, label) : '') + '\\\\')
+    first.push(captionText + labels + '\\\\')
   }
-  const labelled =
-    label && !caption && headRows > 0
-      ? // without a caption, the label goes into the first cell
-        slice(tabular.body.from, rows[0].from) +
-        inText(table, label) +
-        slice(rows[0].from, headEnd)
-      : null
-  const top = labelled ? trimLines(labelled) : head
   if (headRows > 0) {
-    if (caption || top !== repeated(head)) {
-      first.push(top, '\\endfirsthead')
+    if (caption || head !== repeated(head)) {
+      first.push(head, '\\endfirsthead')
       if (caption) {
         first.push(
           unnumbered
@@ -666,12 +672,14 @@ function pages(measured: Measured, columns: number[], headRows: number): Way {
       : null
   if (foot) first.push(foot.trim(), '\\endfoot')
 
+  const texts = (items: Item[]) => items.map(item => inText(table, item).trim())
+  const comments = above.filter(({ kind }) => kind === 'comment')
   const grouped = settings.length > 0
-  const start = [
-    ...above,
-    ...(grouped
-      ? ['{' + settings.map(item => inText(table, item)).join('')]
-      : []),
+  let start = [
+    ...(isScoped ? ['{' + texts(above).join('\n')] : texts(comments)),
+    // without a caption there is no number that the label could stand for
+    ...(labels && !caption ? [labels] : []),
+    ...(!isScoped && grouped ? ['{' + texts(settings).join('')] : []),
     `\\begin{longtable}{${tidySpecification(specification, '')}}`,
     ...first.map(line =>
       line
@@ -682,6 +690,8 @@ function pages(measured: Measured, columns: number[], headRows: number): Way {
         .join('\n')
     ),
   ].join('\n')
+  // the name of a command must not run into the first cell
+  if (/^\S/.test(text.slice(headEnd))) start += '\n'
 
   const noteText = notes
     .map((item, index) => {
@@ -692,17 +702,24 @@ function pages(measured: Measured, columns: number[], headRows: number): Way {
     })
     .join('')
   const hasNoteText = notes.some(({ kind }) => kind === 'other')
+  // a comment must not swallow what comes after it
+  const lastNote = notes[notes.length - 1]
+  const noteEnd = lastNote?.kind === 'comment' ? '\n\\par' : '\\par'
   const ending = [
-    '\\end{longtable}' + (grouped ? '}' : ''),
+    ...(hasNoteText ? [] : texts(notes.filter(n => n.kind === 'comment'))),
+    '\\end{longtable}' + (grouped && !isScoped ? '}' : ''),
     // longtable counts every table, also one without a number
     ...(caption && !unnumbered ? [] : ['\\addtocounter{table}{-1}']),
     ...(hasNoteText
       ? [
-          notes.some(({ kind }) => kind === 'size')
-            ? `{${noteText}\\par}`
-            : noteText,
+          !isScoped &&
+          notes.some(({ kind }) => /^(?:size|setting|spacing)$/.test(kind))
+            ? `{${noteText}${noteEnd}}`
+            : noteText +
+              (!isScoped && lastNote.kind === 'comment' ? noteEnd : ''),
         ]
       : []),
+    ...(isScoped ? ['\\par}'] : []),
   ].join('\n')
 
   const edits: Edit[] = [
@@ -710,7 +727,7 @@ function pages(measured: Measured, columns: number[], headRows: number): Way {
     ...following.filter(({ from }) => from >= headEnd),
   ]
   // up to the end of the environment around the tabular
-  const endFrom = text.lastIndexOf('\\end', tabular.to)
+  const endFrom = tabular.body.to
   const closing: Edit = { from: endFrom, to: text.length, insert: ending }
   if (foot) {
     // the line of the last rule goes away with it
@@ -806,7 +823,10 @@ export type Advice = {
 export function adviseFor(measured: Measured, choices: Choices): Advice {
   const { layout, line, page, table } = measured
   const wrapped = choices.wrapped ?? textColumns(measured)
-  const headRows = choices.headRows ?? headRowsOf(table)
+  const headRows = Math.min(
+    choices.headRows ?? headRowsOf(table),
+    table.rows.length - 1
+  )
   const ways: Way[] = [
     smaller(measured),
     wrap(measured, wrapped),

@@ -255,6 +255,12 @@ export function readSpecification(source: string): Specification {
 
 export const ARRAY_START = '\\arraybackslash'
 
+/** Without the white space around it, but with the end of a last comment */
+export const trimSpecification = (source: string) => {
+  const trimmed = source.trim()
+  return /(?:^|[^\\])%[^\n]*$/.test(trimmed) ? trimmed + '\n' : trimmed
+}
+
 /** The specification with some columns written in another way */
 export function writeSpecification(
   source: string,
@@ -278,7 +284,7 @@ export function writeSpecification(
       if (beforeAt) edits.push({ ...beforeAt, insert: '' })
       edits.push({ ...at!, insert: (before ? `>{${before}}` : '') + core })
     }
-    return applyEdits(source, edits).trim()
+    return trimSpecification(applyEdits(source, edits))
   }
   return (
     gaps[0].code + columns.map((_, i) => code(i) + gaps[i + 1].code).join('')
@@ -475,6 +481,7 @@ function readItems(text: string, from: number, to: number): Item[] {
         const groups = token.name === 'rowcolors' ? 3 : 1
         for (let i = 0; i < groups; i++) pos = groupAt(text, pos)?.end ?? pos
       } else {
+        pos += star
         for (let next = pos; ; ) {
           next = optionAt(text, pos)?.end ?? groupAt(text, pos)?.end ?? pos
           if (next === pos) break
@@ -491,6 +498,9 @@ function readItems(text: string, from: number, to: number): Item[] {
     if (
       kind === 'other' &&
       last?.kind === 'other' &&
+      // space that one of the ways leaves out stays apart from the text
+      last.name !== 'vspace' &&
+      token.name !== 'vspace' &&
       !/\n\s*\n/.test(text.slice(last.to, token.from))
     ) {
       last.to = pos
