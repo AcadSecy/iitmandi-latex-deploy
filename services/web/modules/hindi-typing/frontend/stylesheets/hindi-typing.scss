@@ -1,0 +1,281 @@
+.hindi-typing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+  outline: none;
+
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0 0 var(--spacing-03);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+    line-height: var(--line-height-02);
+  }
+
+  [lang='hi'] {
+    font-family:
+      'Noto Sans Devanagari', 'Nirmala UI', Mangal, 'Kohinoor Devanagari',
+      sans-serif;
+  }
+
+  label {
+    color: var(--content-primary-themed);
+  }
+
+  form > label {
+    margin-bottom: var(--spacing-02);
+    font-weight: 600;
+  }
+
+  pre {
+    max-height: 9rem;
+    margin: 0;
+    padding: var(--spacing-04);
+    overflow: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+  }
+}
+
+.hindi-typing-field.form-control {
+  min-height: 6.25rem;
+  border-color: var(--input-field-border-color);
+  background-color: var(--input-field-bg);
+  color: var(--input-field-color);
+  font-size: 1.625rem;
+  line-height: 1.6;
+  resize: vertical;
+
+  &::placeholder {
+    color: var(--input-placeholder-content);
+  }
+}
+
+.hindi-typing-quiet {
+  color: var(--content-secondary-themed);
+}
+
+// Keeps its height, so that nothing jumps with every key
+.hindi-typing-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-03);
+  min-height: 48px;
+  margin-top: calc(-1 * var(--spacing-02));
+
+  p {
+    color: var(--content-secondary-themed);
+  }
+
+  button {
+    min-height: 44px;
+    padding: var(--spacing-01) var(--spacing-05);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: 999px;
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+    font-size: 1.25rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+
+    &:hover {
+      background-color: var(--bg-secondary-themed);
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--bg-accent-01);
+      background-color: var(--bg-accent-01);
+      color: var(--white);
+    }
+  }
+
+  .hindi-typing-keep {
+    border-style: dashed;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+  }
+}
+
+.hindi-typing-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-02) var(--spacing-07);
+
+  .form-check {
+    min-height: 32px;
+    margin: 0;
+    padding-left: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+  }
+
+  .form-check-input {
+    flex: none;
+    margin: 0;
+  }
+}
+
+.hindi-typing-more {
+  border-top: 1px solid var(--border-divider-themed);
+  padding-top: var(--spacing-03);
+
+  summary {
+    min-height: 32px;
+    padding: var(--spacing-02) 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+.hindi-typing-letters {
+  display: grid;
+  gap: var(--spacing-05);
+  margin-top: var(--spacing-04);
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+    gap: var(--spacing-02);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    min-height: 54px;
+    padding: var(--spacing-02) 2px;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+    font-size: 1.25rem;
+    line-height: 1.4;
+
+    &:hover {
+      border-color: var(--bg-accent-01);
+      background-color: var(--bg-secondary-themed);
+    }
+  }
+
+  kbd {
+    padding: 0;
+    background: none;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.3;
+    white-space: pre;
+  }
+
+  @media (width >= 768px) {
+    .hindi-typing-group-vowels ul {
+      grid-template-columns: repeat(11, minmax(0, 1fr));
+    }
+
+    .hindi-typing-group-consonants ul {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+
+    .hindi-typing-group-joined ul,
+    .hindi-typing-group-signs ul {
+      grid-template-columns: repeat(auto-fill, 72px);
+    }
+
+    grid-template-columns: auto minmax(0, 1fr);
+
+    .hindi-typing-group-vowels,
+    .hindi-typing-group-consonants {
+      grid-column: 1 / -1;
+    }
+
+    .hindi-typing-group-joined ul {
+      grid-template-columns: repeat(4, 64px);
+    }
+
+    .hindi-typing-group-signs ul {
+      grid-template-columns: repeat(6, 64px);
+    }
+  }
+}
+
+.hindi-typing-print {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  padding-top: var(--spacing-04);
+  border-top: 1px solid var(--border-divider-themed);
+
+  h3 {
+    margin: 0;
+  }
+}
+
+.hindi-typing-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-03);
+
+  > svg {
+    flex: none;
+    color: var(--content-secondary-themed);
+  }
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-03);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .form-check {
+    min-height: 20px;
+    margin: 0;
+  }
+
+  details {
+    width: 100%;
+  }
+
+  summary {
+    min-height: 32px;
+    padding: var(--spacing-02) 0;
+    color: var(--content-secondary-themed);
+    cursor: pointer;
+  }
+
+  pre {
+    width: 100%;
+  }
+}
+
+.hindi-typing-check-good > svg {
+  color: var(--content-positive-themed, var(--green-50));
+}
+
+.hindi-typing-check-warning > svg {
+  color: var(--content-warning-themed);
+}
+
+@media (width <= 767px) {
+  .hindi-typing-field.form-control {
+    font-size: 1.5rem;
+  }
+}
