@@ -1,0 +1,121 @@
+import type { FormulaText } from '../formula'
+
+const r = String.raw
+const SECOND = r`for a standard second-order system with $0 < \zeta < 1$ and a step at the input`
+
+export const control: FormulaText[] = [
+  {
+    id: 'closed-loop',
+    name: 'Closed loop transfer function',
+    tex: r`\frac{Y(s)}{R(s)} = \frac{G(s)}{1 + G(s)H(s)}`,
+    where: r`$G$ is the forward path and $H$ the feedback path`,
+    holds: r`for negative feedback`,
+    words: 'feedback, block diagram',
+  },
+  {
+    id: 'first-order-response',
+    name: 'Step response of a first-order system',
+    tex: r`G(s) = \frac{K}{\tau s + 1}, \qquad y(t) = K\bigl(1 - e^{-t/\tau}\bigr)`,
+    where: r`$K$ is the gain and $\tau$ the time constant`,
+    holds: r`for a unit step at the input`,
+    words: 'time constant, lag',
+  },
+  {
+    id: 'second-order-system',
+    name: 'Standard second-order system',
+    tex: r`G(s) = \frac{\omega_n^2}{s^2 + 2\zeta\omega_n s + \omega_n^2}`,
+    where: r`$\omega_n$ is the natural frequency and $\zeta$ the damping ratio`,
+    words: 'damping ratio, natural frequency, transfer function',
+  },
+  {
+    id: 'second-order-step-response',
+    name: 'Step response of a second-order system',
+    tex: r`y(t) = 1 - \frac{e^{-\zeta\omega_n t}}{\sqrt{1 - \zeta^2}}\sin(\omega_d t + \theta), \qquad \omega_d = \omega_n\sqrt{1 - \zeta^2}`,
+    where: r`$\cos\theta = \zeta$ and $\omega_d$ is the damped frequency`,
+    holds: SECOND,
+    words: 'underdamped, damped frequency',
+  },
+  {
+    id: 'overshoot',
+    name: 'Overshoot',
+    tex: r`M_p = e^{-\pi\zeta/\sqrt{1 - \zeta^2}}`,
+    where: r`$M_p$ is the overshoot as a part of the final value and $\zeta$ the damping ratio`,
+    holds: SECOND,
+    words: 'peak, step response, percent overshoot',
+  },
+  {
+    id: 'settling-time',
+    name: 'Peak time and settling time',
+    tex: r`t_p = \frac{\pi}{\omega_n\sqrt{1 - \zeta^2}}, \qquad t_s \approx \frac{4}{\zeta\omega_n}`,
+    where: r`$t_s$ is the time after which the output stays within 2 percent of its final value`,
+    holds: SECOND,
+    words: 'step response, rise time',
+  },
+  {
+    id: 'steady-state-error',
+    name: 'Steady-state error',
+    tex: r`e_{ss} = \lim_{s \to 0} \frac{s\,R(s)}{1 + G(s)}`,
+    where: r`$R$ is the input and $G$ the open loop transfer function`,
+    holds: r`for unity feedback when the closed loop is stable`,
+    words: 'final value theorem, error',
+  },
+  {
+    id: 'error-constants',
+    name: 'Error constants',
+    tex: r`K_p = \lim_{s \to 0} G(s), \qquad K_v = \lim_{s \to 0} sG(s), \qquad K_a = \lim_{s \to 0} s^2G(s)`,
+    where: r`the steady-state error is $1/(1 + K_p)$ for a unit step, $1/K_v$ for a unit ramp and $1/K_a$ for the input $t^2/2$`,
+    holds: r`for unity feedback when the closed loop is stable`,
+    words: 'position constant, velocity constant, system type',
+  },
+  {
+    id: 'pid-controller',
+    name: 'PID controller',
+    tex: r`u(t) = K_p\,e(t) + K_i\int_0^t e(\tau)\,d\tau + K_d\,\frac{de(t)}{dt}`,
+    where: r`$e$ is the error, and $K_p$, $K_i$ and $K_d$ are the gains of the proportional, integral and derivative parts`,
+    words: 'proportional integral derivative, pi controller',
+  },
+  {
+    id: 'state-space',
+    name: 'State space model',
+    tex: r`\dot{\mathbf{x}} = A\mathbf{x} + B\mathbf{u}, \qquad \mathbf{y} = C\mathbf{x} + D\mathbf{u}`,
+    where: r`$\mathbf{x}$ is the state, $\mathbf{u}$ the input and $\mathbf{y}$ the output`,
+    words: 'state equation, linear system',
+  },
+  {
+    id: 'state-space-transfer',
+    name: 'Transfer function of a state space model',
+    tex: r`G(s) = C\,(sI - A)^{-1}B + D`,
+    where: r`$A$, $B$, $C$ and $D$ are the matrices of the model and $I$ is the identity matrix`,
+    words: 'state space, conversion',
+  },
+  {
+    id: 'state-space-solution',
+    name: 'Solution of the state equation',
+    tex: r`\mathbf{x}(t) = e^{At}\,\mathbf{x}(0) + \int_0^t e^{A(t - \tau)}B\,\mathbf{u}(\tau)\,d\tau`,
+    where: r`$e^{At}$ is the state transition matrix`,
+    words: 'state space, matrix exponential',
+  },
+  {
+    id: 'controllability',
+    name: 'Controllability and observability',
+    tex: r`\operatorname{rank}\begin{pmatrix} B & AB & \cdots & A^{n-1}B \end{pmatrix} = n, \qquad
+\operatorname{rank}\begin{pmatrix} C \\ CA \\ \vdots \\ CA^{n-1} \end{pmatrix} = n`,
+    where: r`$n$ is the number of states, and the first condition is for a controllable and the second for an observable system`,
+    words: 'kalman rank condition, state space',
+  },
+  {
+    id: 'root-locus',
+    name: 'Conditions for the root locus',
+    tex: r`|G(s)H(s)| = 1, \qquad \angle G(s)H(s) = \pm 180^\circ (2k + 1)`,
+    where: r`$k = 0, 1, 2, \dots$ and $s$ is a pole of the closed loop`,
+    holds: r`for negative feedback with a positive gain`,
+    words: 'magnitude condition, angle condition, characteristic equation',
+  },
+  {
+    id: 'stability-margins',
+    name: 'Gain margin and phase margin',
+    tex: r`\text{GM} = \frac{1}{|G(j\omega_{pc})|}, \qquad \text{PM} = 180^\circ + \angle G(j\omega_{gc})`,
+    where: r`$\omega_{pc}$ is the frequency where the phase of the open loop $G$ is $-180^\circ$ and $\omega_{gc}$ the one where $|G| = 1$`,
+    words: 'bode, nyquist, stability, crossover frequency',
+  },
+]
