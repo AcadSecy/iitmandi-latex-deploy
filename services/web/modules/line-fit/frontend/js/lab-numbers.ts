@@ -54,13 +54,17 @@ export function labNumber(
   if (error === null) return plainNumber(value)
   if (error === 0) return plainNumber(value, 6)
   const place = lastPlace(error, digits)
-  const top = exponentOf(
-    Math.max(
-      Math.abs(Number(shifted(value, -place).toFixed(0))),
-      Number(shifted(error, -place).toFixed(0))
-    )
-  )
-  const largest = top + place
+  const scaledValue = shifted(value, -place)
+  const scaledError = shifted(error, -place)
+  const largest =
+    Number.isFinite(scaledValue) && Number.isFinite(scaledError)
+      ? exponentOf(
+          Math.max(
+            Math.abs(Number(scaledValue.toFixed(0))),
+            Number(scaledError.toFixed(0))
+          )
+        ) + place
+      : Math.max(exponentOf(value), exponentOf(error))
   const exponent = isPlain(largest) && place <= 0 ? 0 : largest
   const decimals = Math.min(100, Math.max(0, exponent - place))
   return {

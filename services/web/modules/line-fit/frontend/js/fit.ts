@@ -314,7 +314,16 @@ export function fitLine(
   const freedom = n - (throughOrigin ? 1 : 2)
   // what rounding in the last digits can do
   const tiny = 1e-12
-  const isExact = largest(straight.residuals) <= tiny
+  const xs = points.map(({ x }) => x)
+  const ys = points.map(({ y }) => y)
+  const xSpread = throughOrigin ? 1 : Math.max(...xs) - Math.min(...xs)
+  const ySpread = throughOrigin ? 1 : Math.max(...ys) - Math.min(...ys)
+  const scaleTiny = tiny * (ySpread || 1)
+  const isExact = isWeighted
+    ? straight.residuals.every(
+        (r, i) => Math.abs(r) * Math.sqrt(straight.w[i]) <= tiny
+      )
+    : ySpread === 0 || largest(straight.residuals) <= scaleTiny
   const squares = isExact
     ? 0
     : sum(straight.residuals.map((r, i) => straight.w[i] * r * r))
@@ -326,11 +335,13 @@ export function fitLine(
       : null
   const ub = scatter === null ? null : straight.ub! * scatter
   const ua = scatter === null ? null : straight.ua! * scatter
-  const nearZero = (value: number) => (Math.abs(value) <= tiny ? 0 : value)
 
-  const slope = ((isExact ? nearZero(straight.b) : straight.b) * sy) / sx
+  const slope =
+    ((isExact && Math.abs(straight.b) * xSpread <= scaleTiny ? 0 : straight.b) *
+      sy) /
+    sx
   const slopeError = ub === null ? null : (ub * sy) / sx
-  const a = (isExact ? nearZero(straight.a) : straight.a) * sy
+  const a = (isExact && Math.abs(straight.a) <= scaleTiny ? 0 : straight.a) * sy
   const aError = ua === null ? null : ua * sy
   const intercept = logY ? Math.exp(a) : a
   const interceptError =
@@ -346,7 +357,7 @@ export function fitLine(
 
   const far = isExact
     ? []
-    : farReadings(points, throughOrigin, isWeighted, tiny)
+    : farReadings(points, throughOrigin, isWeighted, isWeighted ? 0 : scaleTiny)
 
   return {
     fit: {

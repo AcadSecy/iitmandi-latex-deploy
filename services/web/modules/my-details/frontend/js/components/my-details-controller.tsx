@@ -95,6 +95,7 @@ function MyDetails() {
       changes: { from: number; to: number; insert: string }[],
       cursor?: number
     ) => {
+      if (view.state.readOnly) return
       hasChanged.current = true
       const first = Math.min(...changes.map(({ from }) => from))
       view.dispatch({
@@ -126,6 +127,7 @@ function MyDetails() {
           }
           text={state.doc}
           cursor={state.selection.main}
+          currentCursor={() => view.state.selection.main}
           canWrite={canWrite}
           usesPdfLatex={project?.compiler === 'pdflatex'}
           readFiles={readFiles}

@@ -265,6 +265,42 @@ describe('ready to submit: the checks', function () {
     ).to.deep.equal(['picture: gone.jpg (main.tex:6)'])
   })
 
+  it('keeps \\graphicspath and \\svgpath separate', async function () {
+    const text = project(
+      {
+        'main.tex':
+          '\\documentclass{article}\\usepackage{graphicx}\\usepackage{svg}\\graphicspath{{figs/}}\\svgpath{{svgs/}}\\begin{document}\\includegraphics{photo}\\includesvg{icon}\\includegraphics{onlysvg}\\end{document}',
+      },
+      ['figs/photo.png', 'svgs/icon.svg', 'svgs/onlysvg.png']
+    )
+    const report = await read(text)
+    expect(report.missingPictures.map(item => item.text)).to.deep.equal([
+      'onlysvg',
+    ])
+  })
+
+  it('handles crafted 1 MB inputs without hanging', async function () {
+    const size = 1024 * 1024
+    const wrap = (body: string) =>
+      `\\documentclass{article}\n\\begin{document}\n${body}\n\\end{document}\n`
+    const crafted = [
+      wrap('\\begin{verbatim} a '.repeat(size / 19)),
+      wrap('\\iffalse a '.repeat(size / 11)),
+      wrap('\\def\\a '.repeat(size / 7)),
+      wrap('\\newcommand{\\a}{b} '.repeat(size / 19)),
+      wrap('\\[ a '.repeat(size / 5)),
+      wrap('\\todo{a '.repeat(size / 8)),
+      wrap('TODO '.repeat(size / 5)),
+      wrap('\\url{a '.repeat(size / 7)),
+      wrap('\\lstinline{a '.repeat(size / 13)),
+    ]
+    for (const content of crafted) {
+      const start = performance.now()
+      await read(project({ 'main.tex': content }))
+      expect(performance.now() - start).to.be.lessThan(1000)
+    }
+  })
+
   it('looks at the title page', async function () {
     expect(await inBody('x', '')).to.deep.equal([
       'no-title:  (main.tex:4)',

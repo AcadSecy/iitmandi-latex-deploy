@@ -41,6 +41,7 @@ export type MyDetailsModalProps = {
   /** the text of the open file as it is now */
   text: Text
   cursor: { from: number; to: number }
+  currentCursor?: () => { from: number; to: number }
   canWrite: boolean
   usesPdfLatex: boolean
   /** the files of the document in their order, from the main file */
@@ -60,6 +61,7 @@ export default function MyDetailsModal({
   fileName,
   text,
   cursor,
+  currentCursor,
   canWrite,
   usesPdfLatex,
   readFiles,
@@ -159,7 +161,7 @@ export default function MyDetailsModal({
   )
 
   const fill = () => {
-    const changes = fillIn(currentText(), details, chosen)
+    const changes = fillIn(currentText(), details, chosen, places)
     if (!changes || !canWrite) {
       setMessage('changed')
       return
@@ -172,9 +174,10 @@ export default function MyDetailsModal({
   }
   const insert = (detail: Detail) => {
     const latex = toLatex(details[detail])
+    const at = currentCursor?.() ?? cursor
     change(
-      [{ from: cursor.from, to: cursor.to, insert: latex }],
-      cursor.from + latex.length
+      [{ from: at.from, to: at.to, insert: latex }],
+      at.from + latex.length
     )
     onClose()
   }

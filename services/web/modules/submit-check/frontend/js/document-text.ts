@@ -51,20 +51,66 @@ const VERBATIM = [
 
 const blank = (text: string) => text.replace(/[^\n]/g, ' ')
 
+type CloseCache = Record<string, { from: number; pos: number }> & {
+  pairs?: Map<number, number>
+}
+
+const makeCloseCache = (): CloseCache => ({
+  '}': { from: 0, pos: -2 },
+  ']': { from: 0, pos: -2 },
+})
+
+function bracePairs(text: string) {
+  const pairs = new Map<number, number>()
+  const stack: number[] = []
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (char === '\\') i++
+    else if (char === '{') stack.push(i)
+    else if (char === '}' && stack.length > 0) pairs.set(stack.pop()!, i + 1)
+  }
+  return pairs
+}
+
 /** The end, after the closing brace, of the group that opens at `at`, or -1 */
-export function groupEnd(text: string, at: number, open = '{', close = '}') {
+export function groupEnd(
+  text: string,
+  at: number,
+  open = '{',
+  close = '}',
+  cache?: CloseCache
+) {
   let depth = 0
   const limit = Math.min(text.length, at + MAX_GROUP)
+  if (cache?.pairs && open === '{') {
+    const end = cache.pairs.get(at)
+    return end !== undefined && end <= limit ? end : -1
+  }
+  const entry = cache?.[close]
+  if (entry) {
+    if (
+      entry.pos === -2 ||
+      at < entry.from ||
+      (entry.pos !== -1 && entry.pos < at)
+    ) {
+      entry.from = at
+      entry.pos = text.indexOf(close, at)
+    }
+    if (entry.pos === -1 || entry.pos >= limit) return -1
+  }
   for (let i = at; i < limit; i++) {
     const char = text[i]
     if (char === '\\') i++
     else if (char === open) depth++
     else if (char === close && --depth === 0) return i + 1
     else if (open === '[' && char === '{') {
-      const end = groupEnd(text, i)
+      const end = groupEnd(text, i, '{', '}', cache)
       if (end < 0) return -1
       i = end - 1
     }
+  }
+  if (cache && open === '{' && limit - at > 1000) {
+    cache.pairs = bracePairs(text)
   }
   return -1
 }
@@ -75,15 +121,15 @@ export const skipSpace = (text: string, at: number) => {
 }
 
 /** The braced argument after `at`, past any [options] */
-export function argumentAt(text: string, at: number) {
+export function argumentAt(text: string, at: number, cache?: CloseCache) {
   let start = skipSpace(text, text[at] === '*' ? at + 1 : at)
   while (text[start] === '[') {
-    const end = groupEnd(text, start, '[', ']')
+    const end = groupEnd(text, start, '[', ']', cache)
     if (end < 0) return null
     start = skipSpace(text, end)
   }
   if (text[start] !== '{') return null
-  const end = groupEnd(text, start)
+  const end = groupEnd(text, start, '{', '}', cache)
   return end < 0 ? null : { text: text.slice(start + 1, end - 1), start, end }
 }
 
@@ -122,13 +168,18 @@ export function maskLatex(
     done = to
   }
 
+  const closeCache = makeCloseCache()
+  const noEnd = new Set<string>()
+  const missingMarks = new Set<string>()
+  let lineEnd = -2
+  let noFi = false
   const token = new RegExp(TOKEN)
   for (let match; (match = token.exec(source)); ) {
     const at = match.index
     let next = token.lastIndex
     if (match[0] === '%') {
-      const end = source.indexOf('\n', at)
-      next = end < 0 ? source.length : end
+      if (lineEnd < at) lineEnd = source.indexOf('\n', at)
+      next = lineEnd < 0 ? source.length : lineEnd
       comments.push({ pos: at, text: source.slice(at + 1, next) })
       hide(at, next)
       token.lastIndex = next
@@ -138,9 +189,13 @@ export function maskLatex(
     if (name === 'begin') {
       const env = /^\s*\{([^{}\n]+)\}/.exec(source.slice(next, next + 80))
       if (!env || !verbatims.has(env[1].replace(/\*$/, ''))) continue
+      if (noEnd.has(env[1])) continue
       const start = next + env[0].length
       const end = source.indexOf(`\\end{${env[1]}}`, start)
-      if (end < 0) continue
+      if (end < 0) {
+        noEnd.add(env[1])
+        continue
+      }
       const gone = /^(?:comment|filecontents\*?)$/.test(env[1])
       const close = end + env[1].length + 6
       hide(gone ? at : start, gone ? close : end)
@@ -148,39 +203,56 @@ export function maskLatex(
     } else if (/^(?:verb|lstinline|mintinline)$/.test(name)) {
       if (source[next] === '*') next++
       if (name !== 'verb' && source[next] === '[') {
-        next = Math.max(next, groupEnd(source, next, '[', ']'))
+        next = Math.max(next, groupEnd(source, next, '[', ']', closeCache))
       }
       if (name === 'mintinline' && source[next] === '{') {
-        next = Math.max(next, groupEnd(source, next))
+        next = Math.max(next, groupEnd(source, next, '{', '}', closeCache))
       }
       const mark = source[next]
-      const line = source.indexOf('\n', next)
-      const end =
-        mark === '{'
-          ? groupEnd(source, next)
-          : source.indexOf(mark, next + 1) + 1
-      if (!mark || end <= next || (line >= 0 && end > line + 1)) continue
+      if (!mark) continue
+      if (mark !== '{' && missingMarks.has(mark)) continue
+      if (lineEnd < next) lineEnd = source.indexOf('\n', next)
+      let end = 0
+      if (mark === '{') {
+        end = groupEnd(source, next, '{', '}', closeCache)
+      } else {
+        const close = source.indexOf(mark, next + 1)
+        if (close < 0) {
+          missingMarks.add(mark)
+          continue
+        }
+        end = close + 1
+      }
+      if (end <= next || (lineEnd >= 0 && end > lineEnd + 1)) continue
       hide(next, end)
       token.lastIndex = end
     } else if (/^(?:url|href|path|nolinkurl)$/.test(name)) {
       // An address may hold % signs, which are no comments
       const start = skipSpace(source, next)
       if (source[start] !== '{') continue
-      const end = groupEnd(source, start)
+      const end = groupEnd(source, start, '{', '}', closeCache)
       if (end < 0 || end - start > 3000) continue
       hide(start + 1, end - 1)
       token.lastIndex = end
     } else if (name === 'iffalse') {
+      if (noFi) continue
       const branch = new RegExp(SWITCH)
       branch.lastIndex = next
       let level = 1
+      let sawCloser = false
       for (let found; level > 0 && (found = branch.exec(source)); ) {
-        if (found[1] === 'fi') level--
-        else if (found[1] === 'else') {
+        if (found[1] === 'fi') {
+          sawCloser = true
+          level--
+        } else if (found[1] === 'else') {
+          sawCloser = true
           if (level === 1) level = 0
         } else if (!NO_FI.test(found[1])) level++
       }
-      if (level > 0) continue
+      if (level > 0) {
+        if (!sawCloser) noFi = true
+        continue
+      }
       hide(at, branch.lastIndex)
       token.lastIndex = branch.lastIndex
     } else if (name === 'end') {
@@ -201,6 +273,7 @@ const DEFINITION =
 export function withoutDefinitions(text: string) {
   const pieces: string[] = []
   let done = 0
+  const closeCache = makeCloseCache()
   const command = new RegExp(DEFINITION)
   for (let match; (match = command.exec(text)); ) {
     let at = command.lastIndex
@@ -210,9 +283,9 @@ export function withoutDefinitions(text: string) {
     at = skipSpace(text, at)
     if (match[3]) {
       // \def\name#1#2{...}
-      const open = text.indexOf('{', at)
-      if (open < 0 || open - at > 200) continue
-      at = open
+      const offset = text.slice(at, at + 201).indexOf('{')
+      if (offset < 0) continue
+      at += offset
     } else if (!match[2]) {
       const name = /^(?:\{\s*\\[a-zA-Z@]+\s*\}|\\(?:[a-zA-Z@]+|.))/.exec(
         text.slice(at, at + 100)
@@ -221,7 +294,7 @@ export function withoutDefinitions(text: string) {
       at += name[0].length
     }
     for (; groups > 0; groups--) {
-      const group = argumentAt(text, at)
+      const group = argumentAt(text, at, closeCache)
       if (!group) break
       at = group.end
     }

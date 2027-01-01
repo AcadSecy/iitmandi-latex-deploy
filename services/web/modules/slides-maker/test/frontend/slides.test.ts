@@ -547,4 +547,40 @@ describe('slides: the file', function () {
     expect(text).to.include('\\begin{frame}{रूपरेखा}')
     expect(text).not.to.include('fontenc')
   })
+
+  it('masks LVerbatim, keeps captions out of adjustbox, and drops lstinline in equations and theorems', async function () {
+    const report = await read(
+      wrap(
+        [
+          '\\section{Code}',
+          '\\begin{LVerbatim}',
+          '\\end{document}',
+          '\\end{LVerbatim}',
+          '\\begin{figure}',
+          '\\tikzset{box/.style={draw}}',
+          '\\centering',
+          '\\caption{Diagram}',
+          '\\begin{tikzpicture}\\matrix{a & b \\\\};\\end{tikzpicture}',
+          '\\end{figure}',
+          '\\begin{equation}',
+          '\\lstinline|x| + y = z',
+          '\\end{equation}',
+          '\\begin{theorem}',
+          'Value is \\lstinline|x|.',
+          '\\end{theorem}',
+          '\\section{Conclusion}',
+          'We conclude that this method improves accuracy by 15 percent.',
+        ].join('\n'),
+        '\\usepackage{tikz}\\newtheorem{theorem}{Theorem}'
+      )
+    )
+    const text = slidesFile(everything(makeDeck(report)), report, options)
+    expect(text).to.include('Conclusion')
+    expect(text).not.to.include('\\lstinline')
+    expect(text).not.to.match(
+      /\\begin\{adjustbox\}[^]*\\caption\{Diagram\}[^]*\\end\{adjustbox\}/
+    )
+    expect(text).to.include('\\tikzset{box/.style={draw}}')
+    expect(text).to.include('\\caption{Diagram}')
+  })
 })

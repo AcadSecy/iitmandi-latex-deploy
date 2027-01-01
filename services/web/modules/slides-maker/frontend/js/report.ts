@@ -150,7 +150,7 @@ const LOOK =
   /^(?:document|quote|quotation|spacing|onehalfspace|doublespace|singlespace|multicols|flushleft|sloppypar|small|large|normalsize|justify|appendices|refsection|refsegment|otherlanguage|linenumbers|landscape|center|flushright|minipage|framed|mdframed|shaded|tcolorbox|samepage|adjustwidth|changemargin|internallinenumbers)\*?$/
 /** Text as it is, which the reader of the notes blanks */
 const VERBATIM =
-  /\\begin\s*\{(verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}[^]*?\\end\s*\{\1\2\}/g
+  /\\begin\s*\{(verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}[^]*?\\end\s*\{\1\2\}/g
 const CODE =
   /^(?:algorithm|algorithm2e|algorithmic|algorithmicx|pseudocode|listing|code|codes|Highlighting|Shaded|pythoncode|program|verbatimtab|LVerbatim)\*?$/
 const CODE_IN =
@@ -455,7 +455,7 @@ class Reader {
         .trim()
       if (
         clean &&
-        !/\\(?:[a-zA-Z]*ref|[a-zA-Z]*cite[a-z]*|includegraphics|footnote|verb|intertext|shortintertext)(?![a-zA-Z])|\\begin\s*\{(?:tikz|circuit)/.test(
+        !/\\(?:[a-zA-Z]*ref|[a-zA-Z]*cite[a-z]*|includegraphics|footnote|verb|lstinline|intertext|shortintertext)(?![a-zA-Z])|\\begin\s*\{(?:tikz|circuit)/.test(
           clean
         ) &&
         isBalanced(clean)
@@ -611,9 +611,19 @@ class Reader {
       const from = drawing.index
       const count = source.match(new RegExp(DRAWING.source, 'g'))!.length
       const end = endOfEnvironment(source, drawing[1], from + drawing[0].length)
-      const before = /\\(?:tikzset|ctikzset|pgfplotsset)[^]*$/.exec(
-        source.slice(0, from)
+      const before = Array.from(
+        source
+          .slice(0, from)
+          .matchAll(/\\(?:tikzset|ctikzset|pgfplotsset)(?![a-zA-Z])\s*/g),
+        match => {
+          const group = readGroup(source, match.index + match[0].length)
+          return group && group.next <= from
+            ? source.slice(match.index, group.next)
+            : ''
+        }
       )
+        .filter(Boolean)
+        .join('\n')
       if (
         count !== 1 ||
         end === -1 ||
@@ -627,10 +637,11 @@ class Reader {
       return {
         pictures: [],
         caption,
-        drawing: `${before?.[0] ?? ''}${source.slice(from, closed)}`.replace(
-          /\n\s*\n/g,
-          '\n'
-        ),
+        drawing:
+          `${before ? `${before}\n` : ''}${source.slice(from, closed)}`.replace(
+            /\n\s*\n/g,
+            '\n'
+          ),
       }
     }
     const pictures: Picture[] = []
@@ -800,7 +811,7 @@ class Reader {
     if (
       tex.length > MAX_STATEMENT ||
       !isBalanced(tex) ||
-      /\\(?:[a-zA-Z]*ref|[a-zA-Z]*cite[a-z]*|begin|verb|includegraphics)(?![a-zA-Z])|(?<!\\)#/.test(
+      /\\(?:[a-zA-Z]*ref|[a-zA-Z]*cite[a-z]*|begin|verb|lstinline|includegraphics)(?![a-zA-Z])|(?<!\\)#/.test(
         tex
       )
     ) {

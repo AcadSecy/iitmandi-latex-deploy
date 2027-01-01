@@ -171,6 +171,16 @@ Overfull \\hbox (40.0pt too wide) in paragraph at lines 1--5
     )
   })
 
+  it('does not confuse a missing picture name with another file prefix', function () {
+    const facts = compiled({
+      rawLog:
+        "! LaTeX Error: File `fig.sty' not found.\n! LaTeX Error: File `plot.png' not found.\n! LaTeX Error: File `chart' not found.\nOutput written on output.pdf (1 page, 1 bytes).",
+    })
+    expect(facts.saidMissing('fig')).to.equal(false)
+    expect(facts.saidMissing('plot')).to.equal(true)
+    expect(facts.saidMissing('chart')).to.equal(true)
+  })
+
   it('does not count what only makes the next compile slower', function () {
     const message =
       'Package memoize Error: Extraction of externs from document "output.pdf" was unsuccessful.'

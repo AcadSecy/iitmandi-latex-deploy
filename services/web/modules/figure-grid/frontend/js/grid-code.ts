@@ -289,12 +289,16 @@ export function gridCode(
 
 /** Whether a slide is open at the end of some LaTeX of a beamer document */
 export function isInSlide(before: string) {
-  const count = (pattern: RegExp) => before.match(pattern)?.length ?? 0
+  const clean = before.replace(
+    /\\verb\*?([^\sa-zA-Z*])[^\n]*?\1|\\lstinline\*?(?:\s*\[[^\]]*\])?\s*(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|([^\sa-zA-Z*{[])[^\n]*?\2)|\\begin\s*\{(verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}[^]*?\\end\s*\{\3\4\}/g,
+    ''
+  )
+  const count = (pattern: RegExp) => clean.match(pattern)?.length ?? 0
   if (count(/\\begin\s*\{frame\*?\}/g) > count(/\\end\s*\{frame\*?\}/g)) {
     return true
   }
   const short = /\\frame\s*(?:\[[^\]]*\]\s*)?(?=\{)(?![^]*\\frame\s*[[{])/.exec(
-    before
+    clean
   )
-  return short !== null && !groupAt(before, short.index + short[0].length)
+  return short !== null && !groupAt(clean, short.index + short[0].length)
 }

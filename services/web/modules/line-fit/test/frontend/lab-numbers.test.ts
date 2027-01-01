@@ -50,6 +50,10 @@ describe('line fit: results the lab way', function () {
     expect(text(-0.4, 0.3)).to.equal('−0.4 ± 0.3')
     expect(text(120, 3000)).to.equal('(0 ± 3) × 10³')
     expect(text(1e-9, 4e-7)).to.equal('(0 ± 4) × 10⁻⁷')
+    const hugeGap = labNumber(1e200, 1e-120)
+    expect(hugeGap.exponent).to.equal(200)
+    expect(hugeGap.value).to.not.equal('NaN')
+    expect(hugeGap.error).to.not.equal('NaN')
   })
 
   it('writes values without an error', function () {

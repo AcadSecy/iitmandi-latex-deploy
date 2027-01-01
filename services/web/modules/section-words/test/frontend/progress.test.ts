@@ -239,6 +239,59 @@ describe('section words: progress', function () {
     expect(readProgress({ goal: { words: 5, due: 'soon' } }).goal)
       .to.deep //
       .equal({ words: 5, due: null })
+    expect(
+      readProgress({
+        limits: [
+          {
+            kind: 'max',
+            words: 1.5,
+            part: 'heading/2/A',
+            nth: 0,
+            path: 'main.tex',
+            place: 0,
+          },
+          {
+            kind: 'min',
+            words: 1e300,
+            part: 'heading/2/B',
+            nth: 0,
+            path: 'main.tex',
+            place: 1,
+          },
+          {
+            kind: 'max',
+            words: 100,
+            part: 'heading/2/C',
+            nth: 1.5,
+            path: 'main.tex',
+            place: 0,
+          },
+        ],
+        goal: { words: 0.5, due: '2027-02-31' },
+        days: [
+          { day: '2027-02-29', start: words(1), end: words(2) },
+          { day: '2027-02-31', start: words(1), end: words(1e308) },
+          { day: '2027-03-01', start: words(1.5), end: words(3) },
+          { day: '2024-02-29', start: words(4), end: words(5) },
+        ],
+      })
+    ).to.deep.equal({
+      limits: [],
+      goal: null,
+      days: [{ day: '2024-02-29', start: words(4), end: words(5) }],
+    })
+    expect(
+      readProgress({ goal: { words: 5, due: '2027-04-31' } }).goal
+    ).to.deep.equal({ words: 5, due: null })
+    const many = Array.from({ length: 400 }, (_, i) => ({
+      kind: 'max' as const,
+      words: 10,
+      part: `heading/2/S${i}`,
+      nth: 0,
+      path: 'main.tex',
+      place: i,
+    }))
+    expect(readProgress({ limits: many }).limits).to.have.length(300)
   })
 
   it('reads the choice of the word count window', function () {

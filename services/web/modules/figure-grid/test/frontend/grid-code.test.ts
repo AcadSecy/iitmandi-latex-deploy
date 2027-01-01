@@ -181,5 +181,8 @@ describe('the code of the figure', function () {
     expect(isInSlide('\\begin{frame}{A}\\end{frame}\n')).to.equal(false)
     expect(isInSlide('\\frame{\n\\frametitle{A} text')).to.equal(true)
     expect(isInSlide('\\frame{text}\n')).to.equal(false)
+    expect(
+      isInSlide('\\begin{frame}{A}\\end{frame}\n\\verb|\\begin{frame}|\n')
+    ).to.equal(false)
   })
 })

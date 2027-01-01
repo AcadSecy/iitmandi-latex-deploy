@@ -169,6 +169,31 @@ describe('<WritingHintsModal/>', function () {
     await screen.findByRole('heading', { name: 'Repeated words' })
     expect(screen.queryByRole('button', { name: /^Change/ })).to.equal(null)
   })
+
+  it('skips overlapping edits on Change all and keeps one undo', async function () {
+    const overlapping =
+      '\\documentclass{article}\n\\begin{document}\nA low-pass filter works. A pass-filter node works. Here we test low pass filter node.\n\\end{document}\n'
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: overlapping },
+    })
+    sinon.restore()
+    sinon.stub(ProjectSnapshot.prototype, 'refresh').resolves()
+    sinon.stub(ProjectSnapshot.prototype, 'getDocPaths').returns(['main.tex'])
+    sinon.stub(ProjectSnapshot.prototype, 'getDocContents').returns(overlapping)
+    sinon
+      .stub(ProjectSnapshot.prototype, 'getBinaryFilePathsWithHash')
+      .returns([])
+    show()
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change these 2' })
+    )
+    await screen.findByText(/^Changed\. Undo/)
+    expect(view.state.doc.toString()).to.equal(
+      overlapping.replace('low pass filter node', 'low-pass filter node')
+    )
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(overlapping)
+  })
 })
 
 function OpenButton() {

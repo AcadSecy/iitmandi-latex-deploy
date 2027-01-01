@@ -66,6 +66,7 @@ export default class PdfSearch {
   private controller: FindController | null = null
   private bus: EventBus | null = null
   private forget = () => {}
+  private wakeReading: (() => void)[] = []
   private active = false
   // the matches are marked, but the PDF stays where it is
   private still = false
@@ -98,6 +99,7 @@ export default class PdfSearch {
       return
     }
     this.active = true
+    this.wake()
     this.publish({ ...this.result, state: 'searching' })
     if (this.pdfDocument) {
       this.controller ??= this.createController(this.pdfDocument)
@@ -133,6 +135,8 @@ export default class PdfSearch {
   stop() {
     this.active = false
     this.still = true
+    // cancels a pending search timer so closing the bar stops work promptly
+    this.bus?.dispatch('findbarclose', { source: this })
     this.publish(NO_RESULT)
     this.container?.style.removeProperty('padding-top')
     if (this.controller) {
@@ -148,6 +152,7 @@ export default class PdfSearch {
     this.bus = null
     this.pdfDocument = pdfDocument
     if (this.active) {
+      this.result = NO_RESULT
       // a new PDF: mark the matches again, without leaving the place
       this.search(this.options, { still: true })
     }
@@ -203,7 +208,14 @@ export default class PdfSearch {
     let current = true
     this.forget = () => {
       current = false
+      this.wakeReading.length = 0
     }
+    const waitWhileStopped = () =>
+      !current || this.active
+        ? Promise.resolve()
+        : new Promise<void>(resolve => {
+            this.wakeReading.push(resolve)
+          })
     // A PDF that is no longer on show gives no more answers, so that the old
     // search ends without errors
     const whileCurrent = <T>(promise: Promise<T>) =>
@@ -230,7 +242,10 @@ export default class PdfSearch {
         return pdfDocument.numPages
       },
       get page() {
-        return viewer?.currentPageNumber ?? 1
+        return Math.max(
+          1,
+          Math.min(viewer?.currentPageNumber ?? 1, pdfDocument.numPages)
+        )
       },
       set page(pageNumber: number) {
         goToPage(pageNumber)
@@ -246,7 +261,7 @@ export default class PdfSearch {
       this.onIsPageVisible?.(pageNumber) ?? true
 
     bus.on('updatetextlayermatches', ({ pageIndex }: { pageIndex: number }) => {
-      if (current) {
+      if (current && this.active) {
         this.redraw(pageIndex)
       }
     })
@@ -276,16 +291,28 @@ export default class PdfSearch {
 
     controller.setDocument({
       getPage: async (pageNumber: number) => {
+        await waitWhileStopped()
+        if (!current) return new Promise<never>(() => {})
         const page = await whileCurrent(pdfDocument.getPage(pageNumber))
         return {
-          getTextContent: (options: object) =>
-            whileCurrent(page.getTextContent(options)),
+          getTextContent: async (options: object) => {
+            await waitWhileStopped()
+            if (!current) return new Promise<never>(() => {})
+            return whileCurrent(page.getTextContent(options))
+          },
         }
       },
     } as unknown as PDFDocumentProxy)
 
     this.bus = bus
     return controller
+  }
+
+  private wake() {
+    const waiters = this.wakeReading.splice(0)
+    for (const resolve of waiters) {
+      resolve()
+    }
   }
 
   private find(type: '' | 'again', previous = false) {

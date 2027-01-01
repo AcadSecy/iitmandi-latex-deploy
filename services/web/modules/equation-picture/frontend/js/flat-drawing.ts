@@ -83,25 +83,30 @@ function movedPath(d: string, matrix: Matrix): Step[] {
       at = start
       continue
     }
-    const length = LENGTHS[command] ?? CURVES[command]
+    const upper = command.toUpperCase()
+    const isRelative = command !== upper
+    const length = LENGTHS[upper] ?? CURVES[upper]
     if (!length) throw new Error(`path with ${command}`)
     const values = numbers(list)
     for (let i = 0; i + length <= values.length; i += length) {
       const part = values.slice(i, i + length)
+      const origin: Point = isRelative ? at : [0, 0]
       const points: Point[] =
-        command === 'H'
-          ? [[part[0], at[1]]]
-          : command === 'V'
-            ? [[at[0], part[0]]]
+        upper === 'H'
+          ? [[origin[0] + part[0], at[1]]]
+          : upper === 'V'
+            ? [[at[0], origin[1] + part[0]]]
             : Array.from(
                 { length: length / 2 },
-                (_, n): Point => [part[2 * n], part[2 * n + 1]]
+                (_, n): Point => [
+                  origin[0] + part[2 * n],
+                  origin[1] + part[2 * n + 1],
+                ]
               )
       at = points[points.length - 1]
-      if (command === 'M' && i === 0) start = at
+      if (upper === 'M' && i === 0) start = at
       steps.push({
-        command:
-          command in CURVES ? command : command === 'M' && i === 0 ? 'M' : 'L',
+        command: upper in CURVES ? upper : upper === 'M' && i === 0 ? 'M' : 'L',
         points: points.map(point => apply(matrix, point)),
       })
     }

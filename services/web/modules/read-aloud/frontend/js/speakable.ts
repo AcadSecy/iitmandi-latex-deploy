@@ -273,6 +273,8 @@ class Reader {
   private labels = new Map<number, string>()
   private lists: { numbered: boolean; count: number }[] = []
   private macros: Map<string, string>
+  private noMathEnd = new Map<string, number>()
+  private noClose = new Set<string>()
 
   constructor(
     private readonly source: string,
@@ -399,8 +401,13 @@ class Reader {
 
   private math(from: number, mark: string) {
     const start = this.at
-    const end = findMathEnd(this.source, from, mark)
+    if (from < (this.noMathEnd.get(mark) ?? 0)) {
+      this.at = from
+      return
+    }
+    const { end, limit } = findMathEnd(this.source, from, mark)
     if (end === -1) {
+      this.noMathEnd.set(mark, limit)
       this.at = from
       return
     }
@@ -445,8 +452,11 @@ class Reader {
     } else if (name === 'par') {
       this.spoken.lineEnd(start)
     } else if (name === 'iffalse') {
-      const end = source.indexOf('\\fi', this.at)
-      if (end !== -1) this.at = end + 3
+      if (!this.noClose.has('\\fi')) {
+        const end = source.indexOf('\\fi', this.at)
+        if (end === -1) this.noClose.add('\\fi')
+        else this.at = end + 3
+      }
     } else if (/cite/i.test(name) && name !== 'nocite') {
       this.optional()
       this.optional()
@@ -586,10 +596,16 @@ class Reader {
       return
     }
     if (MATH_BLOCKS.test(block)) {
-      const end = this.source.indexOf(`\\end{${block}}`, this.at)
-      if (end === -1) return
+      const close = `\\end{${block}}`
+      const end = this.noClose.has(close)
+        ? -1
+        : this.source.indexOf(close, this.at)
+      if (end === -1) {
+        this.noClose.add(close)
+        return
+      }
       const from = this.at
-      this.at = end + block.length + 6
+      this.at = end + close.length
       this.sayFormula(this.source.slice(from, end), start)
       return
     }
@@ -619,16 +635,20 @@ class Reader {
 
   private endOfBlock(block: string) {
     const close = `\\end{${block}}`
+    if (this.noClose.has(close)) return this.at
+    const first = this.source.indexOf(close, this.at)
+    if (first === -1) {
+      this.noClose.add(close)
+      return this.at
+    }
     let depth = 1
     // blocks of code do not nest; tables may
     const nests = /^(?:tab|long|array|tblr)/.test(block)
-    const marks = nests
-      ? new RegExp(`\\\\(begin|end)\\{${block.replace('*', '\\*')}\\}`, 'g')
-      : null
-    if (!marks) {
-      const end = this.source.indexOf(close, this.at)
-      return end === -1 ? this.at : end + close.length
-    }
+    if (!nests) return first + close.length
+    const marks = new RegExp(
+      `\\\\(begin|end)\\{${block.replace('*', '\\*')}\\}`,
+      'g'
+    )
     marks.lastIndex = this.at
     for (let m = marks.exec(this.source); m; m = marks.exec(this.source)) {
       depth += m[1] === 'begin' ? 1 : -1
@@ -751,14 +771,14 @@ function findClose(source: string, open: number, left: string, right: string) {
 /** Where the formula ends; it can't go on over an empty line */
 function findMathEnd(source: string, from: number, mark: string) {
   for (let i = from; i < source.length; i++) {
-    if (source.startsWith(mark, i)) return i
+    if (source.startsWith(mark, i)) return { end: i, limit: i }
     const char = source[i]
     if (char === '\\') i++
     else if (char === '\n' && /^\n[ \t]*\n/.test(source.slice(i, i + 80))) {
-      return -1
+      return { end: -1, limit: i }
     }
   }
-  return -1
+  return { end: -1, limit: source.length }
 }
 
 /** Commands without arguments that stand for plain text */

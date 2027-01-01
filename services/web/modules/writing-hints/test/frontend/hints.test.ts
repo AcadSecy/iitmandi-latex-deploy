@@ -400,6 +400,47 @@ describe('writing hints: what is read', function () {
     expect(hints.length).to.be.greaterThan(10000)
     expect(performance.now() - start).to.be.lessThan(4000)
   })
+
+  it('leaves quoted text, slash paths and institution names alone in spelling', async function () {
+    expect(
+      pairs(
+        await hintsOf(
+          'The colour is blue. Center for Disease Control reported it. Defense Ministry agreed. See figures/color for details. The paper is ``the color of light\'\' and "the behavior of cells".',
+          'spelling'
+        )
+      )
+    ).to.deep.equal([])
+    expect(
+      pairs(
+        await hintsOf(
+          'The colour is red.',
+          'spelling',
+          '\\title{Center for Disease Control}'
+        )
+      )
+    ).to.deep.equal([])
+  })
+
+  it('handles crafted 1 MB inputs without hanging', async function () {
+    const size = 1024 * 1024
+    const crafted = [
+      `\\documentclass{article}\n\\usepackage[${'super'.repeat(size / 10)}\n\\begin{document}x\\end{document}`,
+      `\\documentclass{article}\n\\usepackage[${'german'.repeat(size / 10)}\n\\begin{document}x\\end{document}`,
+      '\\usepackage[a]{csquotes}'.repeat(20_000),
+      wrap('\\begin{verbatim} a '.repeat(size / 19)),
+      wrap('\\( a '.repeat(size / 5)),
+      wrap('\\[ a '.repeat(size / 5)),
+      wrap('\\footnote{a '.repeat(size / 12)),
+      wrap('\\caption{a '.repeat(size / 11)),
+      wrap('\\url{a '.repeat(size / 7)),
+      wrap('\\tikz a '.repeat(size / 8)),
+    ]
+    for (const text of crafted) {
+      const start = performance.now()
+      await findHints([{ path: 'main.tex', text }])
+      expect(performance.now() - start).to.be.lessThan(1000)
+    }
+  })
 })
 
 describe('writing hints: the files of a document', function () {

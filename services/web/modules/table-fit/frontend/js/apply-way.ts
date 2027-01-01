@@ -8,7 +8,7 @@ import {
 import { preambleChanges } from '../../../editor-toolbox/frontend/js/preamble-needs'
 import type { Way } from './fit-ways'
 import { mergeEdits } from './latex-tokens'
-import type { TableTarget } from './table-target'
+import { findTable, type TableTarget } from './table-target'
 
 /** Follows the table while others type elsewhere in the file */
 export const followTable = (view: EditorView, target: TableTarget | null) =>
@@ -26,6 +26,14 @@ export function applyWay(view: EditorView, target: TableTarget, way: Way) {
     !range ||
     view.state.readOnly ||
     view.state.sliceDoc(range.from, range.to) !== text
+  ) {
+    return false
+  }
+  const now = findTable(view.state, range.from + target.table.tabular.from)
+  if (
+    now.kind !== 'table' ||
+    now.target.from !== range.from ||
+    now.target.to !== range.to
   ) {
     return false
   }

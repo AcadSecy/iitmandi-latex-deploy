@@ -31,7 +31,15 @@ import {
   pauser,
   readProjectFiles,
 } from '../../../../project-map/frontend/js/project-files'
-import { documentFiles, findHints, Hint, Kind, KINDS, TextFile } from '../hints'
+import {
+  documentFiles,
+  Edit,
+  findHints,
+  Hint,
+  Kind,
+  KINDS,
+  TextFile,
+} from '../hints'
 import { changed, contextOf, editsNow, excerpt } from '../apply-hint'
 import { readOff, writeOff } from '../switched-off'
 import '../../stylesheets/writing-hints.scss'
@@ -110,6 +118,7 @@ export default function WritingHintsModal({
   const [message, setMessage] = useState<ReactNode>(null)
   const [moved, setMoved] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const lookId = useRef(0)
 
   const openPath =
     currentDocumentId && layoutView === 'editor' && view
@@ -152,8 +161,9 @@ export default function WritingHintsModal({
         ? { ...file, text: view.state.doc.toString() }
         : file
     )
+    const id = ++lookId.current
     const hints = await findHints(files, undefined, pauser())
-    setState({ status: 'ready', files, hints })
+    if (id === lookId.current) setState({ status: 'ready', files, hints })
   }, [openPath, state, view])
 
   const textOf = useMemo(
@@ -176,21 +186,44 @@ export default function WritingHintsModal({
     if (!view || !openPath) return
     const shown = textOf.get(openPath) ?? ''
     const text = view.state.doc.toString()
-    const edits = hints.flatMap(
-      hint => editsNow(text, hint, contextOf(shown, hint)) ?? []
+    const allEdits = hints.map(hint =>
+      editsNow(text, hint, contextOf(shown, hint))
+    )
+    const foundCount = allEdits.reduce(
+      (sum, list) => sum + (list?.length ?? 0),
+      0
     )
     const expected = hints.reduce((sum, hint) => sum + hint.edits.length, 0)
-    const isThere = edits.length === expected
+    const isThere = foundCount === expected
+    let changedCount = 0
     if (isThere) {
-      view.dispatch({
-        changes: edits.sort((a, b) => a.from - b.from),
-        userEvent: 'input.writing-hints',
-      })
+      const chosen: Edit[] = []
+      const overlaps = (a: Edit, b: Edit) =>
+        (a.from < b.to && b.from < a.to) ||
+        (a.from === b.from && (a.from === a.to || b.from === b.to))
+      for (const list of allEdits) {
+        if (
+          !list ||
+          list.some(edit => chosen.some(other => overlaps(edit, other)))
+        ) {
+          continue
+        }
+        chosen.push(...list)
+        changedCount++
+      }
+      if (chosen.length > 0) {
+        view.dispatch({
+          changes: chosen.sort((a, b) => a.from - b.from),
+          userEvent: 'input.writing-hints',
+        })
+      }
     }
     await lookAgain()
     setMoved(!isThere)
     setMessage(
-      isThere ? t('writing_hints_changed', { count: hints.length }) : null
+      isThere && changedCount > 0
+        ? t('writing_hints_changed', { count: changedCount })
+        : null
     )
     // the button that had the focus is gone
     bodyRef.current?.focus({ preventScroll: true })

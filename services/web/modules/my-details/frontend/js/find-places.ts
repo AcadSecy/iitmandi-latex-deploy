@@ -35,7 +35,7 @@ export type Place = {
 // ----------------------------------------------------------------- reading
 
 const HIDDEN =
-  /\\(?:verb|lstinline)\*?([^\sa-zA-Z*{[])[^\n]*?\1|\\begin\s*\{(verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}[^]*?\\end\s*\{\2\3\}|\\[^]|%[^\n]*/g
+  /\\verb\*?([^\sa-zA-Z*])[^\n]*?\1|\\lstinline\*?(?:\s*\[[^\]]*\])?\s*(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|([^\sa-zA-Z*{[])[^\n]*?\2)|\\begin\s*\{(verbatim|Verbatim|BVerbatim|LVerbatim|lstlisting|minted|alltt|filecontents|comment)(\*?)\}[^]*?\\end\s*\{\3\4\}|\\[^]|%[^\n]*/g
 
 /** Blanks comments and verbatim text; every offset stays the same */
 function maskHidden(text: string) {
@@ -304,6 +304,7 @@ export function findPlaces(source: string, details: Details): Places {
       known?: boolean
     } = {}
   ) => {
+    if (found.some(item => item.from < range.to && item.to > range.from)) return
     const value = valueOf(wanted, details)
     const now = plain(before)
     if (value && now.toLowerCase() === value.toLowerCase()) {
@@ -429,12 +430,34 @@ export function findPlaces(source: string, details: Details): Places {
  * The changes that fill in the chosen places of the text as it is now. Null
  * when one of them is no longer what was shown.
  */
-export function fillIn(source: string, details: Details, chosen: Place[]) {
-  const now = new Map(
-    findPlaces(source, details).places.map(place => [place.id, place])
-  )
+export function fillIn(
+  source: string,
+  details: Details,
+  chosen: Place[],
+  before?: Place[]
+) {
+  const current = findPlaces(source, details).places
+  const now = new Map(current.map(place => [place.id, place]))
+  const countByKey = (items: Place[]) => {
+    const counts = new Map<string, number>()
+    for (const item of items) {
+      const key = item.id.slice(0, item.id.lastIndexOf('/'))
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    return counts
+  }
+  const beforeCounts = before ? countByKey(before) : null
+  const nowCounts = before ? countByKey(current) : null
   const changes: { from: number; to: number; insert: string }[] = []
   for (const { id, insert } of chosen) {
+    const key = id.slice(0, id.lastIndexOf('/'))
+    if (
+      beforeCounts &&
+      nowCounts &&
+      beforeCounts.get(key) !== nowCounts.get(key)
+    ) {
+      return null
+    }
     const place = now.get(id)
     if (!place || place.insert === null || place.insert !== insert) return null
     changes.push({ from: place.from, to: place.to, insert: place.insert })

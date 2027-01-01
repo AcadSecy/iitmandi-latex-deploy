@@ -170,7 +170,12 @@ describe('PdfSearch', function () {
     viewer.currentPageNumber = 2
     // PDF.js takes the old one away first
     search.setDocument(null)
-    expect(search.result.state).to.equal('searching')
+    expect(search.result).to.deep.equal({
+      state: 'searching',
+      current: 0,
+      total: 0,
+      page: null,
+    })
     search.setDocument(pdf([...PAGES, 'energy'], 5))
     await wait(500)
     expect(search.result).to.deep.equal({
@@ -195,6 +200,37 @@ describe('PdfSearch', function () {
     search.setDocument(null)
     await wait(300)
     expect(search.result.state).to.equal('searching')
+  })
+
+  it('finds matches when a new PDF is shorter than the current page', async function () {
+    const long = Array.from({ length: 100 }, (_, i) => `page ${i + 1} energy`)
+    search.setDocument(pdf(long))
+    await found(options('energy'))
+    viewer.currentPageNumber = 80
+    search.setDocument(pdf(PAGES))
+    await wait(350)
+    expect(search.result).to.deep.equal({
+      state: 'found',
+      current: 3,
+      total: 3,
+      page: 3,
+    })
+  })
+
+  it('stops reading remaining pages and redrawing after it is closed', async function () {
+    const doc = pdf(Array.from({ length: 20 }, (_, i) => `page ${i} energy`))
+    const redraw = sinon.stub()
+    bus.on('updatetextlayermatches', redraw)
+    search.setDocument(doc)
+    search.search(options('energy'))
+    await wait(10)
+    search.stop()
+    const callsAtStop = doc.getPage.callCount
+    const redrawsAtStop = redraw.callCount
+    await wait(350)
+    expect(doc.getPage.callCount).to.equal(callsAtStop)
+    expect(redraw.callCount).to.equal(redrawsAtStop)
+    expect(await found(options('energy'))).to.deep.equal(['found', 1, 20, 1])
   })
 
   it('searches once the PDF is there when the word came first', async function () {

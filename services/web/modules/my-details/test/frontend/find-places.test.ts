@@ -473,4 +473,28 @@ describe('my details: details', function () {
       findPlaces('\\degree{Doctor of Philosophy}', details).places
     ).to.have.length(1)
   })
+
+  it('ignores \\lstinline with braces or options and never emits overlapping places', function () {
+    for (const text of [
+      '\\lstinline{\\newcommand{\\studentname}{Your Name}}',
+      '\\lstinline[language=TeX]{\\newcommand{\\studentname}{Your Name}}',
+      '\\lstinline[language=TeX]|\\author{Your Name}|',
+    ]) {
+      expect(offered(text), text).to.deep.equal([])
+    }
+    const { places } = findPlaces(
+      '\\newcommand{\\authorname}{Roll number B25001}\n\\author{Roll number B25001}',
+      asha
+    )
+    for (let i = 1; i < places.length; i++) {
+      expect(places[i].from).to.be.at.least(places[i - 1].to)
+    }
+  })
+
+  it('refuses to fill when a duplicate placeholder was added elsewhere', function () {
+    const before = '\\newcommand{\\studentname}{Your Name}'
+    const { places } = findPlaces(before, asha)
+    const after = `${before}\n${before}`
+    expect(fillIn(after, asha, places, places)).to.equal(null)
+  })
 })

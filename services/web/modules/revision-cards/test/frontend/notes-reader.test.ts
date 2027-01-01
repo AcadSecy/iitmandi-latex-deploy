@@ -117,6 +117,13 @@ describe('revision cards: reading the notes', function () {
     expect(masked.split('\n')).to.have.length(3)
   })
 
+  it('is quick on repeated unclosed verbatim environments', function () {
+    const text = '\\begin{verbatim} a '.repeat(55_000)
+    const started = performance.now()
+    expect(maskVerbatim(text)).to.equal(text)
+    expect(performance.now() - started).to.be.lessThan(1000)
+  })
+
   it('reads groups and environments inside one another', function () {
     const text = ' {a {b} \\} c} rest'
     const group = readGroup(text, 0)!

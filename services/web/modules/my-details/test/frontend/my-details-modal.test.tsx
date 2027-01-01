@@ -251,4 +251,17 @@ describe('<MyDetailsModal/>', function () {
     fireEvent.click(screen.getByRole('button', { name: 'Fill in 1 place' }))
     expect(doc.text).to.include('{Ravi}')
   })
+
+  it('inserts at the live cursor rather than a stale prop', async function () {
+    const source = 'PREFIX By . \\section{A}'
+    const { screen, doc, type } = await show(source, {
+      cursor: { from: 3, to: 3 },
+      currentCursor: () => ({ from: 10, to: 10 }),
+    })
+    type('Course', 'A & B')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Insert Course: A & B' })
+    )
+    expect(doc.text).to.equal('PREFIX By A \\& B. \\section{A}')
+  })
 })

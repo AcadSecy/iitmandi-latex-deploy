@@ -43,7 +43,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const dayNumber = (day: unknown) => {
   if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return null
   const time = Date.parse(`${day}T00:00:00Z`)
-  return Number.isNaN(time) ? null : Math.round(time / DAY_MS)
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== day) {
+    return null
+  }
+  return Math.round(time / DAY_MS)
 }
 export const isDay = (day: unknown): day is string => dayNumber(day) !== null
 
@@ -56,7 +59,10 @@ export const dateOf = (day: string) => new Date(`${day}T12:00:00`)
 // ----------------------------------------------------------------- storage
 
 const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= MAX_WORDS
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const list = (value: unknown) => (Array.isArray(value) ? value : [])
@@ -113,7 +119,11 @@ export function readProgress(value: unknown): Progress {
       days.push({ day: item.day, start, end })
     }
   }
-  return { limits, goal, days }
+  return {
+    limits: limits.slice(-KEPT_LIMITS),
+    goal,
+    days: days.slice(-KEPT_DAYS),
+  }
 }
 
 const storageKey = (projectId: string) => `section-words:${projectId}`
