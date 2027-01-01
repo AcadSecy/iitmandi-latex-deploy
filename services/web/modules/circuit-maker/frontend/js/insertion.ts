@@ -7,6 +7,7 @@ import {
   PreambleNeeds,
   preambleChanges,
 } from '../../../editor-toolbox/frontend/js/preamble-needs'
+import { lineChanges } from '../../../page-setup/frontend/js/preamble'
 import { neededPackageChanges } from '@/features/source-editor/utils/needed-packages'
 import {
   findAgain,
@@ -28,10 +29,20 @@ export function circuitInsertion(
   code: string,
   opened: FoundCircuit | null
 ): { changes: TextChange[]; cursor: number } {
-  const preamble = [
-    ...preambleChanges(doc, NEEDS),
-    ...neededPackageChanges(doc, code),
-  ]
+  // one after the other: both may change the same line
+  const apply = (text: string, changes: TextChange[]) =>
+    [...changes]
+      .sort((a, b) => b.from - a.from)
+      .reduce(
+        (text, { from, to, insert }) =>
+          text.slice(0, from) + insert + text.slice(to),
+        text
+      )
+  const withTikz = apply(doc, preambleChanges(doc, NEEDS))
+  const preamble = lineChanges(
+    doc,
+    apply(withTikz, neededPackageChanges(withTikz, code))
+  )
   const place = opened?.circuit ? findAgain(doc, opened) : null
   if (place) {
     const insert = indentLike(doc, place.from, code)

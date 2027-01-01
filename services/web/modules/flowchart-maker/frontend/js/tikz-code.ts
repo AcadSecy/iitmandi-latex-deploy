@@ -337,7 +337,10 @@ export function flowchartCode(
     '  \\centering',
     ...lines,
     ...(isBlank(caption) ? [] : [`  \\caption{${labelCode(caption)}}`]),
-    ...(label.trim() ? [`  \\label{${label.trim()}}`] : []),
+    // without a caption it would stand for the number of the section
+    ...(label.trim() && !isBlank(caption)
+      ? [`  \\label{${label.trim()}}`]
+      : []),
     '\\end{figure}',
   ].join('\n')
 }

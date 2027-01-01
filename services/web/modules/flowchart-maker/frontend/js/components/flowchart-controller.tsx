@@ -9,7 +9,7 @@ import {
   useInsertTool,
 } from '../../../../editor-toolbox/frontend/js/use-insert-tool'
 import { flowchartInsertion } from '../insertion'
-import { findFlowchart, freeFigureLabel, pageArea } from '../read-code'
+import { findFlowchart, freeFigureLabel, pageArea, placeOf } from '../read-code'
 import type { PreambleNeeds } from '../../../../editor-toolbox/frontend/js/preamble-needs'
 
 const FlowchartModal = lazy(() =>
@@ -39,14 +39,16 @@ function OpenFlowchart({
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
   // the document as it was when the dialog opened
-  const [found, original, area, figureLabel] = useMemo(() => {
+  const [found, original, area, figureLabel, place] = useMemo(() => {
     const doc = view.state.doc.toString()
-    const found = findFlowchart(doc, view.state.selection.main)
+    const selection = view.state.selection.main
+    const found = findFlowchart(doc, selection)
     return [
       found,
       found?.status === 'chart' ? doc.slice(found.from, found.to) : null,
       pageArea(doc),
       freeFigureLabel(doc),
+      found ? 'text' : placeOf(doc, selection.to),
     ] as const
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -85,6 +87,7 @@ function OpenFlowchart({
           hasPreamble={open.hasPreamble}
           area={area}
           figureLabel={figureLabel}
+          place={place}
           onInsert={insert}
           onCancel={onClose}
         />

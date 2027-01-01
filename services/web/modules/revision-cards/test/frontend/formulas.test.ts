@@ -162,6 +162,46 @@ describe('formula sheet', function () {
     )
   })
 
+  it('leaves out the steps of slides', function () {
+    expect(
+      formulasOf(
+        '\\[ a \\pause = \\only<2>{b} x_\\alert{12} \\cdot\\uncover<3->{y} \\onslide<1-> \\]'
+      )
+    ).to.deep.equal(['a = b x_{12} \\cdot y'])
+  })
+
+  it('leaves out a formula with a brace too many or too few', function () {
+    expect(
+      formulasOf('\\[ a_{b \\]\n\n\\[ c} \\]\n\n\\[ \\{ d \\]')
+    ).to.deep.equal(['\\{ d'])
+  })
+
+  it('keeps the units of the project, and its fonts for other letters', function () {
+    const preamble = [
+      '\\usepackage{fontspec}\\usepackage{polyglossia}',
+      '\\setmainlanguage{hindi}',
+      '\\newfontfamily\\devanagarifont{Noto Serif Devanagari}[Script=Devanagari]',
+      '\\usepackage{siunitx}',
+      '\\DeclareSIUnit{\\year}{\\text{\\ensuremath{yr}}}\\DeclareSIUnit\\month{mo}',
+    ].join('\n')
+    const latin = sheetOf(
+      notesOf('\\section{S}\\[ \\SI{1}{\\year} \\]', preamble)
+    )
+    expect(latin).to.include(
+      '\n\\DeclareSIUnit{\\year}{\\text{\\ensuremath{yr}}}\n'
+    )
+    expect(latin).not.to.match(/month|fontspec|hindi/)
+    const hindi = sheetOf(notesOf('\\section{गति}\\[ v \\]', preamble))
+    expect(hindi).to.include(
+      [
+        '\\usepackage{fontspec}',
+        '\\usepackage{polyglossia}',
+        '\\setmainlanguage{hindi}',
+        '\\newfontfamily\\devanagarifont{Noto Serif Devanagari}[Script=Devanagari]',
+      ].join('\n')
+    )
+  })
+
   it('never takes the name of a file that is there', function () {
     const folder = (...names: string[]) =>
       ({

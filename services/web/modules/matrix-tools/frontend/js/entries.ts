@@ -78,6 +78,8 @@ const GREEK_LETTERS: Record<string, string> = {
   Ω: 'Omega',
 }
 
+const UPRIGHT = /\\(?:text|mathrm|operatorname|mbox)\{[^{}]*\}/g
+
 /**
  * An entry as the user typed it, in tidy LaTeX: 3/4 becomes \frac{3}{4},
  * a_11 becomes a_{11}, lambda and λ become \lambda.
@@ -86,6 +88,9 @@ export function tidyEntry(text: string) {
   let math = text.trim()
   const dollars = /^(\$\$?)([^$]*)\1$/.exec(math)
   if (dollars) math = dollars[2].trim()
+  // upright text stays as it is
+  const upright: string[] = []
+  math = math.replace(UPRIGHT, text => `\ue001${upright.push(text) - 1}\ue002`)
   math = Array.from(math, ch =>
     GREEK_LETTERS[ch] ? `\\${GREEK_LETTERS[ch]}\ue000` : (UNICODE[ch] ?? ch)
   )
@@ -113,6 +118,7 @@ export function tidyEntry(text: string) {
     .replace(/\s+/g, ' ')
     .replace(/ (?=[_^})\]]|$)/g, '')
     .trim()
+    .replace(/\ue001(\d+)\ue002/g, (_, index) => upright[index])
 }
 
 /** Whether an entry, already tidy, can't stand in a matrix as it is */

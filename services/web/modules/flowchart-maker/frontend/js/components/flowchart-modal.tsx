@@ -151,6 +151,8 @@ export type FlowchartModalProps = {
   area: Area
   /** A label for the figure that the document does not have yet */
   figureLabel: string
+  /** What the cursor is in: in a figure, or in a box that can't hold one */
+  place?: 'figure' | 'box' | 'text'
   onInsert: (code: string, needs: PreambleNeeds) => void
   onCancel: () => void
 }
@@ -162,6 +164,7 @@ export default function FlowchartModal({
   hasPreamble,
   area,
   figureLabel,
+  place = 'text',
   onInsert,
   onCancel,
 }: FlowchartModalProps) {
@@ -173,11 +176,11 @@ export default function FlowchartModal({
   const [selection, setSelection] = useState<Selection>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [inFigure, setInFigure] = useState(
-    initial ? typeof initial.frame === 'object' : true
+    initial ? typeof initial.frame === 'object' : place === 'text'
   )
   const [figure, setFigure] = useState<Figure>(
     typeof initial?.frame === 'object'
-      ? initial.frame
+      ? { ...initial.frame, label: initial.frame.label || figureLabel }
       : { caption: '', label: figureLabel }
   )
   const [figureChanged, setFigureChanged] = useState(false)
@@ -211,6 +214,16 @@ export default function FlowchartModal({
       const element = id && document.getElementById(`flowchart-${id}`)
       if (element) element.focus({ preventScroll: true })
       else canvas.current?.focus()
+    })
+
+  // The dialog takes the focus when the field on the canvas goes away, also
+  // from what the person has just pressed
+  const keepFocus = (element: Element) =>
+    window.setTimeout(() => {
+      // by now another label may be open
+      if (!document.querySelector('.flowchart-editor')) {
+        ;(element as HTMLElement).focus({ preventScroll: true })
+      }
     })
 
   const isTouch = () =>
@@ -466,7 +479,7 @@ export default function FlowchartModal({
     window.setTimeout(() => document.getElementById('flowchart-go-on')?.focus())
   }
 
-  const keepsFigure = initial?.frame === 'other'
+  const keepsFigure = initial?.frame === 'other' || place === 'figure'
   const frame: Frame = keepsFigure
     ? 'bare'
     : inFigure
@@ -584,9 +597,11 @@ export default function FlowchartModal({
               selection={selection}
               onSelect={setSelection}
               editing={editing}
-              onEdit={id => {
+              onEdit={(id, next) => {
                 setEditing(id)
-                if (id === null) focusItem(editing)
+                if (id !== null) return
+                if (next) keepFocus(next)
+                else focusItem(editing)
               }}
               onLabel={setLabel}
               onMove={move}
@@ -696,6 +711,7 @@ export default function FlowchartModal({
                             spellCheck={false}
                             autoComplete="off"
                             value={figure.label}
+                            disabled={!figure.caption.trim()}
                             onChange={event =>
                               updateFigure({ label: event.target.value })
                             }

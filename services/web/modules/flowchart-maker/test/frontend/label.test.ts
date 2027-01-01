@@ -44,6 +44,10 @@ describe('flowchart labels', function () {
       '$x\\\\y$ z $',
       '$\\begin{matrix} a$',
       '$\\left( x$',
+      '$x_$',
+      '$x^{_}$',
+      '$x_a_b$',
+      '$x_{a}_{b}$',
     ]) {
       expect(isInvalidLabel(label), label).to.be.true
     }
@@ -55,6 +59,9 @@ describe('flowchart labels', function () {
       '\\',
       '$',
       '$\\frac{1}{2}$',
+      '$x_a^b y_a$',
+      '$x_{a_b} a\\_$',
+      '$\\sum_{i=1}^{n} x_\\mathrm{in}$',
       '$\\begin{matrix} a & b \\\\ c & d \\end{matrix}$',
     ]) {
       expect(isInvalidLabel(label), label).to.be.false

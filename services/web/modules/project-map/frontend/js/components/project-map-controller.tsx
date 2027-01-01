@@ -9,8 +9,7 @@ import withErrorBoundary from '@/infrastructure/error-boundary'
 import { debugConsole } from '@/utils/debugging'
 import getMeta from '@/utils/meta'
 import { isToolOn } from '../../../../editor-toolbox/frontend/js/tool-switch'
-import { pauser, readProjectFiles } from '../project-files'
-import { readDocument, type Place } from '../read-document'
+import type { Place } from '../read-document'
 import MapFailed from './map-failed'
 import type { ProjectMapDialogProps } from './project-map-dialog'
 
@@ -56,6 +55,11 @@ function ProjectMap() {
   const rootDocId = project?.rootDocId
   const load = useCallback(
     async (signal?: AbortSignal) => {
+      const [{ pauser, readProjectFiles }, { readDocument }] =
+        await Promise.all([
+          import('../project-files'),
+          import('../read-document'),
+        ])
       const files = await readProjectFiles(projectSnapshot)
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       const root = rootDocId ? pathInFolder(rootDocId) : null

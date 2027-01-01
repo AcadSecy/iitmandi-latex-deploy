@@ -5,6 +5,7 @@ import {
   escapeMath,
   isInvalidMath,
 } from '../../../commutative-diagram/frontend/js/tikzcd-code'
+import { hasBadScript, withoutOpenScript } from './bad-script'
 
 const SYMBOLS: Record<string, string> = {
   '\u2126': '\\Omega',
@@ -15,6 +16,7 @@ const SYMBOLS: Record<string, string> = {
   '\u00d7': '\\times',
   '\u00b7': '\\cdot',
   '\u221e': '\\infty',
+  '\u00b1': '\\pm',
   '\u2212': '-',
   '\u03b1': '\\alpha',
   '\u03b2': '\\beta',
@@ -45,37 +47,49 @@ const namedSymbols = (text: string) =>
 // Load, output port, 1N4148 or LM741, but not Vs or RC
 const WORDS = /^(?:[A-Za-z]{3,}(?: [A-Za-z0-9]+)*|\d?[A-Z]{1,3}\d{3,}[A-Z]*)$/
 const VALUE =
-  /^(-?\d+(?:[.,]\d+)?(?:\s*\\times\s*10\^(?:\d|\{-?\d+\}))?)\s*(?=[^\s])([pnumkMGT]|\\mu)?\s*(\\Omega|[Oo]hms?|Hz|V|A|F|H|W|S|s)?$/
+  /^((?:[-+]|\\pm ?)?\d+(?:[.,]\d+)?(?:\s*\\times\s*10\^(?:\d|\{-?\d+\}))?)\s*(?=[^\s])([pnumkMGT]|\\mu)?\s*(\\Omega|[Oo]hms?|Hz|V|A|F|H|W|S|s)?$/
 const TYPESET_VALUE =
-  /^(-?\d[^=]*?)\\,(\\mu)?(?:\\mathrm\{([a-zA-Z]+)\})?(\\Omega)?$/
+  /^((?:[-+]|\\pm ?)?\d[^=]*?)\\,(\\mu)?(?:\\mathrm\{([a-zA-Z]+)\})?(\\Omega)?$/
 
 /** Whether text can't be written as math, for example with an open brace */
 export function isInvalidText(text: string) {
   const math = namedSymbols(text)
   return (
     isInvalidMath(math) ||
+    hasBadScript(withoutOpenScript(math)) ||
     /[^\x20-\x7e]/.test(math) ||
     // these would end the picture's options or start a comment or a macro
     /\\(?:begin|end|input|include|def|let|write|csname)(?![a-zA-Z])/.test(math)
   )
 }
 
-export const mathTex = (text: string) => escapeMath(namedSymbols(text)).trim()
+export const mathTex = (text: string) =>
+  escapeMath(withoutOpenScript(namedSymbols(text))).trim()
+
+// To ADC, AC mains or 230 V, 50 Hz: as math they would lose their spaces
+const isPhrase = (text: string) =>
+  /^[A-Za-z0-9.]+(?:,? [A-Za-z0-9.]+)+$/.test(text) &&
+  /[A-Za-z]{3}|[A-Z]{2}|\d [A-Za-z]{1,2},? [A-Za-z0-9]/.test(text)
 
 /** Whether a label is written as words, without dollar signs */
-export const isWords = (label: string) => WORDS.test(label.trim())
+export const isWords = (label: string) => {
+  const text = label.trim()
+  return WORDS.test(text) || (isPhrase(text) && !isValue(text))
+}
 
 /** A label as math */
-export function labelTex(label: string) {
+export function labelTex(label: string): string {
   const text = label.trim()
-  return isWords(text) ? `\\text{${text}}` : mathTex(text)
+  if (isWords(text)) return `\\text{${text}}`
+  // an amount, with its unit
+  return isValue(text) ? valueTex(text) : mathTex(text)
 }
 
 /** Whether text is an amount, such as 10 k\Omega */
 export const isValue = (text: string) => VALUE.test(namedSymbols(text).trim())
 
 /** A value as math: a number with an upright unit after a thin space */
-export function valueTex(value: string) {
+export function valueTex(value: string): string {
   const text = namedSymbols(value).trim()
   const match = VALUE.exec(text)
   if (!match) return labelTex(value)
@@ -99,9 +113,9 @@ export const textCode = (tex: string) => {
 }
 
 // \text would need amsmath
-const WORDS_IN_MATH = /\\text\{([^{}]*)\}/g
-const wordsInMath = (_: string, words: string) =>
-  `\\mathrm{${words.replaceAll(' ', '\\ ')}}`
+const WORDS_IN_MATH = /(?<=^| = )\\text\{([^{}]*)\}/g
+const wordsInMath = (code: string, words: string) =>
+  isWords(words) ? `\\mathrm{${words.replaceAll(' ', '\\ ')}}` : code
 
 /** What the person would type for math that `labelTex` or `valueTex` wrote */
 export function typedText(tex: string) {

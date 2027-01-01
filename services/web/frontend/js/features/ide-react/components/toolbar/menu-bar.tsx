@@ -396,6 +396,8 @@ export const ToolbarMenuBar = ({
             onCommand={showCodePane}
             commands={[
               ...editMenuStructure,
+              // a phone has no rail, where the toolbox has its tab
+              { id: 'toolbox', children: ['open-toolbox'] },
               ...insertMenuStructure,
               ...formatMenuStructure,
             ].map((section, index) => (

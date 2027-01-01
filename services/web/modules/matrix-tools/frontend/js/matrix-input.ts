@@ -1,4 +1,3 @@
-import { maskComments } from '../../../page-setup/frontend/js/preamble'
 import type { Brackets } from './matrix-latex'
 import { MAX_SIZE } from './calculate'
 
@@ -37,7 +36,17 @@ const AFTER_LEFT: Record<string, Brackets> = {
   '\\{': 'braces',
 }
 const LEFT = /\\left\s*(\(|\[|\\\||\||\\\{)\s*$/
-const RIGHT = /^\s*\\right\s*(?:\)|\]|\\\||\||\\\})/
+const RIGHT = /^\s*\\right\s*(\)|\]|\\\||\||\\\})/
+const PAIRS: Record<string, string> = {
+  '(': ')',
+  '[': ']',
+  '|': '|',
+  '\\|': '\\|',
+  '\\{': '\\}',
+}
+// cells over several columns, and lines or rows in old spellings
+const MORE_THAN_A_GRID =
+  /\\(?:begin|multicolumn|multirow|hdotsfor|cline|noalign|cr)(?![a-zA-Z])/
 
 // splits at a separator outside {groups}
 function split(text: string, separator: RegExp) {
@@ -90,7 +99,9 @@ function latexRows(body: string) {
 /** The matrices written in a piece of LaTeX, in their order */
 export function readLatexMatrices(source: string): LatexMatrix[] {
   // comments become spaces, so that the places stay the same
-  const text = maskComments(source)
+  const text = source.replace(/((?:^|[^\\])(?:\\\\)*)%.*$/gm, (all, before) =>
+    before.padEnd(all.length)
+  )
   const matrices: LatexMatrix[] = []
   let end = 0
   for (const match of text.matchAll(ENVIRONMENT)) {
@@ -105,7 +116,13 @@ export function readLatexMatrices(source: string): LatexMatrix[] {
     end = to
     let brackets: Brackets = STYLES[letter ?? '']
     let bar: number | undefined
-    let exact = name !== 'smallmatrix' && !star
+    let exact =
+      name !== 'smallmatrix' &&
+      !star &&
+      !whole.endsWith(']') &&
+      // comments and spaces between rows that the dialog would leave out
+      text.slice(bodyStart, bodyEnd) === source.slice(bodyStart, bodyEnd) &&
+      !/\\\\(?:\*|\s*\[(?!3pt\]))/.test(text.slice(bodyStart, bodyEnd))
     if (name === 'array') {
       const format = /^\s*\{([^{}]*)\}/.exec(text.slice(bodyStart, bodyEnd))
       if (!format) continue
@@ -116,10 +133,12 @@ export function readLatexMatrices(source: string): LatexMatrix[] {
       if (/[lr]/.test(columns) || bars > 1) exact = false
       const place = columns.indexOf('|')
       if (place > 0 && place < columns.length - 1) bar = place
+      else if (place !== -1) exact = false
       const left = LEFT.exec(text.slice(0, from))
       const right = RIGHT.exec(text.slice(to))
       if (left && right) {
         brackets = AFTER_LEFT[left[1]]
+        if (right[1] !== PAIRS[left[1]]) exact = false
         from = left.index
         to += right[0].length
         end = to
@@ -127,10 +146,8 @@ export function readLatexMatrices(source: string): LatexMatrix[] {
     }
     const body = text.slice(bodyStart, bodyEnd)
     // a matrix of matrices is more than the grid can show
-    if (body.includes('\\begin')) continue
+    if (MORE_THAN_A_GRID.test(body)) continue
     if (body.includes('\\hline')) exact = false
-    // comments would be lost if the dialog wrote the matrix back
-    if (source.slice(from, to) !== text.slice(from, to)) exact = false
     const table = squareOff(latexRows(body))
     if (!table) continue
     matrices.push({
@@ -150,15 +167,15 @@ const GROUPED = /^[+-]?\d{1,3}(?:,\d{2,3})*,\d{3}(?:\.\d+)?$/
 const unquote = (cell: string) => cell.replace(/^"([^]*)"$/, '$1').trim()
 const NUMBER = /^[+-−]?[\d.]+(?:\/\d+|[eE][+-]?\d+)?$/
 
-// a comma in "quotes" or in {braces} does not end the cell
+// a comma in "quotes" or in brackets, as in f(x, y), does not end the cell
 function csvCells(line: string) {
   const cells = ['']
   let quoted = false
   let depth = 0
   for (const ch of line) {
     if (ch === '"') quoted = !quoted
-    if (ch === '{') depth++
-    if (ch === '}') depth--
+    if ('{(['.includes(ch)) depth++
+    if ('})]'.includes(ch)) depth--
     if (ch === ',' && !quoted && depth === 0) cells.push('')
     else cells[cells.length - 1] += ch
   }
@@ -175,8 +192,15 @@ export function readTable(source: string): Table | null {
   const [matrix] = readLatexMatrices(text)
   if (matrix) return { cells: matrix.cells, cut: matrix.cut }
 
-  const inBrackets = /^\s*[[(]([^]*)[\])]\s*;?\s*$/.exec(text)
-  if (inBrackets && /^\s*\[/.test(text)) {
+  // [1 2; 3 4], A = [1 2; 3 4]; and np.array([[1, 2], [3, 4]])
+  const list = text
+    .replace(/^\s*(?:[\w.]+\s*=\s*)?(?=\[)/, '')
+    .replace(
+      /^\s*(?:[\w.]+\s*=\s*)?[a-zA-Z][\w.]*\(\s*(\[[^]*\])[^\]]*\)\s*;?\s*$/,
+      '$1'
+    )
+  const inBrackets = /^\s*\[([^]*)\]\s*;?\s*$/.exec(list)
+  if (inBrackets) {
     const inner = inBrackets[1]
     const lists = [...inner.matchAll(/[[(]([^[\]()]*)[\])]/g)].map(m => m[1])
     const rows = lists.length > 0 ? lists : inner.split(/;|\n/)
@@ -223,6 +247,20 @@ export function readTable(source: string): Table | null {
 }
 
 const AROUND = 6000
+
+/**
+ * Where `text` from findSource stands now, when others may have typed before
+ * it. Null when it is no longer there as it was.
+ */
+export function findSourceAgain(
+  doc: string,
+  from: number,
+  to: number,
+  text: string
+) {
+  const now = findSource(doc, from, to)
+  return now?.text === text ? now.from : null
+}
 
 /**
  * The text that holds the matrices to load: the selection, or the matrix that

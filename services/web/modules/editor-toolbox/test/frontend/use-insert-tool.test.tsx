@@ -125,6 +125,25 @@ describe('useInsertTool', function () {
     expect(view.state.doc.toString()).to.equal(MAIN)
   })
 
+  const places: [string, string, string][] = [
+    ['a comment', 'One % a re|mark\nTwo', 'One % a remark\nBLOCK\nTwo'],
+    ['a heading', '\\section{In|tro}\nTwo', '\\section{Intro}\nBLOCK\nTwo'],
+    ['inline math', 'So $a|+b$.\nTwo', 'So $a+b$\nBLOCK\n.\nTwo'],
+    ['display math', '\\[\n  a|+b\n\\]\nTwo', '\\[\n  a+b\n\\]\nBLOCK\nTwo'],
+    ['a percent sign', '50\\% of| it', '50\\% of\nBLOCK\n it'],
+    ['open braces', '{\\small|\nTwo}', '{\\small\nBLOCK\nTwo}'],
+  ]
+  for (const [name, before, after] of places) {
+    it(`does not break the text at ${name}`, function () {
+      const doc = before.replace('|', '')
+      setup({ doc, cursor: before.indexOf('|') })
+      ensureSyntaxTree(view.state, doc.length, 1000)
+      show()
+      insert('BLOCK')
+      expect(view.state.doc.toString()).to.equal(after)
+    })
+  }
+
   it('knows a chapter file without a preamble', function () {
     setup({ doc: '\\section{One}\n' })
     show()
@@ -166,22 +185,28 @@ describe('useInsertTool', function () {
     tile.remove()
   })
 
-  it('keeps blocks out of comments, figures and verbatim when requested', function () {
+  it('keeps blocks out of comments and verbatim when requested, and a figure out of a figure', function () {
     const doc =
       '\\documentclass{article}\n\\begin{document}\n% before after\n\\begin{figure}\n\\includegraphics{a}\n\\end{figure}\n\\begin{verbatim}\ncode\n\\end{verbatim}\n\\end{document}\n'
-    const cases: [string, string][] = [
+    const framed = '\\begin{figure}\nX\n\\end{figure}'
+    const cases: [string, string, string?][] = [
       ['after', '% before after\n\\qrcode{x}\n\\begin{figure}'],
-      ['\\includegraphics', '\\end{figure}\n\\qrcode{x}\n\\begin{verbatim}'],
+      ['\\includegraphics', '\\begin{figure}\n\\qrcode{x}\n\\includegraphics'],
+      [
+        '\\includegraphics',
+        `\\end{figure}\n${framed}\n\\begin{verbatim}`,
+        framed,
+      ],
       ['code', '\\end{verbatim}\n\\qrcode{x}\n\\end{document}'],
     ]
-    for (const [marker, expected] of cases) {
+    for (const [marker, expected, block = '\\qrcode{x}'] of cases) {
       const { unmount } = setup({
         doc,
         cursor: doc.indexOf(marker),
         avoidBlocks: true,
       })
       show()
-      insert('\\qrcode{x}', { packages: [{ name: 'qrcode' }] })
+      insert(block, { packages: [{ name: 'qrcode' }] })
       expect(view.state.doc.toString()).to.include(expected)
       expect(view.state.doc.toString()).to.include('\\usepackage{qrcode}\n')
       undo(view)

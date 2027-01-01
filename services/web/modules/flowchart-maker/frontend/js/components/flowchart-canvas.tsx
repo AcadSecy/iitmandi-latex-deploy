@@ -87,7 +87,8 @@ type Props = {
   onSelect: (selection: Selection) => void
   /** The shape or arrow whose label is being typed on the canvas */
   editing: string | null
-  onEdit: (id: string | null) => void
+  /** With null when it is done, and what the person went to, if anything */
+  onEdit: (id: string | null, next?: Element | null) => void
   onLabel: (id: string, label: string) => void
   onMove: (id: string, place: Point, byKeyboard: boolean) => void
   onConnect: (from: string, to: string, side: Side) => void
@@ -598,9 +599,9 @@ const FlowchartCanvas = forwardRef<CanvasHandle, Props>(
                 chart={chart}
                 routes={routes}
                 view={view}
-                onDone={label => {
+                onDone={(label, next) => {
                   if (label !== null) onLabel(editing, label)
-                  onEdit(null)
+                  onEdit(null, next)
                 }}
               />
             )}
@@ -774,7 +775,7 @@ function LabelEditor({
   routes: Map<string, Route>
   view: View
   /** With null when nothing should change */
-  onDone: (label: string | null) => void
+  onDone: (label: string | null, next?: Element | null) => void
 }) {
   const { t } = useTranslation()
   const shape = chart.shapes.find(shape => shape.id === id)
@@ -783,10 +784,10 @@ function LabelEditor({
   const [text, setText] = useState(shape?.label ?? arrow?.label ?? '')
   const ref = useRef<HTMLTextAreaElement>(null)
   const isDone = useRef(false)
-  const done = (label: string | null) => {
+  const done = (label: string | null, next?: Element | null) => {
     if (isDone.current) return
     isDone.current = true
-    onDone(label)
+    onDone(label, next)
   }
 
   useEffect(() => {
@@ -820,7 +821,7 @@ function LabelEditor({
         fontSize,
       }}
       onChange={event => setText(event.target.value)}
-      onBlur={() => done(text)}
+      onBlur={event => done(text, event.relatedTarget)}
       onKeyDown={event => {
         event.stopPropagation()
         if (

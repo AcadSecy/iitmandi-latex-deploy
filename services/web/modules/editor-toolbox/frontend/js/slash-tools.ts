@@ -20,6 +20,8 @@ export function offerInSlashMenu(id: string, tool: SlashTool) {
 addSlashActions(() =>
   [...order].flatMap(id => {
     const tool = tools.get(id)
-    return tool ? [{ ...tool, section: i18n.t('toolbox') }] : []
+    return tool
+      ? [{ ...tool, section: i18n.t('toolbox_draw_and_calculate') }]
+      : []
   })
 )

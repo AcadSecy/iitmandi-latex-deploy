@@ -16,6 +16,7 @@ import {
 } from '../../../insert-plot/frontend/js/block-insertion'
 import { PreambleNeeds, preambleChanges } from './preamble-needs'
 import { isToolOn, ToolName } from './tool-switch'
+import { afterMath, freePlace } from './free-place'
 import { offerInSlashMenu } from './slash-tools'
 
 /** What was in the editor when the dialog opened */
@@ -67,11 +68,15 @@ export function useInsertTool({
   const show = useCallback(() => {
     textBefore.current = view.state.doc
     const { from, to } = view.state.selection.main
+    const selection = view.state.sliceDoc(from, to)
+    // a matrix may go into math, and its dialog reads the one at the cursor
+    const place = tool === 'matrix-tools' ? to : freePlace(view.state, to)
+    if (place !== to) view.dispatch({ selection: { anchor: place } })
     setOpen({
       hasPreamble: hasPreamble(view.state.doc.toString()),
-      selection: view.state.sliceDoc(from, to),
+      selection,
     })
-  }, [view])
+  }, [tool, view])
 
   const close = useCallback(() => {
     setOpen(null)
@@ -87,9 +92,11 @@ export function useInsertTool({
   const insert = useCallback(
     (code: string, needs: PreambleNeeds = {}) => {
       const doc = view.state.doc.toString()
+      const { to } = view.state.selection.main
+      const inMath = afterMath(view.state, to) !== to
       const { changes, cursor } = blockInsertion(
         doc,
-        view.state.selection.main.to,
+        inMath ? to : freePlace(view.state, to),
         code,
         preambleChanges(doc, needs),
         avoidBlocks

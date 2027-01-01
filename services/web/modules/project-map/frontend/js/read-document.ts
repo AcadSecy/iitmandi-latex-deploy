@@ -2,6 +2,7 @@
 // what is in it and what refers to what.
 import {
   emptyDefinitions,
+  PART_ENVS,
   readDefinitions,
   scanLatex,
   type Definitions,
@@ -259,6 +260,8 @@ export async function readDocument(
     from: number
     path: string
   }[] = []
+  /** figures that only have the caption of a part so far */
+  const namedByPart = new Set<MapNode>()
   let inBody = false
   let documentClass = ''
   let title = ''
@@ -482,9 +485,13 @@ export async function readDocument(
       }
       case 'caption-of':
       case 'caption': {
-        let target = open.findLast(
+        const index = open.findLastIndex(
           item => item.node && item.kind !== 'theorem'
-        )?.node
+        )
+        let target = open[index]?.node
+        const ofPart = open
+          .slice(index + 1)
+          .some(({ env }) => PART_ENVS.has(env.replace(/\*$/, '')))
         if (!target && event.type === 'caption-of') {
           const kind = event.env === 'table' ? 'table' : 'figure'
           target = add(kind, {
@@ -505,6 +512,9 @@ export async function readDocument(
           target.hasCaption = true
           target.title = event.text
           target.number = floatNumber(target.kind + target.kindName)
+          if (ofPart) namedByPart.add(target)
+        } else if (target && !ofPart && namedByPart.delete(target)) {
+          target.title = event.text
         }
         break
       }

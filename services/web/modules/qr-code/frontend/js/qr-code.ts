@@ -53,7 +53,9 @@ function asciiLink(link: string) {
   )
 }
 
-const hasScheme = (link: string) => /^[a-z][a-z\d+.-]*:(?!\d)/i.test(link)
+// localhost:3000 has none, tel:98765 has one
+const hasScheme = (link: string) =>
+  /^(?:(?:tel|smsto|sms|geo):|[a-z][a-z\d+.-]*:(?!\d))/i.test(link)
 
 /** What the code holds: the text that a phone shows or opens */
 export function qrText({ kind, content, subject }: QrInput): string {
@@ -121,6 +123,10 @@ export function qrCode({
     '\\end{center}',
   ].join('\n')
 }
+
+/** Whether pdfLaTeX has no font for some of the letters, as in Hindi */
+export const needsOtherFont = (text: string) =>
+  /[^\u0000-\u017f\u2010-\u2026\u20ac]/.test(text)
 
 /** A link or an address in the selected text, to start with */
 export function fromSelection(selection: string): Partial<QrInput> {

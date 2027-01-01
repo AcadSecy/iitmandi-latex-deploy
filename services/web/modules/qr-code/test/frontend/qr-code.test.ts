@@ -24,6 +24,19 @@ const read = (code: string) =>
   code.replace(/\\(.)/g, (_, ch) => (ch === '?' ? '\n' : ch))
 
 describe('qrText', function () {
+  it('keeps telephone numbers and places', function () {
+    for (const link of [
+      'tel:+919876543210',
+      'tel:1905267',
+      'geo:31.77,76.98',
+    ]) {
+      expect(qrText(input('link', link))).to.equal(link)
+    }
+    expect(qrText(input('link', 'localhost:3000'))).to.equal(
+      'https://localhost:3000'
+    )
+  })
+
   it('keeps a link as it is, and adds https where nothing is said', function () {
     const link = 'http://example.org/~a/b%20c?x=1&y={2}#part_3'
     expect(qrText(input('link', ` ${link} `))).to.equal(link)

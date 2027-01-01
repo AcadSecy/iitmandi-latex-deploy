@@ -116,6 +116,10 @@ function ToolboxCommands() {
 
   const [dialogUsed, setDialogUsed] = useState(false)
   if (showDialog && !dialogUsed) setDialogUsed(true)
+  const closeFailed = useCallback(() => {
+    setShowDialog(false)
+    setDialogUsed(false)
+  }, [])
 
   return (
     <>
@@ -123,10 +127,7 @@ function ToolboxCommands() {
         <DialogGuard
           tool="editor-toolbox"
           title={t('toolbox')}
-          onClose={() => {
-            setShowDialog(false)
-            setDialogUsed(false)
-          }}
+          onClose={closeFailed}
         >
           <Suspense fallback={null}>
             <ToolboxDialog

@@ -88,7 +88,7 @@ describe('flowchart insertion', function () {
     expect(text).to.equal(`${figure.replace('¦', '')}\n${code(second)}\nBye.`)
   })
 
-  it('never splits a comment, \\begin{document}, a figure or verbatim', function () {
+  it('never splits a comment, \\begin{document} or verbatim, and stays in a figure', function () {
     const cases: [string, string][] = [
       [
         '\\documentclass{article}\n\\begin{document}\n% before ¦after\nBye.\n\\end{document}\n',
@@ -100,7 +100,7 @@ describe('flowchart insertion', function () {
       ],
       [
         '\\documentclass{article}\n\\begin{document}\n\\begin{figure}\n\\includegraphics{a}\n¦\n\\end{figure}\nBye.\n\\end{document}\n',
-        `\\end{figure}\n${code(second)}\nBye.`,
+        `\\includegraphics{a}\n${code(second)}\n`,
       ],
       [
         '\\documentclass{article}\n\\begin{document}\n\\begin{verbatim}\n¦text\n\\end{verbatim}\nBye.\n\\end{document}\n',

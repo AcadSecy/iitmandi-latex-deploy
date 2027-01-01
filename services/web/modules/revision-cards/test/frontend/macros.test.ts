@@ -50,6 +50,18 @@ describe('revision cards: macros of the project', function () {
     ])
   })
 
+  it('reads paired delimiters with a body', function () {
+    const macros = collectMacros(
+      '\\DeclarePairedDelimiterX\\inp[2]{\\langle}{\\rangle}{#1\\delimsize\\vert #2}'
+    )
+    expect(forPreview('\\inp*{x}{y}', macros)).to.deep.equal({
+      tex: '\\inp{x}{y}',
+      definitions: [
+        '\\newcommand{\\inp}[3][]{#1\\langle #2#1\\vert #3 #1\\rangle}',
+      ],
+    })
+  })
+
   it('fills in internal macros for the preview', function () {
     const macros = collectMacros(
       '\\newcommand{\\@h}{\\tfrac12}\\newcommand{\\half}{\\@h x}'

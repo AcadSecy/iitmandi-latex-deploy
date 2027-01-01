@@ -162,6 +162,11 @@ nine
     expect(kinds(map, 'figure')).to.have.length(1)
     expect(figure.images).to.deep.equal(['a', 'b.png'])
     expect(figure.labels).to.deep.equal(['f:a', 'f'])
+    // the name of the whole figure, not of its first part
+    expect([figure.number, figure.title]).to.deep.equal([
+      '1',
+      'Both sides of x_1, from',
+    ])
     expect(figure.mentions).to.equal(2)
     expect(kinds(map, 'table').map(n => [n.number, n.title])).to.deep.equal([
       ['1', 'Long'],

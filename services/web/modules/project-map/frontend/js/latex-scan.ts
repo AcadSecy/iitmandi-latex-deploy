@@ -89,6 +89,13 @@ export const EQUATION_ENVS = new Set([
   'IEEEeqnarray',
   'subequations',
 ])
+/** Parts of a figure or table, with captions of their own */
+export const PART_ENVS = new Set([
+  'subfigure',
+  'subtable',
+  'subcaptionblock',
+  'subcaptiongroup',
+])
 const LISTING_ENVS = new Set(['algorithm', 'algorithm2e', 'listing'])
 const OTHER_MATH_ENVS = new Set([
   'math',
@@ -802,7 +809,7 @@ export function scanLatex(source: string, definitions: Definitions) {
           if (kind === 'equation' && bare !== 'subequations') mathEnv = env
         } else {
           if (
-            /^(?:tabular|tabularx|tabulary|array|minipage|adjustbox|multicols|columns?|tblr|tabbing|spacing)$/.test(
+            /^(?:tabular|tabularx|tabulary|array|minipage|adjustbox|multicols|columns?|tblr|tabbing|spacing|subfigure|subtable|subcaptionblock)$/.test(
               bare
             )
           ) {
@@ -811,6 +818,9 @@ export function scanLatex(source: string, definitions: Definitions) {
             if (/^tabular[xy]$/.test(bare)) read.braced()
           }
           if (options != null) done()
+          if (PART_ENVS.has(bare)) {
+            push({ type: 'begin', env, kind, title: '', label: '', pos })
+          }
           const label = oneName(option(options, 'label'))
           if (label) push({ type: 'label', key: label, pos })
           if (OTHER_MATH_ENVS.has(bare) && !mathEnv) mathEnv = env
@@ -825,7 +835,10 @@ export function scanLatex(source: string, definitions: Definitions) {
         if (env === 'document') {
           push({ type: 'end-document', pos })
           if (at == null) break
-        } else if (envKind(env, definitions) !== 'none') {
+        } else if (
+          envKind(env, definitions) !== 'none' ||
+          PART_ENVS.has(env.replace(/\*$/, ''))
+        ) {
           push({ type: 'end', env, pos })
         }
         continue

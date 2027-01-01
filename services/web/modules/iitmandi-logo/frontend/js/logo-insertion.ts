@@ -73,8 +73,16 @@ export function logoInsertion(
   return [...changes, { from: at, to: at, insert }]
 }
 
-/** The end of the outermost block around `at` that can't hold the logo, or `at` */
-export function outsideBlocks(doc: string, from: number, at: number) {
+/**
+ * The end of the outermost block around `at` that can't hold the logo, or `at`.
+ * `holds` are names of environments that can hold what is inserted.
+ */
+export function outsideBlocks(
+  doc: string,
+  from: number,
+  at: number,
+  holds?: RegExp
+) {
   const pattern =
     /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
   pattern.lastIndex = from
@@ -149,7 +157,9 @@ export function outsideBlocks(doc: string, from: number, at: number) {
       open.push({
         start,
         closer: closer ?? token,
-        noLogo: command ? NO_LOGO.test(name) : token !== '{' || isArgument,
+        noLogo: command
+          ? NO_LOGO.test(name) && !holds?.test(name)
+          : token !== '{' || isArgument,
       })
       if (command && LITERAL.test(name)) {
         const end = doc.indexOf(closer, start)

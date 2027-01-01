@@ -20,7 +20,7 @@ export type Macro = {
 }
 
 const DEFINITION =
-  /\\(newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator|DeclarePairedDelimiter|NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand|DeclareDocumentCommand|newenvironment|renewenvironment|def|gdef|let)(?![a-zA-Z@])\s*(\*?)/g
+  /\\(newcommand|renewcommand|providecommand|DeclareRobustCommand|DeclareMathOperator|DeclarePairedDelimiterX?|NewDocumentCommand|RenewDocumentCommand|ProvideDocumentCommand|DeclareDocumentCommand|newenvironment|renewenvironment|def|gdef|let)(?![a-zA-Z@])\s*(\*?)/g
 
 function commandName(code: string, from: number) {
   const group = readGroup(code, from)
@@ -108,6 +108,25 @@ function readMacro(
           args: 2,
           optional: '',
           body: `#1${text(left)} #2 #1${text(right)}`,
+        })
+      : null
+  }
+  if (command === 'DeclarePairedDelimiterX') {
+    const count = readGroup(code, next, '[', ']')
+    const left = readGroup(code, count?.next ?? next)
+    const right = left && readGroup(code, left.next)
+    const body = right && readGroup(code, right.next)
+    // the first argument is the size of the brackets
+    const shifted = (group: { start: number; end: number }) =>
+      text(group)
+        .replace(/#(\d)/g, (_, n) => `#${Number(n) + 1}`)
+        .replace(/\\delimsize(?![a-zA-Z])/g, '#1')
+    return count && body
+      ? macro(name, body.next, {
+          type: 'delimiter',
+          args: (parseInt(text(count), 10) || 0) + 1,
+          optional: '',
+          body: `#1${shifted(left)} ${shifted(body)} #1${shifted(right)}`,
         })
       : null
   }

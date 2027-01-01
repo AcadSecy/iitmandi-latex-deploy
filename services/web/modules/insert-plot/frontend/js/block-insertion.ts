@@ -12,6 +12,10 @@ import {
 
 export type { TextChange }
 
+const LISTS = /^(?:itemize|enumerate|description)$/
+const LISTS_AND_FIGURES =
+  /^(?:itemize|enumerate|description|(?:wrap|sub)?(?:figure|table)\*?)$/
+
 /** Whether the text is a main file, with a preamble that packages can go in */
 export function hasPreamble(doc: string) {
   return readPageSetup(doc) !== null
@@ -42,9 +46,10 @@ export function packageChanges(
  * the `preamble` changes, and where the cursor goes afterwards (the end of
  * the block, in the changed text). In a main file a cursor in the preamble
  * or inside \begin{document} moves to the start of the document body, and a
- * cursor after \end{document} moves to just before it. When `avoidBlocks` is
- * set, a cursor inside a comment, literal text, figure or similar block moves
- * to just after it.
+ * cursor after \end{document} moves to just before it. In a comment it moves to
+ * the end of the line, so that the rest of the comment does not become text.
+ * When `avoidBlocks` is set, a cursor inside literal text or a similar block
+ * moves to just after it, and out of a figure when the block brings its own.
  */
 export function blockInsertion(
   doc: string,
@@ -67,12 +72,14 @@ export function blockInsertion(
     at = outsideBlocks(
       end === -1 ? doc : doc.slice(0, end),
       bodyStart === -1 ? 0 : doc.indexOf('}', bodyStart) + 1,
-      at
+      at,
+      block.includes('\\begin{figure}') ? LISTS : LISTS_AND_FIGURES
     )
   }
   const lineStart = doc.lastIndexOf('\n', at - 1) + 1
   const newline = doc.indexOf('\n', at)
   const lineEnd = newline === -1 ? doc.length : newline
+  if (/^(?:[^\\%]|\\.)*%/.test(doc.slice(lineStart, at))) at = lineEnd
   const textBefore = doc.slice(lineStart, at).trim() !== ''
   const textAfter = doc.slice(at, lineEnd).trim() !== ''
   const insert =
