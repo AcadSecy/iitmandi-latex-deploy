@@ -1,0 +1,294 @@
+.box-maker-dialog {
+  --bs-modal-width: min(1060px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body,
+    .modal-footer {
+      padding: var(--spacing-05) !important;
+    }
+  }
+}
+
+.box-maker-body {
+  outline: none;
+}
+
+.box-maker {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--spacing-07);
+  align-items: start;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  p {
+    margin: 0;
+  }
+
+  .form-label {
+    color: var(--content-secondary-themed);
+  }
+
+  .form-group,
+  .mb-3 {
+    margin-bottom: 0 !important;
+  }
+
+  .form-control {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+
+    &::placeholder {
+      color: var(--input-placeholder-content);
+    }
+  }
+
+  pre {
+    margin: var(--spacing-03) 0;
+    padding: var(--spacing-04);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @media (width <= 767px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.box-maker-shelves,
+.box-maker-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-06);
+  min-width: 0;
+}
+
+.box-maker-side {
+  gap: var(--spacing-05);
+
+  @media (width >= 768px) {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.box-maker-shelf {
+  min-width: 0;
+
+  legend {
+    margin-bottom: var(--spacing-03);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+  }
+
+  > div {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--spacing-04);
+
+    @media (width <= 767px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--spacing-03);
+    }
+  }
+
+  label {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-medium);
+    background-color: var(--bg-secondary-themed);
+    cursor: pointer;
+    transition: border-color 0.12s ease-out;
+
+    &:hover {
+      border-color: var(--border-primary-themed);
+    }
+
+    &[data-selected='true'] {
+      border-color: var(--bg-accent-01);
+      box-shadow: 0 0 0 2px var(--bg-accent-01);
+      font-weight: 600;
+    }
+
+    &:focus-within:has(:focus-visible) {
+      outline: 2px solid var(--border-active-themed);
+      outline-offset: 3px;
+    }
+
+    span {
+      padding: var(--spacing-02) var(--spacing-04) var(--spacing-03);
+      font-size: var(--font-size-02);
+    }
+  }
+
+  input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+// The pictures and the preview are paper, the same in both themes
+.box-maker-sheet {
+  fill: var(--white);
+}
+
+.box-maker-words {
+  fill: var(--neutral-30);
+}
+
+.box-maker-end-square {
+  fill: none;
+  stroke: var(--neutral-90);
+}
+
+.box-maker-book-word {
+  fill: var(--neutral-90);
+  font-family: 'Latin Modern Roman', 'Computer Modern', Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+
+  &[data-style='remark'],
+  &[data-style='proof'] {
+    font-style: italic;
+    font-weight: 400;
+  }
+}
+
+.box-maker-bar-word {
+  fill: var(--white);
+  font-family: Georgia, serif;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.box-maker-slide-word {
+  font-size: 11px;
+}
+
+.box-maker-paper {
+  min-height: 8.5rem;
+  max-height: 20rem;
+  padding: var(--spacing-06);
+  overflow: auto;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--white);
+  color: var(--neutral-90);
+  font-family: 'Latin Modern Roman', 'Computer Modern', Georgia, serif;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+
+  mjx-container {
+    margin: 0 !important;
+  }
+}
+
+.box-maker-italic {
+  font-style: italic;
+}
+
+.box-maker-placeholder {
+  color: var(--neutral-40);
+}
+
+.box-maker-paragraph {
+  display: block;
+  height: 0.5em;
+}
+
+.box-maker-square {
+  float: right;
+}
+
+.box-maker-colour {
+  overflow: hidden;
+  border: 1.5px solid;
+  border-radius: 5px;
+
+  > div {
+    padding: 8px 14px;
+  }
+
+  > :first-child {
+    padding: 3px 14px;
+    color: var(--white);
+    font-weight: 700;
+  }
+}
+
+.box-maker-slide {
+  font-family: var(--bs-body-font-family), sans-serif;
+
+  > :first-child {
+    margin-bottom: 4px;
+    font-size: 1.15em;
+  }
+}
+
+.box-maker-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--spacing-04);
+  border: 1px solid var(--border-primary-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+
+  &:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+  }
+
+  option {
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  // smaller text makes a phone zoom in
+  @media (pointer: coarse) {
+    font-size: 16px;
+  }
+}
+
+.box-maker-quiet {
+  color: var(--content-secondary-themed);
+}
+
+.box-maker-note {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--border-active-themed);
+
+  &[data-problem='true'] {
+    border-color: var(--content-warning-themed);
+  }
+}
+
+.box-maker-latex {
+  summary {
+    min-height: 32px;
+    padding: var(--spacing-02) 0;
+    cursor: pointer;
+  }
+}
