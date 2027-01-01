@@ -136,6 +136,9 @@ describe('another language: the lines for it', function () {
       '\\usepackage[russian,english]{babel}',
       '\\DeclareFontFamilySubstitution{T2A}{lmr}{cmr}',
     ])
+    expect(
+      plan(main('\\usepackage{newtxtext}\n'), 'greek').lines.at(-1)
+    ).to.equal('\\AtBeginDocument{\\DeclareTextSymbol{\\textnu}{LGR}{110}}')
     expect(plan(main(), 'greek', 'xelatex').lines[1]).to.match(
       /^\\babelfont\[greek\]\{rm\}\[.*\]\{cmunrm\}$/
     )
@@ -256,7 +259,12 @@ describe('another language: reading a preamble', function () {
     const list = '\n  12pt, % large\n  oneside,\n  a4paper % paper\n'
     expect(
       changeList(list, option => option === 'oneside', ['twoside'])
-    ).to.equal('\n  12pt, % large\n  \n  a4paper,twoside % paper\n')
+    ).to.equal('\n  12pt, % large\n  a4paper,twoside % paper\n')
+    // LaTeX stops at an empty line in an option list
+    const drop = (option: string) => option === 'b'
+    expect(changeList('\n  a,\n  b\n', drop, [])).to.equal('\n  a\n')
+    expect(changeList('\n  a,\n  b,\n', drop, [])).to.equal('\n  a,\n')
+    expect(changeList('\n  b,\n  a\n', drop, [])).to.equal('\n  a\n')
     expect(changeList('a,b', option => option === 'b', [])).to.equal('a')
     expect(changeList('a', option => option === 'a', ['c'])).to.equal('c')
     expect(changeList('a={1,2}, b', () => false, ['c'])).to.equal(

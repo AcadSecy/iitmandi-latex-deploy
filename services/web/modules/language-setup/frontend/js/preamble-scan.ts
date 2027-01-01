@@ -227,6 +227,8 @@ export function changeList(
       list = splice(list, previous === null ? from : from - space, to, '')
       if (previous !== null) list = splice(list, previous, previous + 1, '')
     }
+    // LaTeX stops at an empty line in an option list
+    list = list.replace(/\n[^\S\n]*(?=\n)/g, '')
   }
   if (add.length === 0) return list
   const separator = /, /.test(list) && !list.includes('\n') ? ', ' : ','

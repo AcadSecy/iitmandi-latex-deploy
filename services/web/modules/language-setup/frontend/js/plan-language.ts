@@ -443,6 +443,10 @@ function planEuropean(
       substitute(FAMILIES[family], 'cmr')
     }
     if (letters && missing && isSans) substitute('lmss', 'cmss')
+    if (id === 'greek' && missing && loadOf(all, 'newtxtext', 'newtx')) {
+      // newtxtext takes the name of the letter nu for a command of its own
+      after.push('\\AtBeginDocument{\\DeclareTextSymbol{\\textnu}{LGR}{110}}')
+    }
     if (
       !letters &&
       encodings.length === 0 &&
