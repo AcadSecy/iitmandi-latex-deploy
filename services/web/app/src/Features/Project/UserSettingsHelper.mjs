@@ -1,4 +1,5 @@
 const SYSTEM_THEME_USER_CUTOFF_DATE = new Date(Date.UTC(2026, 2, 2, 12, 0, 0)) // 12pm GMT on March 2, 2026
+const DEFAULT_EDITOR_THEME = 'textmate'
 
 function getOverallTheme(user) {
   if (user.ace.overallTheme != null) {
@@ -46,10 +47,21 @@ function getInitialTheme(overallThemeSetting) {
   }
 }
 
+// Accounts start with the white code theme, and choosing Dark did not always
+// change it, so with Dark the stored default does not count as a choice. The
+// settings window saves a choice of it in Dark as the dark theme too, see
+// useUserWideSettings.
+function getEditorTheme(user) {
+  const { theme, darkTheme } = user.ace
+  return theme === DEFAULT_EDITOR_THEME && getOverallTheme(user) === ''
+    ? darkTheme || theme
+    : theme
+}
+
 async function buildUserSettings(_req, _res, user) {
   return {
     mode: user.ace.mode,
-    editorTheme: user.ace.theme,
+    editorTheme: getEditorTheme(user),
     editorLightTheme: user.ace.lightTheme,
     editorDarkTheme: user.ace.darkTheme,
     fontSize: user.ace.fontSize,

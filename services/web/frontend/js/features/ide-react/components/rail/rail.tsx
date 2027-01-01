@@ -1,4 +1,6 @@
 import { FC, RefObject, useCallback, useEffect, useMemo } from 'react'
+import { ErrorBoundary } from 'react-error-boundary'
+import { captureException } from '@/infrastructure/error-reporter'
 import { useTranslation } from 'react-i18next'
 import { Nav, TabContainer } from 'react-bootstrap'
 import { MobilePane, useLayoutContext } from '@/shared/context/layout-context'
@@ -322,7 +324,17 @@ export const RailLayout = ({ mobilePane }: { mobilePane?: MobilePane }) => {
       {!focusMode &&
         moduleRailPopovers
           .filter(shouldIncludeElement)
-          .map(({ key, Component, ref }) => <Component key={key} ref={ref} />)}
+          .map(({ key, Component, ref }) => (
+            <ErrorBoundary
+              key={key}
+              fallback={null}
+              onError={error => {
+                captureException(error, { tags: { handler: key } })
+              }}
+            >
+              <Component ref={ref} />
+            </ErrorBoundary>
+          ))}
       <RailPanel
         isReviewPanelOpen={isReviewPanelOpen}
         isHistoryView={isHistoryView}

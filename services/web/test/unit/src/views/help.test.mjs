@@ -127,10 +127,44 @@ describe('sharing help', () => {
   it('explains where the friend accepts an invitation when email is off', () => {
     const withEmailOff = renderHelp({}, { emailEnabled: false })
     expect(withEmailOff).toContain('refresh their project list')
-    expect(withEmailOff).toContain('<strong>Join project</strong>')
+    expect(withEmailOff).toContain('<strong>Join Project</strong>')
+    expect(withEmailOff).toContain('id="faq-invitation-missing"')
     expect(renderHelp({}, { emailEnabled: true })).not.toContain(
       'refresh their project list'
     )
+  })
+})
+
+describe('help on what leaves the site', () => {
+  it('says that Report a problem opens an email app only when the site sends no email', () => {
+    const settings = {
+      nav: {
+        left_footer: [{ text: 'report_a_problem', url: '/report-problem' }],
+        right_footer: [],
+        header_extras: [],
+      },
+    }
+    const button = '<strong>Open in email app</strong>'
+    expect(renderHelp(settings, { emailEnabled: false })).toContain(button)
+    expect(renderHelp(settings, { emailEnabled: true })).not.toContain(button)
+  })
+
+  it('names Ask AI as an outside service only when it is one', () => {
+    const text = 'sends your text to an outside service only if'
+    expect(
+      renderHelp({ askAi: { url: 'https://ask.example.com/?q=' } })
+    ).toContain(text)
+    expect(renderHelp({ askAi: { managed: { mode: 'local' } } })).not.toContain(
+      text
+    )
+    expect(renderHelp({})).not.toContain(text)
+  })
+
+  it('says how long sign-in records are kept only when they are removed', () => {
+    expect(renderHelp({ retention: { auditLogDays: 90 } })).toContain(
+      'for 90 days'
+    )
+    expect(renderHelp({})).not.toContain('It keeps a record of sign-ins')
   })
 })
 
@@ -154,9 +188,6 @@ describe('import help', () => {
 
   it('lists the import instructions and compile checks in reading order', () => {
     const html = renderHelp({})
-    const links = html.matchAll(
-      /href="#(existing-work|import|import-check|mendeley)"/g
-    )
     const importSections = [
       'existing-work',
       'import',
@@ -164,10 +195,12 @@ describe('import help', () => {
       'mendeley',
     ]
     // The page has a wide and a narrow table of contents.
-    expect(Array.from(links, ([, id]) => id)).toEqual([
-      ...importSections,
-      ...importSections,
-    ])
+    const links = cheerio
+      .load(html)('.help-contents a')
+      .get()
+      .map(link => link.attribs.href.slice(1))
+      .filter(id => importSections.includes(id))
+    expect(links).toEqual([...importSections, ...importSections])
     expect(html).toContain('id="import-check"')
   })
 })

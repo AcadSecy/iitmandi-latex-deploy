@@ -1,0 +1,657 @@
+.flowchart-dialog {
+  --bs-modal-width: min(1240px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body {
+      padding: var(--spacing-04);
+    }
+
+    .modal-footer {
+      padding: var(--spacing-04) !important;
+    }
+  }
+}
+
+.flowchart-maker {
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+}
+
+.flowchart-notice {
+  margin-bottom: var(--spacing-04);
+}
+
+.flowchart-quiet {
+  color: var(--content-secondary-themed);
+}
+
+.flowchart-problem {
+  color: var(--content-danger-themed);
+  margin: var(--spacing-03) 0 0;
+}
+
+.flowchart-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-03) var(--spacing-05);
+  margin-bottom: var(--spacing-04);
+}
+
+.flowchart-palette {
+  display: flex;
+  gap: var(--spacing-02);
+
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-01);
+    min-width: 78px;
+    height: 58px;
+    padding: var(--spacing-03) var(--spacing-02) var(--spacing-01);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    line-height: 1.2;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    transition:
+      background-color 0.12s,
+      transform 0.12s;
+
+    &:hover:not(:disabled) {
+      background-color: var(--bg-secondary-themed);
+      border-color: var(--border-hover-themed);
+      transform: translateY(-1px);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    svg {
+      flex-shrink: 0;
+      margin: auto;
+    }
+  }
+}
+
+@media (width <= 575px) {
+  .flowchart-palette {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    width: 100%;
+
+    button {
+      min-width: 0;
+      height: 66px;
+      padding: var(--spacing-02) 1px;
+      font-size: 11px;
+    }
+  }
+}
+
+.flowchart-note-icon {
+  margin: auto;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.flowchart-ghost {
+  position: fixed;
+  z-index: 2000;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.85;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 30%));
+
+  .flowchart-note-icon {
+    font-size: 32px;
+  }
+}
+
+.flowchart-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-01);
+}
+
+.flowchart-tools-label {
+  color: var(--content-secondary-themed);
+  margin-right: var(--spacing-02);
+}
+
+.flowchart-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 var(--spacing-04);
+  background-color: var(--border-divider-themed);
+}
+
+.flowchart-tool,
+.flowchart-zoom button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: none;
+  color: var(--content-primary-themed);
+
+  &:hover:not(:disabled) {
+    background-color: var(--bg-tertiary-themed);
+  }
+
+  &:disabled {
+    color: var(--content-disabled-themed);
+  }
+}
+
+.flowchart-maker button:focus-visible,
+.flowchart-canvas:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
+.flowchart-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 272px;
+  gap: var(--spacing-05);
+  height: clamp(400px, calc(100vh - 330px), 640px);
+
+  @media (width <= 991px) {
+    display: block;
+    height: auto;
+  }
+}
+
+.flowchart-canvas {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  background-color: var(--bg-secondary-themed);
+  background-image: radial-gradient(
+    circle at center,
+    color-mix(in srgb, var(--content-secondary-themed) 32%, transparent) 1.1px,
+    transparent 1.4px
+  );
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+
+  @media (width <= 991px) {
+    height: min(56vh, 480px);
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.flowchart-canvas-empty {
+  overflow-y: auto;
+  touch-action: auto;
+  cursor: default !important;
+}
+
+.flowchart-drawing {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.flowchart-shape {
+  cursor: move;
+  outline: none;
+
+  .flowchart-halo {
+    fill: none;
+    stroke: transparent;
+  }
+
+  &:hover .flowchart-halo {
+    stroke: var(--border-hover-themed);
+    opacity: 0.35;
+  }
+
+  &.is-selected .flowchart-halo {
+    stroke: var(--link-ui-themed);
+    opacity: 0.6;
+  }
+
+  &:focus-visible .flowchart-halo {
+    stroke: var(--focus-ring-color);
+    opacity: 1;
+  }
+
+  &.is-target .flowchart-halo {
+    stroke: var(--link-ui-themed);
+    opacity: 1;
+  }
+
+  &.is-invalid .flowchart-halo {
+    stroke: var(--content-danger-themed);
+    opacity: 0.8;
+  }
+}
+
+.flowchart-line {
+  fill: none;
+  stroke: var(--content-primary-themed);
+  stroke-width: 1.2;
+  stroke-linejoin: miter;
+}
+
+.flowchart-tip {
+  fill: var(--content-primary-themed);
+}
+
+.flowchart-arrow {
+  cursor: pointer;
+  outline: none;
+
+  .flowchart-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-linejoin: round;
+  }
+
+  &:hover .flowchart-line {
+    stroke-width: 2;
+  }
+
+  &.is-selected,
+  &:focus-visible {
+    .flowchart-line {
+      stroke: var(--link-ui-themed);
+      stroke-width: 2.4;
+    }
+
+    .flowchart-tip {
+      fill: var(--link-ui-themed);
+    }
+  }
+
+  &:focus-visible .flowchart-hit {
+    stroke: var(--focus-ring-color);
+    opacity: 0.25;
+  }
+
+  &.is-invalid .flowchart-line {
+    stroke: var(--content-danger-themed);
+  }
+}
+
+.flowchart-link {
+  pointer-events: none;
+
+  .flowchart-line {
+    stroke: var(--link-ui-themed);
+    stroke-width: 2;
+  }
+
+  .flowchart-tip {
+    fill: var(--link-ui-themed);
+  }
+}
+
+.flowchart-guide {
+  fill: none;
+  stroke: var(--link-ui-themed);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  opacity: 0.8;
+}
+
+.flowchart-handle {
+  cursor: crosshair;
+
+  .flowchart-handle-dot {
+    fill: var(--bg-primary-themed);
+    stroke: var(--link-ui-themed);
+  }
+
+  .flowchart-handle-plus {
+    stroke: var(--link-ui-themed);
+  }
+
+  &:hover {
+    .flowchart-handle-dot {
+      fill: var(--link-ui-themed);
+    }
+
+    .flowchart-handle-plus {
+      stroke: var(--bg-primary-themed);
+    }
+  }
+}
+
+.flowchart-labels {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+// like the printed text: a book face, 9 points on a line of 11
+.flowchart-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: var(--content-primary);
+  font-family:
+    'Latin Modern Roman', 'CMU Serif', 'Times New Roman', Times, serif;
+  font-size: 13.5px;
+  line-height: 15.5px;
+  font-weight: 400;
+  text-align: center;
+  white-space: pre;
+
+  // the lines are broken as TeX will break them, never inside a formula
+  mjx-container,
+  mjx-break {
+    white-space: nowrap !important;
+  }
+}
+
+.flowchart-label-outside {
+  color: var(--content-primary-themed);
+}
+
+.flowchart-editor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  padding: 3px 6px;
+  border: 2px solid var(--bg-accent-01);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-family:
+    'Latin Modern Roman', 'CMU Serif', 'Times New Roman', Times, serif;
+  line-height: 1.2;
+  text-align: center;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+
+  @media (pointer: coarse) {
+    font-size: 16px !important;
+  }
+}
+
+.flowchart-zoom {
+  position: absolute;
+  right: var(--spacing-03);
+  bottom: var(--spacing-03);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  cursor: default;
+}
+
+.flowchart-zoom-value {
+  min-width: 42px;
+  text-align: center;
+  font-size: var(--font-size-01);
+  font-variant-numeric: tabular-nums;
+  color: var(--content-secondary-themed);
+}
+
+.flowchart-starters {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: var(--spacing-05);
+  gap: var(--spacing-05);
+}
+
+.flowchart-starters-title {
+  margin: 0;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-03);
+  text-align: center;
+}
+
+.flowchart-starters-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--spacing-04);
+  width: 100%;
+  max-width: 880px;
+}
+
+.flowchart-starter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-03);
+  padding: var(--spacing-04) var(--spacing-02) var(--spacing-03);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-weight: 600;
+  transition:
+    border-color 0.12s,
+    transform 0.12s;
+
+  &:hover {
+    border-color: var(--bg-accent-01);
+    transform: translateY(-2px);
+  }
+}
+
+.flowchart-picture {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.flowchart-side {
+  overflow-y: auto;
+  padding-right: var(--spacing-01);
+
+  @media (width <= 991px) {
+    margin-top: var(--spacing-05);
+    overflow: visible;
+  }
+
+  .form-group {
+    margin-bottom: var(--spacing-04);
+  }
+
+  .form-label {
+    margin-bottom: var(--spacing-01);
+  }
+
+  .form-control {
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+  }
+}
+
+.flowchart-panel {
+  margin-bottom: var(--spacing-05);
+}
+
+.flowchart-panel-title {
+  margin: 0 0 var(--spacing-03);
+  font-size: var(--font-size-03);
+  font-weight: 600;
+  line-height: var(--line-height-03);
+}
+
+.flowchart-panel-subtitle {
+  margin-bottom: var(--spacing-04);
+  color: var(--content-secondary-themed);
+  overflow-wrap: anywhere;
+}
+
+.flowchart-figure {
+  margin-bottom: 0;
+  padding-top: var(--spacing-04);
+  border-top: 1px solid var(--border-divider-themed);
+
+  .form-check {
+    margin-bottom: var(--spacing-03);
+  }
+
+  .form-group:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.flowchart-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--spacing-04);
+}
+
+.flowchart-connect {
+  display: flex;
+  gap: var(--spacing-02);
+
+  .form-select {
+    min-width: 0;
+  }
+}
+
+.flowchart-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-01);
+  margin-bottom: var(--spacing-04);
+
+  .form-label {
+    width: 100%;
+    margin: 0;
+    color: var(--content-secondary-themed);
+  }
+}
+
+.flowchart-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border: 2px solid transparent;
+  border-radius: var(--border-radius-base);
+  cursor: pointer;
+
+  span {
+    width: 26px;
+    height: 26px;
+    border: 2px solid;
+    border-radius: var(--border-radius-base);
+  }
+
+  &:hover {
+    background-color: var(--bg-tertiary-themed);
+  }
+
+  &.is-chosen {
+    border-color: var(--bg-accent-01);
+  }
+
+  &:focus-within:has(:focus-visible) {
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 1px;
+  }
+}
+
+.flowchart-chips {
+  display: flex;
+  gap: var(--spacing-02);
+  margin: calc(-1 * var(--spacing-02)) 0 var(--spacing-04);
+}
+
+.flowchart-chip {
+  min-width: 56px;
+  min-height: 32px;
+  padding: 0 var(--spacing-04);
+  border: 1px solid var(--border-primary-themed);
+  border-radius: var(--border-radius-full);
+  background: none;
+  color: var(--content-primary-themed);
+
+  &:hover {
+    background-color: var(--bg-tertiary-themed);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--bg-accent-01);
+    background-color: var(--bg-accent-01);
+    color: var(--content-primary-dark);
+  }
+}
+
+.flowchart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-02);
+  margin-top: var(--spacing-04);
+}
+
+.flowchart-hints {
+  margin: 0 0 var(--spacing-05);
+  padding: 0;
+  list-style: none;
+  color: var(--content-secondary-themed);
+
+  li + li {
+    margin-top: var(--spacing-03);
+  }
+}
+
+.flowchart-code {
+  margin-top: var(--spacing-04);
+
+  summary {
+    min-height: 32px;
+    color: var(--content-secondary-themed);
+    cursor: pointer;
+  }
+
+  pre {
+    max-height: 14rem;
+    margin: 0;
+    padding: var(--spacing-04);
+    overflow: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+  }
+}
+
+.flowchart-confirm {
+  margin-right: auto;
+}

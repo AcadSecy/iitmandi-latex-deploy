@@ -85,6 +85,70 @@ describe('<EditorThemeSetting />', function () {
     })
   })
 
+  describe('choosing the default theme', function () {
+    const setup = (
+      settings: { overallTheme: '' | 'light-' } & Partial<
+        Record<'editorTheme' | 'editorDarkTheme', string>
+      >
+    ) => {
+      window.metaAttributesCache.set('ol-editorThemes', [
+        { name: 'textmate', dark: false },
+        { name: 'overleaf_dark', dark: true },
+        { name: 'monokai', dark: true },
+      ])
+      fetchMock.post('express:/user/settings', { status: 200 })
+      render(
+        <EditorProviders userSettings={settings}>
+          <SettingsModalProvider>
+            <EditorThemeSetting />
+          </SettingsModalProvider>
+        </EditorProviders>
+      )
+    }
+    const choose = (theme: string) =>
+      userEvent.selectOptions(screen.getByLabelText('Editor theme'), [theme])
+    const saved = () =>
+      fetchMock.callHistory
+        .calls('/user/settings')
+        .map(call => JSON.parse(String(call.options.body)))
+
+    it('is remembered in Dark, where the stored default counts for nothing', async function () {
+      setup({
+        overallTheme: '',
+        editorTheme: 'overleaf_dark',
+        editorDarkTheme: 'overleaf_dark',
+      })
+      await choose('textmate')
+      expect(saved()).to.deep.equal([
+        { editorTheme: 'textmate' },
+        { editorDarkTheme: 'textmate' },
+      ])
+    })
+
+    it('is taken back by the next choice in Dark', async function () {
+      setup({
+        overallTheme: '',
+        editorTheme: 'textmate',
+        editorDarkTheme: 'textmate',
+      })
+      await choose('monokai')
+      expect(saved()).to.deep.equal([
+        { editorTheme: 'monokai' },
+        { editorDarkTheme: 'monokai' },
+      ])
+    })
+
+    it('leaves the dark theme alone in Light and for other themes', async function () {
+      setup({
+        overallTheme: 'light-',
+        editorTheme: 'monokai',
+        editorDarkTheme: 'overleaf_dark',
+      })
+      await choose('textmate')
+      expect(saved()).to.deep.equal([{ editorTheme: 'textmate' }])
+    })
+  })
+
   describe('with system theme', function () {
     beforeEach(function () {
       render(

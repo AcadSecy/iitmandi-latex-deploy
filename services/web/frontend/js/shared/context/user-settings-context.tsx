@@ -10,15 +10,18 @@ import {
 import { UserSettings } from '../../../../types/user-settings'
 import getMeta from '@/utils/meta'
 
+/** The code theme that every account starts with */
+export const DEFAULT_EDITOR_THEME = 'textmate'
+
 export const defaultSettings: UserSettings = {
   pdfViewer: 'pdfjs',
   autoComplete: true,
   autoPairDelimiters: true,
   syntaxValidation: false,
   previewTabs: false,
-  editorTheme: 'textmate',
+  editorTheme: DEFAULT_EDITOR_THEME,
   editorDarkTheme: 'overleaf_dark',
-  editorLightTheme: 'textmate',
+  editorLightTheme: DEFAULT_EDITOR_THEME,
   overallTheme: '',
   mode: 'default',
   fontSize: 12,

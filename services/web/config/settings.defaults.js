@@ -1224,6 +1224,26 @@ module.exports = {
         __dirname,
         '../modules/handwriting-input/frontend/js/components/handwriting-controller.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/flowchart-maker/frontend/js/components/flowchart-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/circuit-maker/frontend/js/components/circuit-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/gantt-chart/frontend/js/components/gantt-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/qr-code/frontend/js/components/qr-code-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/matrix-tools/frontend/js/components/matrix-tools-controller.tsx'
+      ),
     ],
     pdfLogEntryHeaderActionComponents: [
       Path.resolve(
@@ -1311,6 +1331,22 @@ module.exports = {
         __dirname,
         '../modules/selected-word-count/frontend/components/selected-word-count-controller.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/revision-cards/frontend/js/components/revision-cards-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/project-map/frontend/js/components/project-map-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/latex-practice/frontend/js/components/latex-practice-controller.tsx'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/editor-toolbox/frontend/js/components/toolbox-commands.tsx'
+      ),
     ],
     mainEditorLayoutPanels: [],
     pythonRunner: [
@@ -1393,6 +1429,10 @@ module.exports = {
       Path.resolve(
         __dirname,
         '../modules/commutative-diagram/frontend/js/insert-menu-sections.ts'
+      ),
+      Path.resolve(
+        __dirname,
+        '../modules/editor-toolbox/frontend/js/insert-menu-sections.ts'
       ),
       Path.resolve(
         __dirname,
@@ -1526,8 +1566,17 @@ module.exports = {
         __dirname,
         '../modules/project-inspection/frontend/js/project-inspection-rail-entry.tsx'
       ),
+      Path.resolve(
+        __dirname,
+        '../modules/editor-toolbox/frontend/js/toolbox-rail-entry.tsx'
+      ),
     ],
-    railPopovers: [],
+    railPopovers: [
+      Path.resolve(
+        __dirname,
+        '../modules/editor-toolbox/frontend/js/toolbox-rail-popover.ts'
+      ),
+    ],
     railActions: [],
     railModals: [],
   },
@@ -1546,6 +1595,15 @@ module.exports = {
     'commutative-diagram',
     'tidy-indentation',
     'my-snippets',
+    'editor-toolbox',
+    'flowchart-maker',
+    'circuit-maker',
+    'gantt-chart',
+    'qr-code',
+    'matrix-tools',
+    'revision-cards',
+    'project-map',
+    'latex-practice',
     'track-changes',
     'authentication/ldap',
     'authentication/saml',
@@ -1603,6 +1661,12 @@ module.exports = {
   // The visual editor of .bib files, and finding a symbol by drawing it
   enableBibEditor: process.env.BIB_EDITOR_ENABLED === 'true',
   enableSymbolRecognition: process.env.SYMBOL_RECOGNITION_ENABLED === 'true',
+  // Names of tools to leave out of the editor, such as circuit-maker; the list
+  // is in modules/editor-toolbox/frontend/js/tool-switch.ts
+  editorToolsOff: (process.env.EDITOR_TOOLS_OFF || '')
+    .split(',')
+    .map(name => name.trim())
+    .filter(Boolean),
   enableProfilePhoto: process.env.PROFILE_PHOTO_ENABLED !== 'false',
   enablePandocConversions: ['true', 'export'].includes(
     process.env.ENABLE_PANDOC_CONVERSIONS

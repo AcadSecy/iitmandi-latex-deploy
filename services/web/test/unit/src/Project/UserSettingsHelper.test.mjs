@@ -57,6 +57,68 @@ describe('UserSettingsHelper', function () {
     })
   })
 
+  describe('editor theme', function () {
+    const newAccount = new Date('2026-12-01T00:00:00Z')
+
+    async function editorTheme(ctx, ace, signUpDate = newAccount) {
+      const settings = await ctx.UserSettingsHelper.buildUserSettings(
+        ctx.req,
+        ctx.res,
+        { ace: { darkTheme: 'overleaf_dark', ...ace }, signUpDate }
+      )
+      return settings.editorTheme
+    }
+
+    it('should not leave the code white with Dark when nobody chose that', async function (ctx) {
+      const theme = await editorTheme(ctx, {
+        overallTheme: '',
+        theme: 'textmate',
+      })
+      expect(theme).toBe('overleaf_dark')
+    })
+
+    it('should keep the code white with Dark for somebody who chose that', async function (ctx) {
+      const theme = await editorTheme(ctx, {
+        overallTheme: '',
+        theme: 'textmate',
+        darkTheme: 'textmate',
+      })
+      expect(theme).toBe('textmate')
+    })
+
+    it('should keep another theme with Dark, light or dark', async function (ctx) {
+      for (const theme of ['eclipse', 'monokai']) {
+        expect(await editorTheme(ctx, { overallTheme: '', theme })).toBe(theme)
+      }
+    })
+
+    it('should keep the default theme with Light and with System', async function (ctx) {
+      for (const overallTheme of ['light-', 'system', undefined]) {
+        expect(
+          await editorTheme(ctx, { overallTheme, theme: 'textmate' })
+        ).toBe('textmate')
+      }
+    })
+
+    it('should count an old account without an overall theme as Dark', async function (ctx) {
+      const theme = await editorTheme(
+        ctx,
+        { theme: 'textmate' },
+        new Date('2022-01-01')
+      )
+      expect(theme).toBe('overleaf_dark')
+    })
+
+    it('should not lose the theme when no dark theme is stored', async function (ctx) {
+      const theme = await editorTheme(ctx, {
+        overallTheme: '',
+        theme: 'textmate',
+        darkTheme: undefined,
+      })
+      expect(theme).toBe('textmate')
+    })
+  })
+
   describe('editor settings', function () {
     const settings = ['compileOnOpen', 'lineNumbers', 'lineWrapping']
 

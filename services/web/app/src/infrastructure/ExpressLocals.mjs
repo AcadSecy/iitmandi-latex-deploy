@@ -446,6 +446,7 @@ export default async function (webRouter, privateApiRouter, publicApiRouter) {
       enableProjectInspection: !!Settings.projectInspection?.enable,
       enableBibEditor: Boolean(Settings.enableBibEditor),
       enableSymbolRecognition: Boolean(Settings.enableSymbolRecognition),
+      editorToolsOff: Settings.editorToolsOff,
       mixpanelLabsToken:
         Settings.labs?.enable && Settings.analytics?.mixpanel?.labsToken,
     }

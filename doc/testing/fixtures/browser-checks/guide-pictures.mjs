@@ -32,7 +32,7 @@ export const GUIDE_PICTURES = [
     height: 299,
     setting: 'enablePandocConversions',
   },
-  { name: 'page-setup-window', width: 520, height: 600 },
+  { name: 'page-setup-window', width: 640, height: 629 },
   {
     name: 'symbol-draw-panel',
     width: 420,
@@ -46,7 +46,7 @@ export const GUIDE_PICTURES = [
     height: 520,
     setting: 'projectInspection.enable',
   },
-  { name: 'review-comment-suggestion', width: 920, height: 420 },
+  { name: 'review-comment-suggestion', width: 820, height: 376 },
   {
     name: 'storage-settings',
     width: 1156,
@@ -65,6 +65,17 @@ export const GUIDE_PICTURES = [
     height: 260,
     setting: 'enableGitBridge',
   },
+  { name: 'equation-editor', width: 960, height: 463 },
+  { name: 'insert-plot-window', width: 960, height: 813 },
+  { name: 'slash-menu', width: 338, height: 216 },
+  { name: 'project-search', width: 311, height: 430 },
+  { name: 'presenter-view', width: 1100, height: 700 },
+  { name: 'phone-editor', width: 796, height: 640 },
+  { name: 'toolbox', width: 358, height: 560 },
+  { name: 'circuit-maker', width: 960, height: 579 },
+  // the one in use shows a thesis of eight chapters
+  { name: 'project-map', width: 1100, height: 688 },
+  { name: 'latex-practice', width: 800, height: 502 },
 ]
 
 const VIEWPORT = { width: 1280, height: 800 }
@@ -117,6 +128,36 @@ const REFS_BIB = `@article{alpha2024,
 }
 `
 
+const COOLING_CSV = `time,temperature
+0,80.0
+5,61.3
+10,48.9
+15,40.9
+20,35.4
+`
+
+const SLIDES_TEX = `\\documentclass{beamer}
+\\usetheme{Madrid}
+\\title{Cooling of a Metal Block}
+\\author{Sample Author}
+\\date{October 2026}
+\\begin{document}
+\\begin{frame}
+\\titlepage
+\\end{frame}
+\\begin{frame}{What we measured}
+\\begin{itemize}
+\\item The temperature of the block once a minute
+\\item The temperature of the room
+\\end{itemize}
+\\end{frame}
+\\begin{frame}{Result}
+The values agree with Newton's law of cooling:
+\\[ T(t) = T_a + (T_0 - T_a)\\,e^{-kt} \\]
+\\end{frame}
+\\end{document}
+`
+
 function buildZip(entries) {
   const script = `
 import io, json, sys, zipfile
@@ -142,13 +183,18 @@ if not features.check('webp'):
   sys.stdout.write('png\\n')
   sys.exit(0)
 img = Image.open(io.BytesIO(raw)).convert('RGB')
+half = img.resize((round(img.width / 2), round(img.height / 2)), Image.LANCZOS)
 best = None
-for quality in (82, 74, 66, 58, 50, 42, 35):
-  buf = io.BytesIO()
-  img.save(buf, format='WEBP', quality=quality, method=6)
-  data = buf.getvalue()
-  best = data
-  if len(data) <= limit:
+# The shots have two dots to a pixel. A picture that would need a low quality
+# for that is saved with one.
+for picture, qualities in ((img, (82, 74, 66)), (half, (86, 78, 70, 60, 50, 42, 35))):
+  for quality in qualities:
+    buf = io.BytesIO()
+    picture.save(buf, format='WEBP', quality=quality, method=6)
+    best = buf.getvalue()
+    if len(best) <= limit:
+      break
+  if len(best) <= limit:
     break
 sys.stdout.buffer.write(best)
 `
@@ -188,6 +234,13 @@ function clampClip(rect, pad = 8) {
   }
   return { x, y, width, height }
 }
+
+const roundClip = ({ x, y, width, height }) => ({
+  x: Math.round(x),
+  y: Math.round(y),
+  width: Math.round(width),
+  height: Math.round(height),
+})
 
 function unionRects(rects) {
   const valid = rects.filter(r => r && r.width > 0 && r.height > 0)
@@ -246,7 +299,9 @@ async function openFile(page, name, mustContain) {
     .click()
   await page.waitForFunction(
     needle => {
-      const view = document.querySelector('.cm-content')?.cmView?.view
+      const view = (content => content?.cmView?.view ?? content?.cmTile?.view)(
+        document.querySelector('.cm-content')
+      )
       return Boolean(view && view.state.doc.toString().includes(needle))
     },
     mustContain,
@@ -289,6 +344,49 @@ async function openRailTab(page, name) {
   return true
 }
 
+async function chooseFromMenu(page, menuName, itemName) {
+  await page
+    .getByRole('menuitem', { name: menuName, exact: true })
+    .or(page.getByRole('button', { name: menuName, exact: true }))
+    .locator('visible=true')
+    .first()
+    .click()
+  await page
+    .locator('.dropdown-menu.show')
+    .getByText(itemName, { exact: true })
+    .locator('visible=true')
+    .last()
+    .click()
+}
+
+// Puts the cursor on a new line at the end of the open file
+// Opens a tool from its tile in the Toolbox, or only the Toolbox
+async function openTool(page, name) {
+  if (!(await openRailTab(page, 'Toolbox'))) {
+    throw new Error('Toolbox rail tab not found')
+  }
+  const tile = page.locator('.toolbox-tile-main')
+  await tile.first().waitFor({ timeout: 8000 })
+  if (!name) return
+  await tile.filter({ hasText: name }).first().click()
+  await page.getByRole('dialog').first().waitFor({ timeout: 15000 })
+  await page.waitForTimeout(1500)
+}
+
+async function startNewLine(page) {
+  await page.evaluate(() => {
+    const content = document.querySelector('.cm-content')
+    const view = content?.cmView?.view ?? content?.cmTile?.view
+    const end = view.state.doc.length
+    view.dispatch({
+      changes: { from: end, insert: '\n' },
+      selection: { anchor: end + 1 },
+      scrollIntoView: true,
+    })
+    view.focus()
+  })
+}
+
 async function clickToolbarOrOverflow(page, buttonSelector) {
   let btn = page.locator(buttonSelector).locator('visible=true').first()
   if (!(await btn.isVisible().catch(() => false))) {
@@ -306,7 +404,9 @@ async function clickToolbarOrOverflow(page, buttonSelector) {
 
 async function selectDocRange(page, needle) {
   await page.evaluate(target => {
-    const view = document.querySelector('.cm-content')?.cmView?.view
+    const view = (content => content?.cmView?.view ?? content?.cmTile?.view)(
+      document.querySelector('.cm-content')
+    )
     if (!view) throw new Error('CodeMirror view is not ready')
     const text = view.state.doc.toString()
     const index = text.indexOf(target)
@@ -336,21 +436,25 @@ async function setEditorLayout(page, label) {
 
 async function setEditingMode(page, targetMode) {
   const switcher = page
-    .locator('#review-mode-switcher')
+    .locator('.review-mode-switcher > button')
     .locator('visible=true')
     .first()
   await switcher.waitFor({ timeout: 5000 })
   const currentClass = (await switcher.getAttribute('class')) ?? ''
   if (currentClass.split(/\s+/).includes(targetMode)) return
   await switcher.click()
-  const label = targetMode === 'reviewing' ? 'Reviewing' : 'Editing'
+  const description =
+    targetMode === 'reviewing'
+      ? 'Edits become suggestions'
+      : 'Edit content directly'
   await page
-    .getByRole('menuitem', { name: new RegExp(`^${label}`) })
+    .locator('.dropdown-menu.show')
+    .getByText(description)
     .locator('visible=true')
     .first()
     .click()
   await page
-    .locator(`#review-mode-switcher.${targetMode}`)
+    .locator(`.review-mode-switcher > button.${targetMode}`)
     .locator('visible=true')
     .first()
     .waitFor({ timeout: 5000 })
@@ -386,7 +490,7 @@ async function main() {
     const storageState = await owner.context.storageState()
     const context = await browser.newContext({
       viewport: VIEWPORT,
-      deviceScaleFactor: 1,
+      deviceScaleFactor: 2,
       colorScheme: 'light',
       storageState,
     })
@@ -417,9 +521,9 @@ async function main() {
       }
     }
 
-    const saveClip = async (name, clip, checkLocator) => {
+    const saveClip = async (name, clip, checkLocator, from = page) => {
       await warnIfPersonal(name, checkLocator)
-      const png = await page.screenshot({ clip })
+      const png = await from.screenshot({ clip })
       const { ext, data } = encodeUnderLimit(png, MAX_BYTES)
       const file = `${name}.${ext}`
       fs.writeFileSync(output(file), data)
@@ -479,29 +583,34 @@ async function main() {
         'main.tex': MAIN_TEX,
         'chapter1.tex': CHAPTER_1,
         'refs.bib': REFS_BIB,
+        'data/cooling.csv': COOLING_CSV,
       })
-      const upload = await owner.page.evaluate(
-        async ([b64, token, title]) => {
-          const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
-          const form = new FormData()
-          form.append('name', `${title}.zip`)
-          form.append('qqfile', new Blob([bytes]), `${title}.zip`)
-          const res = await fetch('/project/new/upload', {
-            method: 'POST',
-            headers: { 'X-Csrf-Token': token },
-            body: form,
-          })
-          return {
-            status: res.status,
-            body: await res.json().catch(() => null),
-          }
-        },
-        [zipBytes.toString('base64'), owner.csrf, PROJECT_TITLE]
-      )
-      if (upload.status !== 200 || !upload.body?.project_id) {
-        throw new Error(`Sample project upload failed: HTTP ${upload.status}`)
+      const slidesZip = buildZip({ 'main.tex': SLIDES_TEX })
+      const uploadProject = async (zipBytes, title) => {
+        const upload = await owner.page.evaluate(
+          async ([b64, token, title]) => {
+            const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0))
+            const form = new FormData()
+            form.append('name', `${title}.zip`)
+            form.append('qqfile', new Blob([bytes]), `${title}.zip`)
+            const res = await fetch('/project/new/upload', {
+              method: 'POST',
+              headers: { 'X-Csrf-Token': token },
+              body: form,
+            })
+            return {
+              status: res.status,
+              body: await res.json().catch(() => null),
+            }
+          },
+          [zipBytes.toString('base64'), owner.csrf, title]
+        )
+        if (upload.status !== 200 || !upload.body?.project_id) {
+          throw new Error(`Sample project upload failed: HTTP ${upload.status}`)
+        }
+        return removeLater(owner, upload.body.project_id)
       }
-      const projectId = removeLater(owner, upload.body.project_id)
+      const projectId = await uploadProject(zipBytes, PROJECT_TITLE)
 
       await capture('template-gallery', async () => {
         const response = await page.goto(`${base}/templates`)
@@ -601,18 +710,20 @@ async function main() {
       await capture('page-setup-window', async () => {
         await openEditor(page, base, projectId)
         await openFile(page, 'main.tex', '\\documentclass')
-        await clickToolbarOrOverflow(page, '#toolbar-page-setup')
+        await chooseFromMenu(page, 'Format', 'Page setup…')
         const modal = page
           .locator('.modal-dialog')
           .locator('visible=true')
           .filter({ hasText: 'Page setup' })
           .first()
         await modal.waitFor({ timeout: 8000 })
-        await modal.locator('#fontSize').waitFor({ timeout: 5000 })
-        await page.waitForTimeout(200)
+        await modal.locator('#page-setup-fontSize').waitFor({ timeout: 5000 })
+        await page.waitForTimeout(700) // the window slides in
         await saveClip(
           'page-setup-window',
-          clampClip(await modal.boundingBox(), 0),
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
           modal
         )
         await page.keyboard.press('Escape')
@@ -629,7 +740,7 @@ async function main() {
           return { skipped: 'symbol recognition is off' }
         }
         await openFile(page, 'main.tex', '\\documentclass')
-        await clickToolbarOrOverflow(page, '#toolbar-toggle-symbol-palette')
+        await chooseFromMenu(page, 'Insert', 'Symbol')
         const palette = page
           .locator('.symbol-palette')
           .locator('visible=true')
@@ -730,7 +841,7 @@ async function main() {
         )
         await setEditorLayout(page, 'Editor only')
         await selectDocRange(page, 'This sentence is ready for review.')
-        await clickToolbarOrOverflow(page, '#toolbar-add-comment')
+        await page.keyboard.press('ControlOrMeta+Shift+C')
         const commentEditor = page
           .locator('.review-panel-add-comment-editor .cm-content')
           .locator('visible=true')
@@ -753,7 +864,10 @@ async function main() {
           .waitFor({ timeout: 10000 })
         await setEditingMode(page, 'reviewing')
         await page.evaluate(() => {
-          const view = document.querySelector('.cm-content')?.cmView?.view
+          const view = (content =>
+            content?.cmView?.view ?? content?.cmTile?.view)(
+            document.querySelector('.cm-content')
+          )
           if (!view) throw new Error('CodeMirror view is not ready')
           const text = view.state.doc.toString()
           const needle = 'measured values'
@@ -771,6 +885,11 @@ async function main() {
           .locator('visible=true')
           .first()
           .waitFor({ timeout: 10000 })
+        // the cursor back in the sentence with the comment, so that the panel
+        // shows both entries
+        await selectDocRange(page, 'sentence')
+        await page.keyboard.press('ArrowLeft')
+        await page.waitForTimeout(800)
         await page
           .locator('.ol-cm-change-i')
           .locator('visible=true')
@@ -795,7 +914,11 @@ async function main() {
         )
         await saveClip(
           'review-comment-suggestion',
-          clampClip({ ...baseRect, height }, 0),
+          // the left part has all there is to see
+          clampClip(
+            { ...baseRect, width: Math.min(baseRect.width, 820), height },
+            0
+          ),
           reviewPanel
         )
         await setEditingMode(page, 'editing').catch(() => {})
@@ -858,6 +981,264 @@ async function main() {
           clampClip(sectionInfo.rect, 8),
           sectionLocator
         )
+      })
+
+      await capture('equation-editor', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'chapter1.tex', 'Preliminary measurements')
+        await startNewLine(page)
+        await chooseFromMenu(page, 'Insert', 'Equation editor')
+        const modal = page.getByRole('dialog').locator('visible=true').first()
+        const field = modal.locator('math-field')
+        await field.waitFor({ timeout: 15000 })
+        await field.click()
+        await page.keyboard.type('T=T_a', { delay: 40 })
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.type('+(T_0', { delay: 40 })
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.type('-T_a', { delay: 40 })
+        await page.keyboard.press('ArrowRight')
+        await page.keyboard.type(')e^-kt', { delay: 40 })
+        await page.waitForTimeout(500)
+        await saveClip(
+          'equation-editor',
+          clampClip(
+            await modal.locator('.modal-content').first().boundingBox(),
+            0
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
+      })
+
+      await capture('insert-plot-window', async () => {
+        // tall enough for the whole dialog
+        await page.setViewportSize({ width: 1280, height: 1000 })
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await chooseFromMenu(page, 'Insert', 'Plot')
+        const modal = page.getByRole('dialog').locator('visible=true').first()
+        await modal.getByText('Data file', { exact: true }).click()
+        await modal.getByText('data/cooling.csv').first().waitFor({
+          state: 'attached',
+          timeout: 10000,
+        })
+        await modal.locator('#insert-plot-xlabel').fill('Time (min)')
+        await modal
+          .locator('#insert-plot-ylabel')
+          .fill('Temperature ($^\\circ$C)')
+        await modal
+          .locator('#insert-plot-caption')
+          .fill('Cooling of the metal block')
+        await page.waitForTimeout(400)
+        await saveClip(
+          'insert-plot-window',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
+        await page.setViewportSize(VIEWPORT)
+      })
+
+      await capture('slash-menu', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'chapter1.tex', 'Preliminary measurements')
+        await startNewLine(page)
+        await page.keyboard.type('/')
+        const popup = page.locator('.cm-tooltip-autocomplete').first()
+        await popup.waitFor({ timeout: 5000 })
+        await page.waitForTimeout(400)
+        const line = page.locator('.cm-activeLine').first()
+        const [popupBox, lineBox] = [
+          await popup.boundingBox(),
+          await line.boundingBox(),
+        ]
+        await saveClip(
+          'slash-menu',
+          clampClip(
+            {
+              x: lineBox.x,
+              y: lineBox.y - 60,
+              width: popupBox.x + popupBox.width - lineBox.x + 60,
+              height: popupBox.y + popupBox.height - lineBox.y + 60,
+            },
+            8
+          ),
+          popup
+        )
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('Backspace')
+      })
+
+      await capture('project-search', async () => {
+        await openEditor(page, base, projectId)
+        if (!(await openRailTab(page, 'Project search'))) {
+          throw new Error('Project search rail tab not found')
+        }
+        // the panel is narrow in this window, so pull its edge to the right
+        const panel = page.locator('#ide-rail-tabs-tabpane-full-project-search')
+        const narrow = await panel.boundingBox()
+        const edge = narrow.x + narrow.width + 3
+        await page.mouse.move(edge, 600)
+        await page.mouse.down()
+        await page.mouse.move(edge + 130, 600, { steps: 5 })
+        await page.mouse.up()
+        await panel.getByLabel('Search', { exact: true }).first().fill('values')
+        await page.keyboard.press('Enter')
+        await panel.getByLabel('Replace with').fill('readings')
+        await page.waitForTimeout(1500)
+        const rect = await panel.boundingBox()
+        await saveClip(
+          'project-search',
+          clampClip({ ...rect, height: Math.min(rect.height, 430) }, 0),
+          panel
+        )
+      })
+
+      await capture('presenter-view', async () => {
+        const slidesId = await uploadProject(slidesZip, 'Sample Talk')
+        await openEditor(page, base, slidesId)
+        await setEditorLayout(page, 'Split view')
+        await page.locator('.pdfViewer .page canvas').first().waitFor({
+          timeout: 90000,
+        })
+        await page.waitForTimeout(2000)
+        await page
+          .getByRole('button', { name: 'PDF zoom level' })
+          .locator('visible=true')
+          .first()
+          .click()
+        const opened = context.waitForEvent('page')
+        await page
+          .locator('.dropdown-menu.show')
+          .getByText('Presenter view', { exact: true })
+          .click()
+        const presenter = await opened
+        await presenter.setViewportSize({ width: 1100, height: 700 })
+        await presenter
+          .getByRole('button', { name: 'Next slide' })
+          .click({ timeout: 15000 })
+        await presenter.waitForTimeout(2500)
+        await saveClip(
+          'presenter-view',
+          { x: 0, y: 0, width: 1100, height: 700 },
+          presenter.locator('body'),
+          presenter
+        )
+        await presenter.close()
+      })
+
+      await capture('phone-editor', async () => {
+        const phoneContext = await browser.newContext({
+          viewport: { width: 390, height: 640 },
+          deviceScaleFactor: 2,
+          colorScheme: 'light',
+          hasTouch: true,
+          isMobile: true,
+          storageState,
+        })
+        try {
+          const phone = await phoneContext.newPage()
+          await openEditor(phone, base, projectId)
+          await phone
+            .getByText('Essential cookies only')
+            .click({ timeout: 1500 })
+            .catch(() => {})
+          const shots = [await phone.screenshot()]
+          await phone
+            .getByRole('tab', { name: 'PDF' })
+            .or(phone.getByRole('button', { name: 'PDF', exact: true }))
+            .first()
+            .click()
+          await phone.locator('.pdfViewer .page canvas').first().waitFor({
+            timeout: 90000,
+          })
+          await phone.waitForTimeout(2500)
+          shots.push(await phone.screenshot())
+          const sheet = await context.newPage()
+          const pictures = shots.map(
+            png =>
+              `<img width="390" height="640" src="data:image/png;base64,${png.toString('base64')}">`
+          )
+          await sheet.setContent(
+            `<body style="margin:0;display:flex;gap:16px;background:#e7e9ee">${pictures.join('')}`
+          )
+          await sheet.waitForTimeout(300)
+          await saveClip(
+            'phone-editor',
+            { x: 0, y: 0, width: 796, height: 640 },
+            phone.locator('body'),
+            sheet
+          )
+          await sheet.close()
+        } finally {
+          await phoneContext.close()
+        }
+      })
+
+      await capture('toolbox', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await openTool(page)
+        const panel = page.locator('.toolbox-panel').first()
+        const rect = await panel.boundingBox()
+        await saveClip(
+          'toolbox',
+          clampClip(
+            { x: 0, y: rect.y, width: rect.x + rect.width, height: 560 },
+            0
+          ),
+          panel
+        )
+      })
+
+      await capture('circuit-maker', async () => {
+        await openEditor(page, base, projectId)
+        await openFile(page, 'main.tex', '\\documentclass')
+        await openTool(page, 'Circuit')
+        const modal = page.getByRole('dialog').first()
+        await modal.getByText('Voltage divider').click()
+        await page.waitForTimeout(800)
+        await saveClip(
+          'circuit-maker',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await modal.getByRole('button', { name: 'Cancel' }).click()
+      })
+
+      await capture('project-map', async () => {
+        await openEditor(page, base, projectId)
+        await openTool(page, 'Project map')
+        await page.waitForTimeout(4000)
+        await saveClip(
+          'project-map',
+          { x: 0, y: 0, ...VIEWPORT },
+          page.getByRole('dialog').first()
+        )
+        await page.keyboard.press('Escape')
+      })
+
+      await capture('latex-practice', async () => {
+        await openEditor(page, base, projectId)
+        await openTool(page, 'LaTeX practice')
+        const modal = page.getByRole('dialog').first()
+        await modal.getByText('Five a day').first().click()
+        await page.waitForTimeout(1500)
+        await page.keyboard.type('x^2')
+        await page.waitForTimeout(800)
+        await saveClip(
+          'latex-practice',
+          roundClip(
+            await modal.locator('.modal-content').first().boundingBox()
+          ),
+          modal
+        )
+        await page.keyboard.press('Escape')
       })
 
       await capture('handwriting-panel', async () => {

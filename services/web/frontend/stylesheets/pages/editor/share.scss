@@ -6,6 +6,11 @@
     font-size: var(--font-size-03);
   }
 
+  // Hints outside a form group too, such as the one about e-mail
+  .form-text {
+    color: var(--content-secondary-themed);
+  }
+
   .project-member.form-group {
     margin-bottom: 0;
   }
@@ -161,9 +166,6 @@
 
         &:last-child {
           margin-bottom: 0;
-        }
-        .form-text {
-          color: var(--content-secondary-themed);
         }
       }
 
