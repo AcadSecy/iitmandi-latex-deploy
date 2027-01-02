@@ -1,7 +1,7 @@
 import Module from 'node:module'
 import { expect } from 'chai'
 import sinon from 'sinon'
-import { cleanup, screen } from '@testing-library/react'
+import { act, cleanup, screen } from '@testing-library/react'
 import fetchMock from 'fetch-mock'
 import { renderWithEditorContext } from '../../../helpers/render-with-context'
 import { UserId } from '@ol-types/user'
@@ -42,6 +42,9 @@ describe('<ChatPane /> missing chunk', function () {
   })
 
   it('asks the user to refresh when the message-list chunk is missing', async function () {
+    const clock = sinon.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     const consoleError = sinon.stub(console, 'error')
     const originalLoad = (Module as any)._load
     sinon.stub(Module as any, '_load').callsFake(function (
@@ -68,10 +71,25 @@ describe('<ChatPane /> missing chunk', function () {
     try {
       renderWithEditorContext(<ChatPane />, { user })
 
-      await screen.findByText('Please refresh the page to continue.')
+      const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+      for (const ms of [1000, 2000, 4000, 8000, 8000, 8000]) {
+        await act(async () => {
+          await flush()
+          clock.tick(ms)
+          await flush()
+        })
+      }
+      for (let i = 0; i < 5; i++) {
+        await act(async () => {
+          await flush()
+        })
+      }
+
+      expect(screen.getByText('Please refresh the page to continue.')).to.exist
       expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
     } finally {
       cleanup()
+      clock.restore()
       fresh.restore()
       consoleError.restore()
     }

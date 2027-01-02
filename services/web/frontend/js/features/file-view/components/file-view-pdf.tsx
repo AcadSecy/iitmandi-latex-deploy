@@ -2,6 +2,7 @@ import { FC, useCallback, useState } from 'react'
 import useIsMounted from '@/shared/hooks/use-is-mounted'
 import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
+import { retryImport } from '@/utils/retry-import'
 
 const FileViewPdf: FC<{
   fileId: string
@@ -18,8 +19,9 @@ const FileViewPdf: FC<{
       if (element) {
         let loadPdfDocumentFromUrl
         try {
-          ;({ loadPdfDocumentFromUrl } =
-            await import('@/features/pdf-preview/util/pdf-js'))
+          ;({ loadPdfDocumentFromUrl } = await retryImport(
+            () => import('@/features/pdf-preview/util/pdf-js')
+          ))
         } catch {
           if (mountedRef.current) {
             setChunkFailed(true)

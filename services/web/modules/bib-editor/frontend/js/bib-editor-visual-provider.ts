@@ -9,12 +9,18 @@
 import React from 'react'
 import getMeta from '@/utils/meta'
 import { getFileExtension } from '@/features/source-editor/utils/file'
+import withErrorBoundary from '@/infrastructure/error-boundary'
+import { ChunkLoadErrorFallback } from '@/shared/components/generic-error-boundary-fallback'
+import { retryImport } from '@/utils/retry-import'
 
 /**
  * Stable lazy-loaded reference to the visual editor component.
  * Must be created at module level so the reference is stable across renders.
  */
-const BibEditorVisual = React.lazy(() => import('./components/bib-editor-panel'))
+const BibEditorVisual = withErrorBoundary(
+  React.lazy(() => retryImport(() => import('./components/bib-editor-panel'))),
+  ChunkLoadErrorFallback
+)
 
 /** Unique id used for the per-file editor mode storage key. */
 export const id = 'bib-editor'

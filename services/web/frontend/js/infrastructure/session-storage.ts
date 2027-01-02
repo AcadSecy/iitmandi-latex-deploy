@@ -53,12 +53,20 @@ const removeByPrefix = function (prefix: string) {
   keys.forEach(key => sessionStorage.removeItem(key))
 }
 
+const getByPrefix = function (prefix: string) {
+  return Object.fromEntries(
+    Object.entries(sessionStorage).filter(([key]) => key.startsWith(prefix))
+  ) as Record<string, string>
+}
+
 const customSessionStorage = {
   getItem: (key: string) => callSafe(getItem, key),
   setItem: (key: string, value: any) => callSafe(setItem, key, value),
   clear: () => callSafe(clear),
   removeItem: (key: string) => callSafe(removeItem, key),
   removeByPrefix: (prefix: string) => callSafe(removeByPrefix, prefix),
+  getByPrefix: (prefix: string): Record<string, string> | null =>
+    callSafe(getByPrefix, prefix),
 }
 
 export default customSessionStorage

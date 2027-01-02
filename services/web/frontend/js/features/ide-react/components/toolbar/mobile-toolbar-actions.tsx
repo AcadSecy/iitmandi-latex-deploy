@@ -90,14 +90,36 @@ export default function MobileToolbarActions({
   // but a command is done once it is chosen, and the menu covers the text.
   const closeAfterCommand = useCallback(
     (event: MouseEvent) => {
-      const item = (event.target as Element).closest('.dropdown-item')
-      if (item && item.getAttribute('aria-disabled') !== 'true') {
+      if (!(event.target instanceof Element)) return
+      const item = event.target.closest('.dropdown-item')
+      if (
+        item &&
+        event.currentTarget.contains(item) &&
+        !(item instanceof HTMLButtonElement && item.disabled) &&
+        item.getAttribute('aria-disabled') !== 'true'
+      ) {
         setOpen(false)
         onCommand?.()
       }
     },
     [onCommand]
   )
+
+  const closeAfterChildAction = useCallback((event: MouseEvent) => {
+    if (!(event.target instanceof Element)) return
+    const item = event.target.closest('.dropdown-item')
+    if (
+      item &&
+      event.currentTarget.contains(item) &&
+      !item.matches(
+        '.dropdown-toggle, [aria-controls], [data-keep-menu-open]'
+      ) &&
+      !(item instanceof HTMLButtonElement && item.disabled) &&
+      item.getAttribute('aria-disabled') !== 'true'
+    ) {
+      setOpen(false)
+    }
+  }, [])
 
   if (!mobile) return <>{children}</>
   return (
@@ -142,7 +164,12 @@ export default function MobileToolbarActions({
           </li>
         )}
         {children && (
-          <li role="none" className="mobile-toolbar-actions-content">
+          /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */
+          <li
+            role="none"
+            className="mobile-toolbar-actions-content"
+            onClick={closeAfterChildAction}
+          >
             {children}
           </li>
         )}

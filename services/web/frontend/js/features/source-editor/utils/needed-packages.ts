@@ -7,6 +7,7 @@ import {
   ensurePackage,
   hasPackage,
   lineChanges,
+  narrowChanges,
   readPageSetup,
   TextChange,
 } from '@modules/page-setup/frontend/js/preamble'
@@ -121,7 +122,7 @@ export function neededPackageChanges(
     }
     text = ensurePackage(text, name, ALTERNATIVES[name])
   }
-  return lineChanges(doc, text)
+  return narrowChanges(doc, lineChanges(doc, text))
 }
 
 /**

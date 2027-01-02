@@ -37,6 +37,7 @@ type ModalsContextValue = {
       | 'docName'
       | 'rootFolderId'
       | 'reloadAfterClose'
+      | 'onResolved'
     >
   ) => void
 }
@@ -73,6 +74,7 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
       | 'docName'
       | 'rootFolderId'
       | 'reloadAfterClose'
+      | 'onResolved'
     >
   >({
     baseContent: '',
@@ -136,6 +138,7 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
         | 'docName'
         | 'rootFolderId'
         | 'reloadAfterClose'
+        | 'onResolved'
       >
     ) => {
       setUnableToSyncModalData(data)

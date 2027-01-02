@@ -55,6 +55,8 @@ class FakeShareJsDoc extends EventEmitter {
     return this.otType
   }
 
+  flushPendingOps() {}
+
   hasBufferedOps() {
     return this.inflightOp != null || this.pendingOp != null
   }
@@ -90,6 +92,7 @@ describe('OfflineDocBackup', function () {
   let doc: FakeShareJsDoc
   let eventEmitter: IdeEventEmitter
   let syncedEvents: { docId: string }[]
+  let createdBackups: OfflineDocBackup[]
 
   const enableFlag = (enabled = true) => {
     window.metaAttributesCache.set('ol-splitTestVariants', {
@@ -97,12 +100,15 @@ describe('OfflineDocBackup', function () {
     })
   }
 
-  const create = (target: FakeShareJsDoc = doc) =>
-    new OfflineDocBackup(
+  const create = (target: FakeShareJsDoc = doc) => {
+    const backup = new OfflineDocBackup(
       target as unknown as ShareJsDoc,
       PROJECT_ID,
       eventEmitter
     )
+    createdBackups.push(backup)
+    return backup
+  }
 
   beforeEach(function () {
     window.metaAttributesCache = new Map()
@@ -112,6 +118,7 @@ describe('OfflineDocBackup', function () {
     doc = new FakeShareJsDoc()
     eventEmitter = new IdeEventEmitter()
     syncedEvents = []
+    createdBackups = []
     eventEmitter.on(SYNCED_EVENT, event => {
       syncedEvents.push(event.detail[0])
     })
@@ -119,6 +126,9 @@ describe('OfflineDocBackup', function () {
   })
 
   afterEach(function () {
+    for (const backup of createdBackups) {
+      backup.disconnect()
+    }
     clock.restore()
     window.sessionStorage.clear()
   })
@@ -567,5 +577,176 @@ describe('OfflineDocBackup', function () {
       )
     ).to.be.null
     expect(window.sessionStorage.getItem('unrelated-key')).to.equal('keep me')
+  })
+
+  it('writes buffered edits immediately when the page becomes hidden while offline', function () {
+    const backup = create()
+    const originalVisibility = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState'
+    )
+    try {
+      goOffline()
+      doc.pendingOp = [{ i: 'unsaved', p: 0 }]
+      doc.trigger('change')
+      expect(readRecord()).to.be.null
+
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+
+      expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'unsaved', p: 0 }])
+      expect(readRecord()?.snapshot).to.equal('server text')
+    } finally {
+      backup.disconnect()
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility)
+      } else {
+        delete (document as { visibilityState?: unknown }).visibilityState
+      }
+    }
+  })
+
+  it('writes buffered edits immediately on pagehide while saving is stalled', function () {
+    const backup = create()
+    try {
+      doc.pendingOp = [{ i: 'stalled', p: 0 }]
+      doc.pendingOpCreatedAt = performance.now() - (STALL_AFTER_MS + 1000)
+      doc.trigger('change')
+      expect(readRecord()).to.be.null
+
+      window.dispatchEvent(new Event('pagehide'))
+
+      expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'stalled', p: 0 }])
+    } finally {
+      backup.disconnect()
+    }
+  })
+
+  it('backs up unacked edits on pagehide while connected without emitting offlineChangesSynced on a normal save', function () {
+    const backup = create()
+    try {
+      doc.pendingOp = [{ i: 'quick', p: 0 }]
+      doc.pendingOpCreatedAt = performance.now()
+      doc.trigger('change')
+
+      window.dispatchEvent(new Event('pagehide'))
+      expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'quick', p: 0 }])
+
+      // Healthy connection sends the op and receives an ack before stalling.
+      doc.inflightOp = doc.pendingOp
+      doc.pendingOp = null
+      doc.trigger('op:submitted')
+      doc.inflightOp = null
+      doc.trigger('saved')
+
+      expect(readRecord()).to.be.null
+      expect(syncedEvents).to.be.empty
+    } finally {
+      backup.disconnect()
+    }
+  })
+
+  it('stops listening to visibilitychange and pagehide after disconnect()', function () {
+    const backup = create()
+    const originalVisibility = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState'
+    )
+    try {
+      backup.disconnect()
+      goOffline()
+      doc.pendingOp = [{ i: 'after', p: 0 }]
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('pagehide'))
+      expect(readRecord()).to.be.null
+    } finally {
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility)
+      } else {
+        delete (document as { visibilityState?: unknown }).visibilityState
+      }
+    }
+  })
+
+  it('preserves exact local text across seeded backgrounding and network transitions', function () {
+    const backup = create()
+    const originalVisibility = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState'
+    )
+    let seed = 20270102
+    const next = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed / 0x100000000
+    }
+    try {
+      let currentText = doc.serverSnapshot
+      for (let step = 0; step < 120; step++) {
+        const roll = next()
+        if (roll < 0.25) {
+          const pos = Math.floor(next() * (currentText.length + 1))
+          const ch = String.fromCharCode(97 + (step % 26))
+          const op: ShareJsOperation = [{ p: pos, i: ch }]
+          doc.pendingOp = doc.pendingOp
+            ? sharejs.types.text.compose(doc.pendingOp, op)
+            : op
+          if (doc.pendingOpCreatedAt === null) {
+            doc.pendingOpCreatedAt = performance.now()
+          }
+          currentText = sharejs.types.text.apply(currentText, op)
+          doc.trigger('change')
+        } else if (roll < 0.4) {
+          goOffline()
+          doc.trigger('disconnected')
+        } else if (roll < 0.55) {
+          doc.connection.state = 'ok'
+          doc.version += 1
+          doc.serverSnapshot = currentText
+          doc.inflightOp = null
+          doc.pendingOp = null
+          doc.inflightOpCreatedAt = null
+          doc.pendingOpCreatedAt = null
+          doc.trigger('saved')
+        } else if (roll < 0.7) {
+          clock.tick(Math.floor(next() * 4000))
+        } else {
+          Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            value: 'hidden',
+          })
+          if (next() < 0.5) {
+            document.dispatchEvent(new Event('visibilitychange'))
+          } else {
+            window.dispatchEvent(new Event('pagehide'))
+          }
+          if (doc.hasBufferedOps()) {
+            const record = readRecord()
+            expect(record, `step ${step}`).to.not.be.null
+            let rebuilt = record!.snapshot
+            if (record!.inflightOp) {
+              rebuilt = sharejs.types.text.apply(rebuilt, record!.inflightOp)
+            }
+            if (record!.pendingOp) {
+              rebuilt = sharejs.types.text.apply(rebuilt, record!.pendingOp)
+            }
+            expect(rebuilt, `step ${step}`).to.equal(currentText)
+          }
+        }
+      }
+    } finally {
+      backup.disconnect()
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility)
+      } else {
+        delete (document as { visibilityState?: unknown }).visibilityState
+      }
+    }
   })
 })

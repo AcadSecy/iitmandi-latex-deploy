@@ -4,6 +4,7 @@ import { useLocation } from '../hooks/use-location'
 import { DefaultMessage } from './default-message'
 import MaterialIcon from './material-icon'
 import OLButton from '@/shared/components/ol/ol-button'
+import { isChunkLoadError } from '@/utils/retry-import'
 
 export const GenericErrorBoundaryFallback: FC<React.PropsWithChildren> = ({
   children,
@@ -30,4 +31,9 @@ export const GenericErrorBoundaryFallback: FC<React.PropsWithChildren> = ({
       </OLButton>
     </div>
   )
+}
+
+export function ChunkLoadErrorFallback({ error }: { error: unknown }) {
+  if (!isChunkLoadError(error)) throw error
+  return <GenericErrorBoundaryFallback />
 }

@@ -1,8 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { createPortal } from 'react-dom'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import DropdownListItem from '../../../../../../frontend/js/shared/components/dropdown/dropdown-list-item'
-import { OLDropdownItem } from '../../../../../../frontend/js/shared/components/ol/ol-dropdown-menu'
+import {
+  OLDropdown,
+  OLDropdownItem,
+  OLDropdownMenu,
+  OLDropdownToggle,
+} from '../../../../../../frontend/js/shared/components/ol/ol-dropdown-menu'
 import MobileToolbarActions, {
   fitViewportHeightModifier,
 } from '../../../../../../frontend/js/features/ide-react/components/toolbar/mobile-toolbar-actions'
@@ -110,6 +116,90 @@ describe('<MobileToolbarActions /> after a choice', function () {
     const { toggle } = openMenu()
     fireEvent.click(screen.getByText('Project title'))
     expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+  })
+
+  it('closes project actions when Share or an inline layout choice is tapped', function () {
+    const chosen: string[] = []
+    render(
+      <MobileToolbarActions mobile projectActions>
+        <OLDropdownItem as="button" onClick={() => chosen.push('Share')}>
+          Share
+        </OLDropdownItem>
+        <button
+          type="button"
+          className="dropdown-item"
+          aria-expanded="true"
+          aria-controls="mobile-inline-layout-options"
+          onClick={() => chosen.push('Layout')}
+        >
+          Layout
+        </button>
+        <ul id="mobile-inline-layout-options">
+          <li>
+            <OLDropdownItem
+              as="button"
+              onClick={() => chosen.push('Editor only')}
+            >
+              Editor only
+            </OLDropdownItem>
+          </li>
+        </ul>
+      </MobileToolbarActions>
+    )
+    const toggle = screen.getByRole('button', { name: 'Project actions' })
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByText('Layout'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+    fireEvent.click(screen.getByText('Editor only'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('false')
+
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByText('Share'))
+    expect(chosen).to.deep.equal(['Layout', 'Editor only', 'Share'])
+    expect(toggle.getAttribute('aria-expanded')).to.equal('false')
+  })
+
+  it('closes after a nested project menu action, stays open for its toggle, Rename, disabled items, and portaled modal clicks', function () {
+    render(
+      <MobileToolbarActions mobile>
+        <OLDropdown>
+          <OLDropdownToggle id="nested-project-toggle">
+            Project title options
+          </OLDropdownToggle>
+          <OLDropdownMenu>
+            <OLDropdownItem as="button">Make a copy</OLDropdownItem>
+            <OLDropdownItem as="button" data-keep-menu-open="">
+              Rename
+            </OLDropdownItem>
+            <OLDropdownItem as="button" disabled>
+              Disabled item
+            </OLDropdownItem>
+          </OLDropdownMenu>
+        </OLDropdown>
+        {createPortal(
+          <button
+            type="button"
+            className="dropdown-item"
+            onClick={event => event.nativeEvent.stopImmediatePropagation()}
+          >
+            Portal menu item
+          </button>,
+          document.body
+        )}
+      </MobileToolbarActions>
+    )
+    const toggle = screen.getByRole('button', { name: 'More options' })
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByText('Project title options'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+    fireEvent.click(screen.getByText('Rename'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+    fireEvent.click(screen.getByText('Disabled item'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+    fireEvent.click(screen.getByText('Portal menu item'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('true')
+    fireEvent.click(screen.getByText('Make a copy'))
+    expect(toggle.getAttribute('aria-expanded')).to.equal('false')
   })
 })
 

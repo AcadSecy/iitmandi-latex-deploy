@@ -20,8 +20,9 @@ import classNames from 'classnames'
 import RailPanelHeader from '@/features/ide-react/components/rail/rail-panel-header'
 import withErrorBoundary from '@/infrastructure/error-boundary'
 import { GenericErrorBoundaryFallback } from '@/shared/components/generic-error-boundary-fallback'
+import { retryImport } from '@/utils/retry-import'
 
-const MessageList = lazy(() => import('./message-list'))
+const MessageList = lazy(() => retryImport(() => import('./message-list')))
 
 // Put next to the lazy list: it mounts only once the list is there
 function OnMount({ callback }: { callback: () => void }) {

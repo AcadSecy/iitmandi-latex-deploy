@@ -12,6 +12,9 @@ import PropTypes from 'prop-types'
 import { matchSorter } from 'match-sorter'
 import symbols from '../data/symbols.json'
 import getMeta from '@/utils/meta'
+import withErrorBoundary from '@/infrastructure/error-boundary'
+import { ChunkLoadErrorFallback } from '@/shared/components/generic-error-boundary-fallback'
+import { retryImport } from '@/utils/retry-import'
 import { buildCategorisedSymbols, createCategories } from '../utils/categories'
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import SymbolPaletteSearch from './symbol-palette-search'
@@ -20,7 +23,10 @@ import SymbolPaletteTabs from './symbol-palette-tabs'
 import SymbolPaletteCloseButton from './symbol-palette-close-button'
 import SymbolPaletteDrawToggle from './symbol-palette-draw-toggle'
 
-const SymbolPaletteDraw = lazy(() => import('./symbol-palette-draw'))
+const SymbolPaletteDraw = withErrorBoundary(
+  lazy(() => retryImport(() => import('./symbol-palette-draw'))),
+  ChunkLoadErrorFallback
+)
 
 // Recognition rasterises strokes on an OffscreenCanvas in a worker, which
 // Safari 15 (still a supported browser) lacks.

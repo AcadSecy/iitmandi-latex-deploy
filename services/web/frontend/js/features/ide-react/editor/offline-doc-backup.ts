@@ -6,6 +6,7 @@ import { ShareJsOperation } from './types/document'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
 import sharejs from '@/vendor/libs/sharejs'
 import { isEditOperation } from '@/utils/operations'
+import { isBackupOwnerSettled, settleBackupOwner } from './offline-backup-owner'
 
 const EVENT_NAMESPACE = 'offlineBackup'
 const OFFLINE_BACKUP_INTERVAL_MS = 2000
@@ -20,19 +21,22 @@ export type OfflineDocBackupRecord = {
   inflightOp: ShareJsOperation | null
   pendingOp: ShareJsOperation | null
   trackChanges: boolean
-  updatedAt: number
-  inflightSubmittedIds: string[]
+  updatedAt?: number
+  // Missing when the record can only be used for manual recovery.
+  inflightSubmittedIds?: string[]
 }
 
 /**
  * Periodically persists, per open document, the current server snapshot
- * plus local edits to sessionStorage while the client is offline
+ * plus local edits to sessionStorage while offline, stalled or backgrounded.
  */
 export class OfflineDocBackup {
   private readonly enabled: boolean
   private readonly key: string
   private throttleTimer: number | null = null
   private isStallTimer = false
+  private backgroundOnly = false
+  private awaitingManualRecovery = false
 
   static buildKey(projectId: string, docId: string): string {
     const userId = getMeta('ol-user_id') ?? 'anonymous'
@@ -40,14 +44,21 @@ export class OfflineDocBackup {
   }
 
   static read(projectId: string, docId: string): OfflineDocBackupRecord | null {
-    return customSessionStorage.getItem(
-      OfflineDocBackup.buildKey(projectId, docId)
-    )
+    const record: OfflineDocBackupRecord | string | null =
+      customSessionStorage.getItem(OfflineDocBackup.buildKey(projectId, docId))
+    if (typeof record !== 'string') return record
+    return {
+      docId,
+      projectId,
+      version: 0,
+      snapshot: record,
+      inflightOp: null,
+      pendingOp: null,
+      trackChanges: false,
+    }
   }
 
-  // Whether a stored record is eligible to be replayed onto the live doc. The
-  // unable-to-sync modal is only correct for docs we actually tried to recover,
-  // so read-side callers must agree with the recovery path on eligibility.
+  // The join and error paths use the same flag for replay and manual recovery.
   static readRecoverable(
     projectId: string,
     docId: string
@@ -56,6 +67,23 @@ export class OfflineDocBackup {
       return null
     }
     return OfflineDocBackup.read(projectId, docId)
+  }
+
+  // Calls back at once when there is no backup to decide about.
+  static whenOwnerKnown(
+    projectId: string,
+    docId: string,
+    callback: () => void
+  ): void {
+    const settling = settleBackupOwner(KEY_PREFIX)
+    if (
+      isBackupOwnerSettled() ||
+      !OfflineDocBackup.readRecoverable(projectId, docId)
+    ) {
+      callback()
+    } else {
+      settling.then(callback, callback)
+    }
   }
 
   static remove(projectId: string, docId: string): void {
@@ -81,11 +109,27 @@ export class OfflineDocBackup {
       return
     }
 
+    const previous = OfflineDocBackup.read(projectId, doc.doc_id)
+    this.awaitingManualRecovery =
+      previous !== null && !previous.inflightSubmittedIds
+
     this.onSaved = this.onSaved.bind(this)
     this.scheduleWrite = this.scheduleWrite.bind(this)
+    this.onVisibilityChange = this.onVisibilityChange.bind(this)
+    this.onPageHide = this.onPageHide.bind(this)
+
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
+    window.addEventListener('pagehide', this.onPageHide)
 
     this.doc.on(`saved.${EVENT_NAMESPACE}`, this.onSaved)
-    this.doc.on(`change.${EVENT_NAMESPACE}`, this.scheduleWrite)
+    this.doc.on(`change.${EVENT_NAMESPACE}`, (_op, _oldText, _msg, remote) => {
+      // An upload can finish and change the text after the page was hidden.
+      if (!remote && document.visibilityState === 'hidden') {
+        this.flushOnBackground()
+      } else {
+        this.scheduleWrite()
+      }
+    })
     this.doc.on(`acknowledge.${EVENT_NAMESPACE}`, this.scheduleWrite)
     this.doc.on(`disconnected.${EVENT_NAMESPACE}`, () => {
       this.clearTimer()
@@ -95,8 +139,17 @@ export class OfflineDocBackup {
     })
     this.doc.on(`op:submitted.${EVENT_NAMESPACE}`, () => {
       // A reload can happen before the replay is acknowledged.
-      if (OfflineDocBackup.read(this.projectId, this.doc.doc_id)) {
-        this.write()
+      const previous = OfflineDocBackup.read(this.projectId, this.doc.doc_id)
+      if (!previous || this.write(previous) || !previous.inflightSubmittedIds) {
+        return
+      }
+
+      // We could not store the submission IDs. The pre-send copy could now
+      // replay already saved text. Omitting the IDs makes the old copy
+      // smaller and limits it to manual recovery.
+      const manual = { ...previous, inflightSubmittedIds: undefined }
+      if (customSessionStorage.setItem(this.key, manual) === null) {
+        this.clear()
       }
     })
     this.doc.on(
@@ -123,22 +176,55 @@ export class OfflineDocBackup {
     return this.isOffline() || this.isSavingStalled()
   }
 
-  // A stored record means this doc carried edits made while offline, so the
-  // server acknowledging them here is the point at which the sync succeeded.
-  // This covers both reconnecting with the doc still open and recovering the
-  // backup after a reload.
+  private onVisibilityChange() {
+    if (document.visibilityState === 'hidden') {
+      // Once sent, the server recognizes the edit if this backup is replayed.
+      if (!this.isOffline()) this.doc.flushPendingOps()
+      this.flushOnBackground()
+    }
+  }
+
+  private onPageHide() {
+    this.flushOnBackground()
+  }
+
+  private flushOnBackground() {
+    if (!this.doc.hasBufferedOps()) return
+    const shouldAnnounce = this.shouldBackup()
+    if (shouldAnnounce) {
+      this.clearTimer()
+    }
+    this.write()
+    if (!shouldAnnounce) {
+      this.scheduleWrite()
+    }
+  }
+
+  // A complete save retires the backup, including one made in the background.
+  // Only offline edits and edits recovered after reload need a notification.
   private onSaved() {
     this.clearTimer()
-    const hadOfflineEdits =
-      OfflineDocBackup.read(this.projectId, this.doc.doc_id) !== null
+    const previous = OfflineDocBackup.read(this.projectId, this.doc.doc_id)
+    if (this.hasUnresolvedBackup(previous)) return
+    const shouldEmit = previous !== null && !this.backgroundOnly
+    this.backgroundOnly = false
     this.clear()
 
-    if (!hadOfflineEdits) {
+    if (!shouldEmit) {
       return
     }
     this.ideEventEmitter.emit('ide:offlineChangesSynced', {
       docId: this.doc.doc_id,
     })
+  }
+
+  private hasUnresolvedBackup(record: OfflineDocBackupRecord | null) {
+    // A fresh join can save text (for example a line ending fix) while the
+    // recovery dialog still holds a copy from the previous editor.
+    if (!record || record.inflightSubmittedIds) {
+      this.awaitingManualRecovery = false
+    }
+    return this.awaitingManualRecovery
   }
 
   private clearTimer() {
@@ -176,14 +262,19 @@ export class OfflineDocBackup {
     }, delay)
   }
 
-  private write() {
+  private write(
+    previous = OfflineDocBackup.read(this.projectId, this.doc.doc_id)
+  ) {
+    if (this.hasUnresolvedBackup(previous)) return false
     // TODO: support history-ot
     if (this.doc.getType() !== 'sharejs-text-ot') {
-      return
+      return false
     }
+    const shouldAnnounce = this.shouldBackup()
     const inflightOp = this.doc.getInflightOp()
     const pendingOp = this.doc.getPendingOp()
-    let snapshot = this.doc.getSnapshot()
+    const localSnapshot = this.doc.getSnapshot()
+    let snapshot = localSnapshot
     // Remote edits can move the buffered ops to a newer version. Remove them
     // from the current local text to recover the matching server snapshot.
     const { apply, invert } = sharejs.types.text
@@ -206,7 +297,23 @@ export class OfflineDocBackup {
       updatedAt: Date.now(),
       inflightSubmittedIds: [...this.doc.getInflightSubmittedIds()],
     }
-    customSessionStorage.setItem(this.key, record)
+    const compact = { ...record, updatedAt: undefined }
+    const manual = { ...compact, inflightSubmittedIds: undefined }
+    // The key already identifies the document. Keep just the text if needed.
+    if (
+      customSessionStorage.setItem(this.key, record) === null &&
+      customSessionStorage.setItem(this.key, compact) === null &&
+      customSessionStorage.setItem(this.key, manual) === null &&
+      customSessionStorage.setItem(this.key, localSnapshot) === null
+    ) {
+      return false
+    }
+    if (shouldAnnounce) {
+      this.backgroundOnly = false
+    } else if (!previous) {
+      this.backgroundOnly = true
+    }
+    return true
   }
 
   private clear() {
@@ -218,6 +325,8 @@ export class OfflineDocBackup {
       return
     }
     this.clearTimer()
+    document.removeEventListener('visibilitychange', this.onVisibilityChange)
+    window.removeEventListener('pagehide', this.onPageHide)
     this.doc.off(`saved.${EVENT_NAMESPACE}`)
     this.doc.off(`change.${EVENT_NAMESPACE}`)
     this.doc.off(`acknowledge.${EVENT_NAMESPACE}`)
