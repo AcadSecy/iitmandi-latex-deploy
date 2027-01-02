@@ -12,13 +12,16 @@ import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { maxUploadSizeInMB } from '@/shared/utils/upload-refusal'
 import getMeta from '@/utils/meta'
+import { retryImport } from '@/utils/retry-import'
 import { ProjectZip } from '../../util/project-zips'
 import ExistingProjectsModal, {
   ImportSelection,
 } from './existing-projects-modal'
 import ImportProjectsModal from './import-projects-modal'
 
-const UploadProjectForm = lazy(() => import('./upload-project-form'))
+const UploadProjectForm = lazy(() =>
+  retryImport(() => import('./upload-project-form'))
+)
 
 // Overleaf's own instructions, for when its menus change
 const OVERLEAF_DOWNLOAD_HELP_URL =

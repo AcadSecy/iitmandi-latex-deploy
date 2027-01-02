@@ -12,6 +12,9 @@ import { ElementType, lazy, Suspense } from 'react'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import getMeta from '@/utils/meta'
 import Notification from '@/shared/components/notification'
+import withErrorBoundary from '@/infrastructure/error-boundary'
+import { ChunkLoadErrorFallback } from '@/shared/components/generic-error-boundary-fallback'
+import { retryImport } from '@/utils/retry-import'
 
 const allCreateFileModeModules = importOverleafModules('createFileModes') as {
   import: { CreateFilePane: ElementType; CreateFileMode: ElementType }
@@ -20,10 +23,14 @@ const allCreateFileModeModules = importOverleafModules('createFileModes') as {
 
 const createFileModeModules = allCreateFileModeModules.filter(
   ({ path }) =>
-    (getMeta('ol-ExposedSettings').zoteroEnabled || !path.includes('zotero-create-file'))
+    getMeta('ol-ExposedSettings').zoteroEnabled ||
+    !path.includes('zotero-create-file')
 )
 
-const FileTreeUploadDoc = lazy(() => import('./modes/file-tree-upload-doc'))
+const FileTreeUploadDoc = withErrorBoundary(
+  lazy(() => retryImport(() => import('./modes/file-tree-upload-doc'))),
+  ChunkLoadErrorFallback
+)
 
 export default function FileTreeModalCreateFileBody() {
   const { t } = useTranslation()

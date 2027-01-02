@@ -105,6 +105,7 @@ export const ToolbarProjectTitle = () => {
             setIsRenaming(true)
           }}
           disabled={!hasRenamePermissions}
+          data-keep-menu-open=""
         >
           {t('rename')}
         </DropdownMenuItem>

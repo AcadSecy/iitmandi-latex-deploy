@@ -6,6 +6,7 @@ import {
   StateField,
   Transaction,
 } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView, keymap, showTooltip, Tooltip } from '@codemirror/view'
 import {
   getIndentUnit,
@@ -238,6 +239,7 @@ export const convertPastedTable = (view: EditorView): boolean => {
     selection: EditorSelection.cursor(offer.from + cursor),
     effects: dismissPasteTableEffect.of(null),
     userEvent: CONVERT_USER_EVENT,
+    annotations: isolateHistory.of('full'),
     scrollIntoView: true,
   })
   return true

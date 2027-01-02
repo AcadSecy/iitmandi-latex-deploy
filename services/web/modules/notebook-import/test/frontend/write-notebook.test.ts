@@ -30,7 +30,8 @@ const MAIN =
 async function run(
   text: string,
   options: Partial<WriteOptions> = {},
-  choose = {}
+  choose = {},
+  target = readTarget(MAIN)
 ) {
   const read = parseNotebook(text, 'rain.ipynb')
   const pictures = new Map<string, PictureState>()
@@ -55,7 +56,7 @@ async function run(
       captions: {},
       ...options,
     },
-    readTarget(MAIN)
+    target
   )
 }
 /** The result without the comment and the styles in front of it */
@@ -206,7 +207,7 @@ describe('notebook: LaTeX', function () {
     )
     for (const bad of [
       '\\begin{tabular}{l} \\href{data:text/plain,notes}{Notes} \\end{tabular}',
-      '\\begin{tabular}{l} \\input{/etc/passwd} \\end{tabular}',
+      '\\begin{tabular}{l} \\input{sample.tex} \\end{tabular}',
       '\\begin{tabular}{l} { \\end{tabular}',
       '\\begin{tabular}{l} a % b \\end{tabular}',
       '\\write18{ls}',
@@ -419,5 +420,79 @@ describe('notebook: what nobody expects', function () {
       '\\begin{verbatim}\n\\bibliography{foo}\n\\end{verbatim}'
     )
     expect(after).to.include('\\input{nb.tex}\n\n\\end{document}')
+  })
+
+  it('does not leak prototype properties from fenced code languages', async function () {
+    const { latex } = await run(
+      notebook([markdown('```constructor\nprint(1)\n```')]),
+      { result: 'file' }
+    )
+    expect(latex).not.to.include('function Object')
+    expect(latex).to.include('language={}')
+  })
+
+  it('quotes raw LaTeX tables that contain file-reading or Lua commands', async function () {
+    for (const raw of [
+      '\\begin{tabular}{l}\\openin1=sample.tex\\end{tabular}',
+      '\\begin{tabular}{l}\\directlua{print(1)}\\end{tabular}',
+      '\\begin{tabular}{l}\\lstinputlisting{sample.tex}\\end{tabular}',
+      '\\begin{tabular}{l}\\verbatiminput{sample.tex}\\end{tabular}',
+    ]) {
+      const { latex } = await run(
+        notebook([code('', [shown({ 'text/latex': raw })])]),
+        { result: 'file' }
+      )
+      expect(latex).to.include('\\begin{lstlisting}[style=notebook-results]')
+    }
+  })
+
+  it('quotes notebook tables with commands or environments from the project', async function () {
+    for (const cell of ['\\projectMacro{x}', '\\begin{custom}x\\end{custom}']) {
+      const raw = `\\begin{tabular}{l}${cell}\\end{tabular}`
+      const { latex } = await run(
+        notebook([code('', [shown({ 'text/latex': raw })])]),
+        { result: 'file' }
+      )
+      expect(latex).to.include('\\begin{lstlisting}[style=notebook-results]')
+    }
+  })
+
+  it('keeps Greek symbols and spacing in notebook tables', async function () {
+    const raw = '\\begin{tabular}{l}$\\alpha\\,\\Omega$\\end{tabular}'
+    const { latex } = await run(
+      notebook([code('', [shown({ 'text/latex': raw })])]),
+      { result: 'file' }
+    )
+    expect(latex).to.include(`\\begin{center}\n${raw}\n\\end{center}`)
+  })
+
+  it('prints a table as text if a link has no URL argument', async function () {
+    const raw = '\\begin{tabular}{l}\\href Notes\\end{tabular}'
+    const { latex } = await run(
+      notebook([code('', [shown({ 'text/latex': raw })])]),
+      { result: 'file' }
+    )
+    expect(latex).to.include('\\begin{lstlisting}[style=notebook-results]')
+  })
+
+  it('does not invoke report macros from imported notebook math', async function () {
+    const target = readTarget(
+      MAIN.replace(
+        '\\begin{document}',
+        '\\newcommand{\\samplevalue}{x}\n\\begin{document}'
+      )
+    )
+    expect(target.macros.has('samplevalue')).to.equal(true)
+    const { latex } = await run(
+      notebook([
+        markdown('$\\samplevalue + 1$'),
+        code('', [shown({ 'text/latex': '$\\samplevalue + 2$' })]),
+      ]),
+      {},
+      {},
+      target
+    )
+    expect(latex).to.include('\\operatorname{samplevalue}')
+    expect(latex).not.to.include('\\samplevalue')
   })
 })

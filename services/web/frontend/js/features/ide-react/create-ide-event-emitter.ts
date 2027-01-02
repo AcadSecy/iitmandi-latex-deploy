@@ -29,6 +29,7 @@ export type IdeEvents = {
       baseContent: string
       docName: string
       reloadAfterClose?: boolean
+      onResolved?: () => void
     },
   ]
   'ide:offlineChangesSynced': [{ docId: string }]

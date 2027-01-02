@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import {
@@ -55,6 +56,10 @@ export function usePlaceTool(options: Parameters<typeof useInsertTool>[0]) {
 
   const insert = useCallback(
     (code: Code) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       const { changes, cursor } = placeCode(
         view.state,
         code,
@@ -64,6 +69,7 @@ export function usePlaceTool(options: Parameters<typeof useInsertTool>[0]) {
         changes,
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: `input.${options.tool}`,
       })
       close()

@@ -1,5 +1,6 @@
 import { ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import {
   OLModal,
   OLModalBody,
@@ -25,6 +26,7 @@ import {
   applyPageSetup,
   hasPageSetup,
   lineChanges,
+  narrowChanges,
   PageSetup,
   readPageSetup,
 } from '../preamble'
@@ -146,11 +148,19 @@ export default function PageSetupModal({ onHide }: { onHide: () => void }) {
   }
 
   const apply = () => {
+    if (view.state.readOnly || !view.dom.isConnected) {
+      onHide()
+      return
+    }
     const before = view.state.doc.toString()
     const after = applyPageSetup(before, changes, project?.compiler)
-    const edits = lineChanges(before, after)
+    const edits = narrowChanges(before, lineChanges(before, after))
     if (edits.length > 0) {
-      view.dispatch({ changes: edits, userEvent: 'input.page-setup' })
+      view.dispatch({
+        changes: edits,
+        annotations: isolateHistory.of('full'),
+        userEvent: 'input.page-setup',
+      })
       startCompile()
     }
     onHide()
@@ -182,7 +192,9 @@ export default function PageSetupModal({ onHide }: { onHide: () => void }) {
           apply()
         }}
       >
-        <p style={{ color: 'var(--content-secondary-themed)' }}>{t('page_setup_explanation')}</p>
+        <p style={{ color: 'var(--content-secondary-themed)' }}>
+          {t('page_setup_explanation')}
+        </p>
         <SelectField
           id="fontSize"
           label={t('page_setup_font_size')}

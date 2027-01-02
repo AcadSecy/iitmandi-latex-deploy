@@ -777,6 +777,28 @@ describe('Page setup preamble', function () {
   })
 
   describe('documentBodyStart', function () {
+    it('finds \\begin{document} after an unfinished \\let or \\newif', function () {
+      for (const line of ['\\let\\foo=', '\\let\\foo', '\\newif']) {
+        const text = `\\documentclass{article}\n${line}\n\\begin{document}\nx\n\\end{document}`
+        expect(documentBodyStart(text), line).to.equal(
+          text.indexOf('\\begin{document}')
+        )
+        expect(ensurePackage(text, 'graphicx'), line).to.equal(
+          `\\documentclass{article}\n\\usepackage{graphicx}\n${line}\n\\begin{document}\nx\n\\end{document}`
+        )
+      }
+      const inlineLet = '\\documentclass{article}\n\\let\\foo=\\begin{document}'
+      expect(documentBodyStart(inlineLet)).to.equal(
+        inlineLet.indexOf('\\begin{document}')
+      )
+    })
+
+    it('keeps a same-line \\let assignment together', function () {
+      const text =
+        '\\documentclass{article}\n\\iffalse\n\\let\\foo=\\begin{document}\n\\fi\n\\begin{document}\nx\n\\end{document}'
+      expect(documentBodyStart(text)).to.equal(text.lastIndexOf('\\begin'))
+    })
+
     it('finds \\begin{document} outside comments', function () {
       const text =
         '\\documentclass{article}\n% \\begin{document}\n\\begin{document}\nx'

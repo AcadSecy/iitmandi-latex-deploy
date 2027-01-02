@@ -19,9 +19,6 @@ function shifted(x: number, places: number) {
 const exponentOf = (x: number) =>
   x === 0 ? 0 : Number(x.toExponential().split('e')[1])
 
-const withoutMinusZero = (text: string) =>
-  /^-0(?:\.0*)?$/.test(text) ? text.slice(1) : text
-
 // Numbers from 0.001 to 99999 are easier to read without a power of ten
 const isPlain = (exponent: number) => exponent >= -3 && exponent <= 4
 
@@ -35,6 +32,15 @@ export function plainNumber(value: number, digits = 4): LabNumber {
   return { value: String(shifted(rounded, -exponent)), error: null, exponent }
 }
 
+/** The magnitude in units of the last place, rounded from its decimal digits */
+function roundedAt(value: number, place: number) {
+  const [mantissa, exponent] = Math.abs(value).toExponential().split('e')
+  const digits = mantissa.replace('.', '')
+  const end = Number(exponent) - place + 1
+  const whole = end > 0 ? digits.slice(0, end).padEnd(end, '0') : '0'
+  return BigInt(whole) + (end >= 0 && digits[end] >= '5' ? 1n : 0n)
+}
+
 /** The last place that is written, as a power of ten */
 function lastPlace(error: number, digits: Digits) {
   const exponent = exponentOf(error)
@@ -43,7 +49,8 @@ function lastPlace(error: number, digits: Digits) {
     // such as 0.097 becomes 0.10.
     return shifted(error, -exponent) < 1.95 ? exponent - 1 : exponent
   }
-  return exponentOf(Number(error.toPrecision(digits))) - digits + 1
+  const place = exponent - digits + 1
+  return roundedAt(error, place) >= 10n ** BigInt(digits) ? place + 1 : place
 }
 
 export function labNumber(
@@ -54,22 +61,29 @@ export function labNumber(
   if (error === null) return plainNumber(value)
   if (error === 0) return plainNumber(value, 6)
   const place = lastPlace(error, digits)
-  const scaledValue = shifted(value, -place)
-  const scaledError = shifted(error, -place)
+  const scaledValue = roundedAt(value, place)
+  const scaledError = roundedAt(error, place)
   const largest =
-    Number.isFinite(scaledValue) && Number.isFinite(scaledError)
-      ? exponentOf(
-          Math.max(
-            Math.abs(Number(scaledValue.toFixed(0))),
-            Number(scaledError.toFixed(0))
-          )
-        ) + place
-      : Math.max(exponentOf(value), exponentOf(error))
+    String(scaledValue > scaledError ? scaledValue : scaledError).length -
+    1 +
+    place
   const exponent = isPlain(largest) && place <= 0 ? 0 : largest
-  const decimals = Math.min(100, Math.max(0, exponent - place))
+  const decimals = Math.min(100, exponent - place)
+  const written = (scaled: bigint, original: number) => {
+    const count =
+      exponent - place === decimals
+        ? scaled
+        : roundedAt(original, exponent - decimals)
+    const sign = original < 0 && count !== 0n ? '-' : ''
+    const text = String(count).padStart(decimals + 1, '0')
+    return (
+      sign +
+      (decimals ? `${text.slice(0, -decimals)}.${text.slice(-decimals)}` : text)
+    )
+  }
   return {
-    value: withoutMinusZero(shifted(value, -exponent).toFixed(decimals)),
-    error: shifted(error, -exponent).toFixed(decimals),
+    value: written(scaledValue, value),
+    error: written(scaledError, error),
     exponent,
   }
 }

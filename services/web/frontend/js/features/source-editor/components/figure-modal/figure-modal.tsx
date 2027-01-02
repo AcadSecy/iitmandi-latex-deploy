@@ -46,8 +46,11 @@ import {
   withAltOption,
 } from '../../utils/figure-modal-alt-text'
 import { useAltTextError } from './use-alt-text-error'
+import { retryImport } from '@/utils/retry-import'
 
-const FigureModalBody = lazy(() => import('./figure-modal-body'))
+const FigureModalBody = lazy(() =>
+  retryImport(() => import('./figure-modal-body'))
+)
 
 const FigureModalBodyWithErrorBoundary = withErrorBoundary(
   () => (

@@ -101,6 +101,7 @@ class Parser {
 
   blocks(lines: string[], depth = 0): Block[] {
     const result: Block[] = []
+    const noEnvEnd = new Set<string>()
     let i = 0
     let paragraph: string[] = []
     const flush = () => {
@@ -172,7 +173,7 @@ class Parser {
         }
       }
       const env = MATH_ENV.exec(line)
-      if (env) {
+      if (env && !noEnvEnd.has(env[1])) {
         const closing = `\\end{${env[1]}}`
         let end = i
         while (end < lines.length && !lines[end].includes(closing)) end++
@@ -184,6 +185,7 @@ class Parser {
           i = isBlank(lines[end]) ? end + 1 : end
           continue
         }
+        noEnvEnd.add(env[1])
       }
       // [ and ] alone on their lines: a copied formula without its backslashes
       if (trimmed === '[') {

@@ -361,7 +361,9 @@ class Writer {
     if (this.target.isBeamer || isBroken) return this.typedLines(text)
     if (this.options.code === 'listings' && isPlain) {
       this.packages.add('listings')
-      const known = LANGUAGES[language]
+      const known = Object.hasOwn(LANGUAGES, language)
+        ? LANGUAGES[language]
+        : undefined
       const name = known
         ? `language=${known.startsWith('[') ? `{${known}}` : known}, `
         : ''

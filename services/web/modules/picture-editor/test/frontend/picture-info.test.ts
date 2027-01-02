@@ -138,4 +138,14 @@ describe('what a picture says about itself', function () {
     expect(withDensity(shortJpeg.buffer, 300)).to.equal(shortJpeg.buffer)
     expect(withDensity(tinyPng.buffer, 300)).to.equal(tinyPng.buffer)
   })
+
+  it('ignores short pHYs chunks and non-finite densities, and clamps huge PNG density', function () {
+    const shortPhys = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0x70, 0x48,
+      0x59, 0x73, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0,
+    ])
+    expect(readPictureInfo(shortPhys.buffer).density).to.equal(null)
+    expect(withDensity(PNG, Infinity)).to.equal(PNG)
+    expect(readPictureInfo(withDensity(PNG, 1e10)).density).to.be.above(1e8)
+  })
 })

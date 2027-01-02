@@ -387,6 +387,9 @@ export class ShareJsDoc extends EventEmitter {
   // constructs a doc at the baseline version, restores this, then catches the
   // doc up to the current server version.
   restoreFromOfflineBackup(backup: OfflineDocBackupRecord) {
+    if (!backup.inflightSubmittedIds) {
+      throw new Error('Could not store backup submission IDs')
+    }
     // The snapshot must be the local view (baseline + buffered ops),
     // matching ShareJS's invariant: snapshot = acked version + inflight + pending.
     this._doc.snapshot = applyOpsToSnapshot(backup)

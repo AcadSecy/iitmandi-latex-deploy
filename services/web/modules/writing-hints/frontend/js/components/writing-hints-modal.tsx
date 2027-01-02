@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, CheckCircle } from '@phosphor-icons/react'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import {
   OLModal,
@@ -183,7 +184,9 @@ export default function WritingHintsModal({
     !view.state.readOnly
 
   const change = async (hints: Hint[]) => {
-    if (!view || !openPath) return
+    if (!view || !openPath || !view.dom.isConnected || view.state.readOnly) {
+      return
+    }
     const shown = textOf.get(openPath) ?? ''
     const text = view.state.doc.toString()
     const allEdits = hints.map(hint =>
@@ -214,6 +217,7 @@ export default function WritingHintsModal({
       if (chosen.length > 0) {
         view.dispatch({
           changes: chosen.sort((a, b) => a.from - b.from),
+          annotations: isolateHistory.of('full'),
           userEvent: 'input.writing-hints',
         })
       }
@@ -231,7 +235,7 @@ export default function WritingHintsModal({
 
   const goTo = (hint: Hint) => {
     onClose()
-    if (hint.path === openPath && view) {
+    if (hint.path === openPath && view?.dom.isConnected) {
       const edits = editsNow(
         view.state.doc.toString(),
         { ...hint, edits: [{ from: hint.from, to: hint.to, insert: '' }] },
@@ -239,14 +243,13 @@ export default function WritingHintsModal({
       )
       if (edits) {
         const [{ from, to }] = edits
-        // after the dialog has given the focus back
-        window.setTimeout(() => {
-          view.dispatch({
-            selection: { anchor: from, head: to },
-            effects: EditorView.scrollIntoView(from, { y: 'center' }),
-          })
-          view.focus()
+        // Let the editor map the selection if someone types during close.
+        view.dispatch({
+          selection: { anchor: from, head: to },
+          effects: EditorView.scrollIntoView(from, { y: 'center' }),
         })
+        // Focus after the dialog has given the focus back.
+        window.setTimeout(() => view.dom.isConnected && view.focus())
         return
       }
     }

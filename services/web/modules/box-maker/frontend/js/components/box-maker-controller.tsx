@@ -145,6 +145,10 @@ function OpenBoxMaker({ open, close }: { open: OpenTool; close: () => void }) {
   const write = useCallback(
     (input: BoxInput) => {
       if (!logic || !start) return false
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return false
+      }
       const [
         { losesFloat, planBox, preambleFor, trimmed, wrapChanges, wrapProblem },
       ] = logic

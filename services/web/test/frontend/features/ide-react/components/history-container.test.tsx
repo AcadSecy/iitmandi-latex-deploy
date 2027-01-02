@@ -41,6 +41,23 @@ function loadFresh(specifier: string) {
   }
 }
 
+const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+
+async function exhaustChunkRetries(clock: sinon.SinonFakeTimers) {
+  for (const ms of [1000, 2000, 4000, 8000, 8000, 8000]) {
+    await act(async () => {
+      await flush()
+      clock.tick(ms)
+      await flush()
+    })
+  }
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await flush()
+    })
+  }
+}
+
 describe('<HistoryContainer />', function () {
   afterEach(function () {
     cleanup()
@@ -48,6 +65,9 @@ describe('<HistoryContainer />', function () {
   })
 
   it('keeps the editor alive and asks to refresh when the history chunk is missing', async function () {
+    const clock = sinon.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     const consoleError = sinon.stub(console, 'error')
     stubModuleLoadError('history-root', chunkLoadError('history-root'))
     const fresh = loadFresh(
@@ -69,12 +89,8 @@ describe('<HistoryContainer />', function () {
     try {
       const { rerender } = render(renderWithView('history'))
 
-      // after the second try
-      await screen.findByText(
-        'Please refresh the page to continue.',
-        {},
-        { timeout: 3000 }
-      )
+      await exhaustChunkRetries(clock)
+      expect(screen.getByText('Please refresh the page to continue.')).to.exist
       expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
       expect(screen.queryByTestId('ide-crashed')).to.equal(null)
       expect(screen.getByTestId('editor-alive')).to.exist
@@ -86,6 +102,7 @@ describe('<HistoryContainer />', function () {
       expect(screen.getByTestId('editor-alive')).to.exist
     } finally {
       cleanup()
+      clock.restore()
       fresh.restore()
       consoleError.restore()
     }

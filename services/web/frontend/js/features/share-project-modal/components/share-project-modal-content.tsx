@@ -21,15 +21,18 @@ import { useFeatureFlag } from '@/shared/context/split-test-context'
 import { useShareProjectContext } from '@/features/share-project-modal/components/share-project-modal'
 import { ErrorBoundaryFallback } from '@/shared/components/error-boundary-fallback'
 import withErrorBoundary from '@/infrastructure/error-boundary'
+import { retryImport } from '@/utils/retry-import'
 
 const ReadOnlyTokenLink = lazy(() =>
-  import('./link-sharing').then(({ ReadOnlyTokenLink }) => ({
+  retryImport(() => import('./link-sharing')).then(({ ReadOnlyTokenLink }) => ({
     // re-export as default -- lazy can only handle default exports.
     default: ReadOnlyTokenLink,
   }))
 )
 
-const ShareModalBody = lazy(() => import('./share-modal-body'))
+const ShareModalBody = lazy(() =>
+  retryImport(() => import('./share-modal-body'))
+)
 
 export type ShareModalScreen =
   | 'project-access'

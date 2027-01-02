@@ -83,4 +83,10 @@ describe('check references: reading .bib files', function () {
     expect(readBib(text, '')).to.have.length(5000)
     expect(performance.now() - started).to.be.lessThan(1500)
   })
+
+  it('handles repeated unclosed @comment entries quickly', function () {
+    const started = performance.now()
+    expect(readBib('@comment{'.repeat(15_000), '')).to.deep.equal([])
+    expect(performance.now() - started).to.be.lessThan(1000)
+  })
 })

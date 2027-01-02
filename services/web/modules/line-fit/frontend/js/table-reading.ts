@@ -26,25 +26,28 @@ const plainCell = (cell: string) =>
     // 1 234 567
     .replace(/(\d) (?=\d{3}(?!\d))/g, '$1')
 
+function scientificCell(cell: string) {
+  const text = plainCell(cell)
+  const power =
+    /^(?:(.+?)\s*[x×*·]\s*|([+-]?))10\s*(?:\^\s*\{?\s*([+-]?\d+)\s*\}?|([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/i.exec(
+      text
+    )
+  if (!power) return text
+  const exponent =
+    power[3] ??
+    power[4]
+      .replace('⁻', '-')
+      .replace('⁺', '')
+      .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, d => String(SUPERSCRIPTS.indexOf(d)))
+  return `${power[1] ?? `${power[2] ?? ''}1`}e${exponent}`
+}
+
 /**
  * The number in a cell as LaTeX and JavaScript both read it, with the digits
  * as they were typed; null when it is no number.
  */
 export function cleanNumber(cell: string, commas: Commas = 'decimal') {
-  let text = plainCell(cell)
-  const power =
-    /^(?:(.+?)\s*[x×*·]\s*|([+-]?))10\s*(?:\^\s*\{?\s*([+-]?\d+)\s*\}?|([⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))$/i.exec(
-      text
-    )
-  if (power) {
-    const exponent =
-      power[3] ??
-      power[4]
-        .replace('⁻', '-')
-        .replace('⁺', '')
-        .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, d => String(SUPERSCRIPTS.indexOf(d)))
-    text = `${power[1] ?? `${power[2] ?? ''}1`}e${exponent}`
-  }
+  let text = scientificCell(cell)
   // the end of a list, and not a decimal number
   if (text.endsWith(',')) return null
   // slips such as 0..5, 1.2.3 and 1.5,3
@@ -60,7 +63,8 @@ export function cleanNumber(cell: string, commas: Commas = 'decimal') {
   } else if (comma !== -1) {
     const isGrouped =
       text.indexOf(',') !== comma ||
-      (commas === 'thousands' && /^[+-]?\d{1,3},\d{3}$/.test(text))
+      (commas === 'thousands' &&
+        /^[+-]?\d{1,3},\d{3}(?:e[+-]?\d+)?$/i.test(text))
     text = text.replace(/,/g, isGrouped ? '' : '.')
   } else if (text.indexOf('.') !== dot) {
     text = text.replace(/\./g, '')
@@ -83,7 +87,12 @@ const isNumber = (cell: string) => cleanNumber(cell) !== null
 /** Whether all that the cells tell is 1,234, which can mean two things */
 export function commasAreUnclear(cells: string[]) {
   const plain = cells.map(plainCell).filter(cell => /\d/.test(cell))
-  const grouped = plain.filter(cell => /^[+-]?[1-9]\d{0,2},\d{3}$/.test(cell))
+  const grouped = plain.filter(cell => {
+    if (!/^[+-]?[1-9]\d{0,2},\d{3}(?!\d)/.test(cell)) return false
+    const decimal = cleanNumber(cell)
+    const thousands = cleanNumber(cell, 'thousands')
+    return decimal !== null && thousands !== null && decimal !== thousands
+  })
   return (
     grouped.length > 0 &&
     !plain.some(
@@ -95,15 +104,15 @@ export function commasAreUnclear(cells: string[]) {
 /** With a point as decimal sign or grouped thousands somewhere, commas group thousands */
 export const usualCommas = (cells: string[]): Commas =>
   cells.some(cell => {
-    const text = plainCell(cell)
+    const text = scientificCell(cell)
     const comma = text.lastIndexOf(',')
     const dot = text.lastIndexOf('.')
-    return (
+    const looksGrouped =
       /^[+-]?\d*\.\d+(?:e[+-]?\d+)?$/i.test(text) ||
       (comma !== -1 &&
         GROUPED.test(text) &&
         (dot > comma || text.indexOf(',') !== comma))
-    )
+    return looksGrouped && cleanNumber(text, 'thousands') !== null
   })
     ? 'thousands'
     : 'decimal'

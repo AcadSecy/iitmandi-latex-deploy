@@ -173,7 +173,9 @@ export function ownFile(
   isLua = false
 ) {
   const read = readOwn(source, list)
-  if ('problem' in read) return null
+  if ('problem' in read || read.document.columns.length > MAX_OWN_FIELDS) {
+    return null
+  }
   const { columns } = read.document
   const masked = maskLatex(source).text
   const begin = BEGIN.exec(masked)!
@@ -231,7 +233,7 @@ export function ownFile(
     body.replace(/^\n+/, '').trimEnd(),
     '}',
     '',
-    `% \\person${columns.map(column => `{${list.heads[column].replace(/%/g, '')}}`).join('')}`,
+    `% \\person${columns.map(column => `{${list.heads[column].replace(/[%\r\n]/g, ' ')}}`).join('')}`,
     `\\newcommand{\\person}[${columns.length}]{%`,
     ...columns.map(
       (column, i) => `  \\renewcommand{${commands.get(column)}}{#${i + 1}}%`

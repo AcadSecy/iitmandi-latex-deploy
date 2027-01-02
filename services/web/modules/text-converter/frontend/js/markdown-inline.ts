@@ -170,6 +170,23 @@ function closingBracket(text: string, at: number, open: string, close: string) {
   return -1
 }
 
+/** The first unmatched ] when scanning from each offset */
+function bracketEnds(text: string) {
+  const ends = new Int32Array(text.length + 2).fill(-1)
+  let backtick = -1
+  for (let i = text.length - 1; i >= 0; i--) {
+    const char = text[i]
+    const next = ends[i + 1]
+    if (char === '\\') ends[i] = ends[i + 2]
+    else if (char === '`') {
+      ends[i] = backtick === -1 ? next : ends[backtick + 1]
+      backtick = i
+    } else if (char === '[') ends[i] = next === -1 ? -1 : ends[next + 1]
+    else ends[i] = char === ']' ? i : next
+  }
+  return ends
+}
+
 /** Reads the marks inside a paragraph, a heading or a cell */
 export function parseInline(
   text: string,
@@ -192,12 +209,32 @@ export function parseInline(
       ? [{ type: 'text' as const, text: part }]
       : parseInline(part, references, depth + 1)
 
+  let ends: Int32Array | undefined
+  const closingAt = (at: number) => {
+    if (text.length <= 500) return closingBracket(text, at, '[', ']')
+    ends ??= bracketEnds(text)
+    return ends[at + 1]
+  }
+  const nextClose = new Map<string, { from: number; pos: number }>()
+  const nextTag = new Map<string, { from: number; pos: number; len: number }>()
+  const noEnvEnd = new Set<string>()
+
   let i = 0
   const closed = (open: string, close: string, isBlock: boolean) => {
     if (!text.startsWith(open, i)) return false
-    const end = text.indexOf(close, i + open.length)
+    const start = i + open.length
+    let entry = nextClose.get(close)
+    if (
+      !entry ||
+      start < entry.from ||
+      (entry.pos !== -1 && entry.pos < start)
+    ) {
+      entry = { from: start, pos: text.indexOf(close, start) }
+      nextClose.set(close, entry)
+    }
+    const end = entry.pos
     if (end === -1) return false
-    const tex = text.slice(i + open.length, end)
+    const tex = text.slice(start, end)
     if (!tex.trim() || !looksLikeMath(tex)) return false
     push(mathNode(tex, isBlock, text.slice(i, end + close.length)))
     i = end + close.length
@@ -216,14 +253,20 @@ export function parseInline(
       ) {
         continue
       }
-      const env =
-        /^\\begin\{((?:equation|align|gather|multline|alignat|flalign|eqnarray|displaymath)\*?)\}[^]*?\\end\{\1\}/.exec(
-          text.slice(i)
+      const openEnv =
+        /^\\begin\{((?:equation|align|gather|multline|alignat|flalign|eqnarray|displaymath)\*?)\}/.exec(
+          text.slice(i, i + 40)
         )
-      if (env) {
-        push(mathNode(env[0], true, env[0]))
-        i += env[0].length
-        continue
+      if (openEnv && !noEnvEnd.has(openEnv[1])) {
+        const closing = `\\end{${openEnv[1]}}`
+        const end = text.indexOf(closing, i + openEnv[0].length)
+        if (end !== -1) {
+          const all = text.slice(i, end + closing.length)
+          push(mathNode(all, true, all))
+          i = end + closing.length
+          continue
+        }
+        noEnvEnd.add(openEnv[1])
       }
       const next = text[i + 1]
       if (next === '\n') {
@@ -313,7 +356,7 @@ export function parseInline(
         i += wiki[0].length
         continue
       }
-      const end = closingBracket(text, i + 1, '[', ']')
+      const end = closingAt(i + 1)
       const target = end === -1 ? null : linkTarget(text, end + 1, references)
       if (target) {
         push({ type: 'image', alt: text.slice(i + 2, end), src: target.href })
@@ -340,7 +383,7 @@ export function parseInline(
         i += wiki[0].length
         continue
       }
-      const end = closingBracket(text, i, '[', ']')
+      const end = closingAt(i)
       if (end !== -1) {
         const label = text.slice(i + 1, end)
         const target = linkTarget(text, end + 1, references)
@@ -395,17 +438,33 @@ export function parseInline(
           i += tag[0].length
           continue
         }
-        const style = TAGS[name]
+        const style = Object.hasOwn(TAGS, name) ? TAGS[name] : undefined
         if (style && !tag[1]) {
-          const close = new RegExp(`</${name}\\s*>`, 'i').exec(rest)
-          if (close) {
-            const part = rest.slice(tag[0].length, close.index)
+          const searchFrom = i + tag[0].length
+          let entry = nextTag.get(name)
+          if (
+            !entry ||
+            searchFrom < entry.from ||
+            (entry.pos !== -1 && entry.pos < searchFrom)
+          ) {
+            const close = new RegExp(`</${name}\\s*>`, 'i').exec(
+              text.slice(searchFrom)
+            )
+            entry = {
+              from: searchFrom,
+              pos: close ? searchFrom + close.index : -1,
+              len: close ? close[0].length : 0,
+            }
+            nextTag.set(name, entry)
+          }
+          if (entry.pos !== -1) {
+            const part = text.slice(searchFrom, entry.pos)
             push(
               style === 'code'
                 ? { type: 'code', text: decodeEntities(part) }
                 : { type: style, children: inner(part) }
             )
-            i += close.index + close[0].length
+            i = entry.pos + entry.len
             continue
           }
         }

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
@@ -48,6 +49,10 @@ function TextConverterController() {
 
   const insert = useCallback(
     (latex: string, needs: PreambleNeeds, withHindi: boolean) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       // the text and the cursor as they are now: others may have typed
       const { changes, cursor } = resultInsertion(
         view.state.doc.toString(),
@@ -60,6 +65,7 @@ function TextConverterController() {
         changes,
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.text-converter',
       })
       close()

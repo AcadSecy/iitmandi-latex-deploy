@@ -278,8 +278,9 @@ class HtmlReader {
           row.parentElement?.tagName.toUpperCase() === 'THEAD')
       for (const cell of cells) {
         while (grid[r][c]) c++
-        const width = Math.min(50, Number(cell.getAttribute('colspan')) || 1)
-        const height = Math.min(200, Number(cell.getAttribute('rowspan')) || 1)
+        const { colSpan, rowSpan } = cell as HTMLTableCellElement
+        const width = Math.min(50, colSpan)
+        const height = Math.min(200, rowSpan || 1)
         if (width > 1 || height > 1) isMerged = true
         const content = cellInline(this.blocks(cell, depth + 1))
         for (let y = 0; y < height && r + y < rows.length; y++) {

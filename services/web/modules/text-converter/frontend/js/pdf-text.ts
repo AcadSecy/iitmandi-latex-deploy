@@ -160,6 +160,12 @@ export function parsePdfText(
   })
 
   const all = source.toLowerCase()
+  const wholeWords = new Set(
+    all.match(/(?<![\p{L}-])\p{L}+(?![\p{L}-])/gu) ?? []
+  )
+  const hyphenWords = new Set(
+    all.match(/(?<![\p{L}-])\p{L}+-\p{L}+(?![\p{L}])/gu) ?? []
+  )
   const lengths = kept.map(({ line }) => line.length).sort((a, b) => a - b)
   const usual = lengths[Math.floor(lengths.length * 0.75)] ?? 80
   const signs = source.match(/[=≤≥≈∑∫∂√∞±αβγδθλμπσφω∈⎛⎝⎞⎠⎡⎣]/g)?.length ?? 0
@@ -189,26 +195,22 @@ export function parsePdfText(
       last.items.push(item)
     else blocks.push({ type: 'list', isNumbered, start: number, items: [item] })
   }
+  const brokenWord = /[-\u2010\u2011]$(?<=(\p{L}+)[-\u2010\u2011])/uy
   const join = (before: string, line: string) => {
-    const broken = /([\p{L}]+)[-\u2010\u2011]$/u.exec(before)
+    brokenWord.lastIndex = before.length - 1
+    const broken = brokenWord.exec(before)
     const next = /^(\p{Ll}[\p{L}]*)/u.exec(line)
     if (!broken || !next) {
       // a range or a compound in capitals: keep the hyphen, drop the gap
-      return /[\p{L}\p{N}][-\u2010\u2011]$/u.test(before)
+      return /[\p{L}\p{N}][-\u2010\u2011]$/u.test(before.slice(-3))
         ? before + line
         : `${before} ${line}`
     }
     const first = broken[1]
     const whole = first + next[1]
     const withHyphen = `${first}-${next[1]}`
-    const isKnownWhole = new RegExp(
-      `(?<![\\p{L}-])${whole.toLowerCase()}(?![\\p{L}-])`,
-      'u'
-    ).test(all)
-    const isKnownApart = new RegExp(
-      `(?<![\\p{L}-])${withHyphen.toLowerCase()}(?![\\p{L}])`,
-      'u'
-    ).test(all)
+    const isKnownWhole = wholeWords.has(whole.toLowerCase())
+    const isKnownApart = hyphenWords.has(withHyphen.toLowerCase())
     const keeps =
       !isKnownWhole &&
       (isKnownApart || (KEEPS_HYPHEN.test(first) && !GOES_ON.test(next[1])))

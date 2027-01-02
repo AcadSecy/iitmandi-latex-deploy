@@ -1,3 +1,4 @@
+import { inLiteralBlock } from '../../../iitmandi-logo/frontend/js/logo-insertion'
 import type { Brackets } from './matrix-latex'
 import { MAX_SIZE } from './calculate'
 
@@ -271,12 +272,16 @@ export function findSource(
   from: number,
   to: number
 ): { from: number; text: string } | null {
+  if (inLiteralBlock(doc, from)) return null
   const selection = doc.slice(from, to)
   if (readLatexMatrices(selection).length > 0) return { from, text: selection }
   const start = Math.max(0, from - AROUND)
   const near = doc.slice(start, to + AROUND)
   const around = readLatexMatrices(near).find(
-    matrix => start + matrix.from <= from && start + matrix.to >= to
+    matrix =>
+      start + matrix.from <= from &&
+      start + matrix.to >= to &&
+      !inLiteralBlock(doc, start + matrix.from)
   )
   return around
     ? { from: start + around.from, text: near.slice(around.from, around.to) }

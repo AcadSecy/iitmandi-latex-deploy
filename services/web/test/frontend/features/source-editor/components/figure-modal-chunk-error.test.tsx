@@ -60,6 +60,9 @@ describe('FigureModal missing chunk', function () {
   })
 
   it('keeps the source editor alive and asks to refresh when the modal chunk is missing', async function () {
+    const clock = sinon.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     const consoleError = sinon.stub(console, 'error')
     stubModuleLoadError(
       'figure-modal-body',
@@ -126,12 +129,27 @@ describe('FigureModal missing chunk', function () {
         )
       })
 
-      await screen.findByText('Please refresh the page to continue.')
+      const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+      for (const ms of [1000, 2000, 4000, 8000, 8000, 8000]) {
+        await act(async () => {
+          await flush()
+          clock.tick(ms)
+          await flush()
+        })
+      }
+      for (let i = 0; i < 5; i++) {
+        await act(async () => {
+          await flush()
+        })
+      }
+
+      expect(screen.getByText('Please refresh the page to continue.')).to.exist
       expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
       expect(screen.queryByTestId('editor-crashed')).to.equal(null)
       expect(screen.getByTestId('editor-alive')).to.exist
     } finally {
       cleanup()
+      clock.restore()
       fresh.restore()
       consoleError.restore()
     }

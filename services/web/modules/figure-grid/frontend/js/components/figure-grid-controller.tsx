@@ -44,6 +44,10 @@ function FigureGridController() {
 
   const insertFigure = useCallback(
     (code: string, needs: PreambleNeeds) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       // a figure can't go into another one; the shared insertion only moves
       // out of it for a figure of one column
       const doc = view.state.doc.toString()
@@ -61,7 +65,7 @@ function FigureGridController() {
       }
       insert(code, needs)
     },
-    [insert, view]
+    [close, insert, view]
   )
 
   if (!open) return null

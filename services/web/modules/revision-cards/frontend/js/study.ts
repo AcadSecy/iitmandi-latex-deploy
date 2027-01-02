@@ -127,7 +127,7 @@ export const isKindOn = (
   kind: string,
   cards: Card[]
 ) =>
-  settings.kinds[kind] ??
+  (Object.hasOwn(settings.kinds, kind) ? settings.kinds[kind] : undefined) ??
   // equations come with the rest only when they are asked for
   (kind !== 'equation' || cards.every(card => card.kind === 'equation'))
 
@@ -136,7 +136,9 @@ export const isSectionOn = (
   card: Pick<Card, 'section' | 'document'>,
   cards: Card[]
 ) =>
-  settings.sections[card.section.key] ??
+  (Object.hasOwn(settings.sections, card.section.key)
+    ? settings.sections[card.section.key]
+    : undefined) ??
   // files that are not part of the main document wait to be chosen
   (card.document === 0 || cards.every(({ document }) => document !== 0))
 

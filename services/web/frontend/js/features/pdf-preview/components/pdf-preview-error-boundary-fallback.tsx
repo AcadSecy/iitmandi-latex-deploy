@@ -1,12 +1,26 @@
 import { Trans, useTranslation } from 'react-i18next'
 import { ErrorBoundaryFallback } from '../../../shared/components/error-boundary-fallback'
+import { GenericErrorBoundaryFallback } from '../../../shared/components/generic-error-boundary-fallback'
 
 function PdfPreviewErrorBoundaryFallback({
   type,
+  refresh = false,
 }: {
   type: 'preview' | 'pdf' | 'logs'
+  refresh?: boolean
 }) {
   const { t } = useTranslation()
+
+  if (refresh) {
+    return (
+      <GenericErrorBoundaryFallback>
+        <div className="error-message">
+          <p>{t('pdf_preview_error')}</p>
+          <p>{t('please_refresh')}</p>
+        </div>
+      </GenericErrorBoundaryFallback>
+    )
+  }
 
   const showInfoLink = (
     <Trans

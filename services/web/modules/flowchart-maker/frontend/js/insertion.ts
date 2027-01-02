@@ -8,7 +8,10 @@ import {
   PreambleNeeds,
   preambleChanges,
 } from '../../../editor-toolbox/frontend/js/preamble-needs'
-import { lineChanges } from '../../../page-setup/frontend/js/preamble'
+import {
+  lineChanges,
+  narrowChanges,
+} from '../../../page-setup/frontend/js/preamble'
 import { findFlowchart } from './read-code'
 
 const applied = (doc: string, changes: TextChange[]) =>
@@ -24,7 +27,7 @@ const applied = (doc: string, changes: TextChange[]) =>
 function allPreambleChanges(doc: string, code: string, needs: PreambleNeeds) {
   const withTikz = applied(doc, preambleChanges(doc, needs))
   const complete = applied(withTikz, neededPackageChanges(withTikz, code))
-  return lineChanges(doc, complete)
+  return narrowChanges(doc, lineChanges(doc, complete))
 }
 
 /**

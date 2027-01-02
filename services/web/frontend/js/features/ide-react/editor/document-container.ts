@@ -646,15 +646,16 @@ export class DocumentContainer extends EventEmitter {
     // Allow the real-time service to wait for the document updater.
     this.joinTimer = window.setTimeout(retry, JOIN_TIMEOUT)
     if (!doc) {
-      const record = OfflineDocBackup.readRecoverable(
-        getMeta('ol-project_id'),
-        this.doc_id
-      )
-      if (record) {
-        this.recoverAtBaseline(record, finish)
-      } else {
-        this.joinFreshDoc(finish)
-      }
+      const projectId = getMeta('ol-project_id')
+      OfflineDocBackup.whenOwnerKnown(projectId, this.doc_id, () => {
+        if (this.updatesWhileJoining !== joining) return
+        const record = OfflineDocBackup.readRecoverable(projectId, this.doc_id)
+        if (record) {
+          this.recoverAtBaseline(record, finish)
+        } else {
+          this.joinFreshDoc(finish)
+        }
+      })
       return
     }
 
@@ -799,17 +800,39 @@ export class DocumentContainer extends EventEmitter {
           err
         )
       }
-      this.ideEventEmitter.emit('ide:unableToSyncOfflineChanges', {
-        docId: record.docId,
-        editorContent: targetContent,
-        baseContent: record.snapshot,
-        docName: this.docName,
-      })
-      OfflineDocBackup.remove(record.projectId, record.docId)
+      const manual = !record.inflightSubmittedIds
+      const showRecovery = (baseContent: string) => {
+        this.ideEventEmitter.emit('ide:unableToSyncOfflineChanges', {
+          docId: record.docId,
+          editorContent: targetContent,
+          baseContent,
+          docName: this.docName,
+          onResolved: manual
+            ? () => {
+                const stored = OfflineDocBackup.read(
+                  record.projectId,
+                  record.docId
+                )
+                if (JSON.stringify(stored) === JSON.stringify(record)) {
+                  OfflineDocBackup.remove(record.projectId, record.docId)
+                }
+              }
+            : undefined,
+        })
+      }
+      // A text-only copy no longer holds the baseline for the diff.
+      const snapshotOnly = manual && !record.inflightOp && !record.pendingOp
+      if (!snapshotOnly) showRecovery(record.snapshot)
+      if (!manual) OfflineDocBackup.remove(record.projectId, record.docId)
       this.doc?.clearInflightAndPendingOps()
       this.offlineBackup?.disconnect()
       this.doc = undefined
-      this.joinFreshDoc(callback)
+      this.joinFreshDoc(error => {
+        if (snapshotOnly) {
+          showRecovery(this.doc?.getSnapshot() ?? record.snapshot)
+        }
+        callback(error)
+      })
     }
 
     let doc: ShareJsDoc

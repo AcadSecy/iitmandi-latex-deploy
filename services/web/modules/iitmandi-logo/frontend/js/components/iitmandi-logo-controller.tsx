@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import {
   OLModal,
@@ -14,6 +15,7 @@ import {
   useCodeMirrorViewContext,
 } from '@/features/source-editor/components/codemirror-context'
 import { useCommandProvider } from '@/features/ide-react/hooks/use-command-provider'
+import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-open-doc-context'
 import { usePermissionsContext } from '@/features/ide-react/context/permissions-context'
 import { useLayoutContext } from '@/shared/context/layout-context'
 import { useProjectContext } from '@/shared/context/project-context'
@@ -31,6 +33,11 @@ function IITMandiLogoController() {
   const { t } = useTranslation()
   const view = useCodeMirrorViewContext()
   const state = useCodeMirrorStateContext()
+  const { currentDocumentId } = useEditorOpenDocContext()
+  const currentDocumentIdRef = useRef(currentDocumentId)
+  useLayoutEffect(() => {
+    currentDocumentIdRef.current = currentDocumentId
+  }, [currentDocumentId])
   const { projectId } = useProjectContext()
   const { trackedWrite } = usePermissionsContext()
   const { view: layoutView } = useLayoutContext()
@@ -43,18 +50,30 @@ function IITMandiLogoController() {
       const { fileName } = await postJSON<{ fileName: string }>(
         `/project/${projectId}/iitmandi-logo`
       )
+      // The view stays mounted when the editor opens a different file.
+      if (
+        currentDocumentIdRef.current !== currentDocumentId ||
+        !view.dom.isConnected ||
+        view.state.readOnly
+      ) {
+        return
+      }
       const changes = logoInsertion(
         view.state.doc.toString(),
         view.state.selection.main.head,
         fileName
       )
-      view.dispatch({ changes, userEvent: 'input.iitmandi-logo' })
+      view.dispatch({
+        changes,
+        annotations: isolateHistory.of('full'),
+        userEvent: 'input.iitmandi-logo',
+      })
       view.focus()
     } catch (err) {
       debugConsole.error(err)
       setError(true)
     }
-  }, [projectId, view])
+  }, [currentDocumentId, projectId, view])
 
   useCommandProvider(() => {
     if (!canInsert) return

@@ -322,4 +322,16 @@ describe('notebook: large and odd results', function () {
     )
     expect(Date.now() - started).to.be.below(1000)
   })
+
+  it('ignores prototype names in notebook metadata language', function () {
+    const read = parseNotebook(
+      JSON.stringify({
+        nbformat: 4,
+        metadata: { language_info: { name: 'constructor' } },
+        cells: [{ cell_type: 'code', source: 'x = 1', outputs: [] }],
+      }),
+      'proto.ipynb'
+    )
+    expect(read.language).to.equal(null)
+  })
 })

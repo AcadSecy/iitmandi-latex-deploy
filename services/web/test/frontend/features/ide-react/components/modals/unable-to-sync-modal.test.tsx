@@ -12,6 +12,7 @@ const UPLOAD_URL = `express:/project/${PROJECT_ID}/upload`
 describe('<UnableToSyncModal />', function () {
   let sendMBSpy: sinon.SinonSpy
   let onHide: sinon.SinonStub
+  let onResolved: sinon.SinonStub
 
   const renderModal = (props: { show?: boolean } = {}) =>
     render(
@@ -22,6 +23,7 @@ describe('<UnableToSyncModal />', function () {
         rootFolderId={ROOT_FOLDER_ID}
         show
         onHide={onHide}
+        onResolved={onResolved}
         {...props}
       />
     )
@@ -33,6 +35,7 @@ describe('<UnableToSyncModal />', function () {
     window.metaAttributesCache.set('ol-project_id', PROJECT_ID)
     sendMBSpy = sinon.spy(eventTracking, 'sendMB')
     onHide = sinon.stub()
+    onResolved = sinon.stub()
   })
 
   afterEach(function () {
@@ -62,6 +65,7 @@ describe('<UnableToSyncModal />', function () {
       { action: 'discard-changes' }
     )
     expect(onHide).to.have.been.calledOnce
+    expect(onResolved).to.have.been.calledOnce
   })
 
   it('emits a save-new-file click and hides the modal when the upload succeeds', async function () {
@@ -71,6 +75,7 @@ describe('<UnableToSyncModal />', function () {
     clickSaveAsNewFile()
 
     await waitFor(() => expect(onHide).to.have.been.calledOnce)
+    expect(onResolved).to.have.been.calledOnce
     expect(sendMBSpy).to.have.been.calledWithMatch(
       'unable-to-sync-modal-click',
       { action: 'save-new-file' }
@@ -88,6 +93,7 @@ describe('<UnableToSyncModal />', function () {
       'unable-to-sync-modal-error-shown'
     )
     expect(onHide).not.to.have.been.called
+    expect(onResolved).not.to.have.been.called
   })
 
   describe('downloading', function () {

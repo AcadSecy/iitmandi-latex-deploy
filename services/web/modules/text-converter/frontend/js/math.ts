@@ -425,7 +425,17 @@ class Reader {
     }
     if (name === 'ce' || name === 'pu') {
       const raw = this.raw()
-      if (raw === null || /[$%#]/.test(raw)) throw new Unreadable()
+      if (
+        raw === null ||
+        /[$%#]|\^\^|\\/.test(
+          raw.replace(
+            /\\(?:(?:bond|cdot|times|pm|circ|mu|alpha|beta|gamma|Delta|text|mathrm)(?![a-zA-Z@])|[,;:! ])/g,
+            ''
+          )
+        )
+      ) {
+        throw new Unreadable()
+      }
       this.need('mhchem')
       return put(`${token}{${raw}}`)
     }
@@ -453,7 +463,7 @@ class Reader {
         ? undefined
         : put(`\\${name === 'mspace' ? 'mspace' : 'hspace'}{${length.trim()}}`)
     }
-    if (name in SWITCHES) {
+    if (Object.hasOwn(SWITCHES, name)) {
       const rest = this.list(list, t => ends(t) || t === '&' || t === '\\\\')
       return put(
         `\\${SWITCHES[name]}{${rest.trim().replace(/^\{([^{}]*)\}$/, '$1')}}`
@@ -485,7 +495,9 @@ class Reader {
       )
     }
 
-    const known = WITH_ARGUMENTS[name]
+    const known = Object.hasOwn(WITH_ARGUMENTS, name)
+      ? WITH_ARGUMENTS[name]
+      : undefined
     if (known) {
       const [count, pkg] = known
       this.need(pkg)
@@ -519,7 +531,7 @@ class Reader {
       this.need('amssymb')
       return put(token)
     }
-    if (name in OF_PACKAGES) {
+    if (Object.hasOwn(OF_PACKAGES, name)) {
       this.need(OF_PACKAGES[name])
       return put(token)
     }

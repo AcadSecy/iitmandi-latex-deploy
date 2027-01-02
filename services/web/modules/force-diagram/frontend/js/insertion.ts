@@ -4,7 +4,10 @@ import {
   TextChange,
 } from '../../../insert-plot/frontend/js/block-insertion'
 import { preambleChanges } from '../../../editor-toolbox/frontend/js/preamble-needs'
-import { lineChanges } from '../../../page-setup/frontend/js/preamble'
+import {
+  lineChanges,
+  narrowChanges,
+} from '../../../page-setup/frontend/js/preamble'
 import { indentLike } from '../../../circuit-maker/frontend/js/circuit-code'
 import { neededPackageChanges } from '@/features/source-editor/utils/needed-packages'
 import { neededLibraries } from './tikz-code'
@@ -40,9 +43,9 @@ export function pictureInsertion(
       tikzLibraries: neededLibraries(code),
     })
   )
-  const preamble = lineChanges(
+  const preamble = narrowChanges(
     doc,
-    apply(withTikz, neededPackageChanges(withTikz, code))
+    lineChanges(doc, apply(withTikz, neededPackageChanges(withTikz, code)))
   )
   const place = opened?.items ? findAgain(doc, opened) : null
   if (place) {

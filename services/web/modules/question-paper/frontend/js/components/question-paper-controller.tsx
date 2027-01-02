@@ -34,7 +34,13 @@ function QuestionPaper() {
       text: () => view.state.doc.toString(),
       /** False when the text is not the one that was read any more */
       replace: (before: string, after: string) => {
-        if (view.state.doc.toString() !== before) return false
+        if (
+          view.state.readOnly ||
+          !view.dom.isConnected ||
+          view.state.doc.toString() !== before
+        ) {
+          return false
+        }
         view.dispatch({
           changes: lineChanges(before, after),
           selection: { anchor: 0 },

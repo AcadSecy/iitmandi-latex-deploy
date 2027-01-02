@@ -8,6 +8,44 @@ import {
 } from '../../frontend/js/statistics'
 
 describe('chart statistics', function () {
+  it('keeps the narrower fallback width when the readings fit', function () {
+    const histogram = classesOf([6.667, 13.466999992], 16)!
+    expect(histogram.width).to.equal(0.425)
+    expect(histogram.start + 16 * histogram.width).to.be.above(13.466999992)
+  })
+
+  it('leaves room above the last reading when the exact span is a class multiple', function () {
+    const histogram = classesOf([0.000130614, 0.000131083], 35)!
+    expect(histogram.width).to.equal(1.35e-8)
+  })
+
+  it('rejects a preferred width whose decimal right edge equals the largest reading', function () {
+    // -428 + 31 * 31 = 533 in tenths, even if the floating-point sum is higher.
+    const histogram = classesOf([-42.8, 53.3], 31)!
+    expect(histogram.width).to.equal(3.11)
+    expect(histogram.counts).to.have.length(31)
+  })
+
+  it('keeps closely spaced readings inside the returned class edges', function () {
+    const values = [37.40268086548, 37.40268087258]
+    const { start, width, counts } = classesOf(values, 11)!
+    expect(start).to.be.at.most(values[0])
+    expect(start + 11 * width).to.be.above(values[1])
+    expect(counts[0]).to.equal(1)
+    expect(counts[10]).to.equal(1)
+  })
+
+  it('uses the same class index for choosing and counting bins', function () {
+    const { counts } = classesOf([39.295918, 39.2959296], 21)!
+    expect(counts[0]).to.equal(1)
+    expect(counts[20]).to.equal(1)
+  })
+
+  it('keeps the fallback when a preferred width falls short of the last class', function () {
+    const { width } = classesOf([-27.594, -27.588], 21)!
+    expect(width).to.equal(0.000286)
+  })
+
   it('finds the mean and the standard deviation of a sample', function () {
     const { count, mean, spread } = summary([2, 4, 4, 4, 5, 5, 7, 9])
     expect([count, mean]).to.deep.equal([8, 5])
@@ -92,6 +130,14 @@ describe('chart statistics', function () {
       expect(counts[0], `${n} first`).to.be.above(0)
       expect(counts[n - 1], `${n} last`).to.be.above(0)
     }
+    const exactSpan = classesOf([0.5, 100], 10)!
+    expect(exactSpan.counts).to.have.length(10)
+    expect(exactSpan.start).to.be.at.most(0.5)
+    expect(exactSpan.start + 10 * exactSpan.width).to.be.above(100)
+    const offsetSpan = classesOf([-90.2683, -90.268], 24)!
+    expect(offsetSpan.counts).to.have.length(24)
+    expect(offsetSpan.start).to.be.at.most(-90.2683)
+    expect(offsetSpan.start + 24 * offsetSpan.width).to.be.above(-90.268)
   })
 
   it('gives whole numbers a class each', function () {

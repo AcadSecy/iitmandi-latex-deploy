@@ -271,4 +271,62 @@ describe('reading a spreadsheet file', function () {
     })
     expect(await problemOf(ods, 'locked.ods')).to.equal('locked')
   })
+
+  it('caps very wide CSV rows while reading and marks them as cut', async function () {
+    const wide = `${'a,'.repeat(500)}z`
+    const sheet = await read(new TextEncoder().encode(wide), 0, 'wide.csv')
+    expect(sheet.columnCount).to.equal(100)
+    expect(sheet.isCut).to.equal(true)
+    const trailing = `${'a,'.repeat(100)}`
+    const exact = await read(new TextEncoder().encode(trailing), 0, 'exact.csv')
+    expect(exact.columnCount).to.equal(100)
+    expect(exact.isCut).to.equal(false)
+  })
+
+  it('refuses a single .xlsx row holding far more cells than Excel allows', async function () {
+    const xml = `<worksheet><sheetData><row r="1">${'<c r="DA1"/>'.repeat(25_000)}</row></sheetData></worksheet>`
+    expect(() => firstRows(xml, MAX_ROWS)).to.throw(FileProblem, 'too_large')
+  })
+
+  it('counts cells rather than markup printed inside them in a 5000-row workbook', async function () {
+    const text = '<c /></row>'.repeat(1100) + '<c />'.repeat(2300)
+    const first = ['A', 'B', 'C', 'D', 'E', 'F']
+      .map(
+        column =>
+          `<c r="${column}1" t="inlineStr"><is><t><![CDATA[${text}]]></t></is></c>`
+      )
+      .join('')
+    const rest = Array.from({ length: 4999 }, (_, i) =>
+      i === MAX_ROWS - 1
+        ? '<row><c t="inlineStr"><is><t><![CDATA[</sheetData>]]></t></is></c></row>'
+        : `<row r="${i + 2}"><c r="A${i + 2}"><v>${i + 2}</v></c></row>`
+    ).join('')
+    const sheet = await read(
+      makeXlsx({
+        Data: `<sheetData><row r="1">${first}</row>${rest}</sheetData>`,
+      })
+    )
+    expect(sheet.isCut).to.equal(true)
+    expect(sheet.rowCount).to.equal(MAX_ROWS)
+    expect(sheet.rows[0][0]?.text).to.equal(text)
+    expect(sheet.rows[MAX_ROWS - 1][0]?.text).to.equal(String(MAX_ROWS))
+  })
+
+  it('uses the real row prefix when closing a clipped worksheet', function () {
+    const kept =
+      '<x:worksheet xmlns:x="urn:sheet"><x:sheetData><x:row>' +
+      '<x:c><x:is><x:t><![CDATA[</row>]]></x:t></x:is></x:c></x:row>'
+    expect(firstRows(kept + '<x:row><x:c>', 1)).to.deep.equal({
+      xml: kept + '</x:sheetData></x:worksheet>',
+      isCut: true,
+    })
+  })
+
+  it('ignores inherited property names in .ods text alignment', async function () {
+    const ods = makeZip({
+      'content.xml': `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="s1"><style:paragraph-properties fo:text-align="constructor"/></style:style></office:automatic-styles><office:body><office:spreadsheet><table:table table:name="T"><table:table-row><table:table-cell table:style-name="s1"><text:p>hi</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>`,
+    })
+    const sheet = await read(ods, 0, 'align.ods')
+    expect(sheet.rows[0][0]?.align).to.equal(undefined)
+  })
 })

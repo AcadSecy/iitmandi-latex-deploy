@@ -165,6 +165,30 @@ describe('needed packages', function () {
     expect(view.state.doc.toString()).to.equal(doc)
     view.destroy()
   })
+
+  it('does not overlap body edits on a single-line document', function () {
+    const doc =
+      '\\documentclass{article}\\title{$a$}\\begin{document}Hello\\end{document}'
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.indexOf('Hello') },
+        extensions: [history()],
+      }),
+    })
+    const from = doc.indexOf('$a$') + 1
+    view.dispatch(
+      { changes: { from, to: from + 1, insert: '\\text{x}' } },
+      { changes: neededPackageChanges(doc, '\\text{x}') }
+    )
+    const result = view.state.doc.toString()
+    expect(result).to.include('\\usepackage{amsmath}\n')
+    expect(result).to.include('\\title{$\\text{x}$}')
+    expect(result.endsWith('\\end{document}')).to.equal(true)
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(doc)
+    view.destroy()
+  })
 })
 
 describe('focus after dialog', function () {

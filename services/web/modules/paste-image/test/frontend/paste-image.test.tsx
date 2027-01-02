@@ -2,7 +2,12 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 import fetchMock from 'fetch-mock'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { EditorSelection, EditorState, Extension } from '@codemirror/state'
+import {
+  EditorSelection,
+  EditorState,
+  Extension,
+  Transaction,
+} from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { history, undo } from '@codemirror/commands'
 import { indentUnit, LanguageSupport } from '@codemirror/language'
@@ -25,6 +30,8 @@ const decodeB64 = (value: FormDataEntryValue | null) =>
   Buffer.from(String(value ?? ''), 'base64').toString('utf8')
 import {
   extension,
+  holdPastePosition,
+  insertPastedFigure,
   pendingImagesField,
 } from '../../frontend/js/extensions/paste-image'
 import PasteImageController from '../../frontend/js/components/paste-image-controller'
@@ -249,6 +256,29 @@ describe('paste-image', function () {
     expect(view.state.doc.toString()).to.equal(doc)
   })
 
+  it('keeps a collaborator’s edit inside the selected text while the image uploads', function () {
+    const view = setup({ doc: 'Intro\nSelected\nOutro' })
+    view.dispatch({ selection: { anchor: 6, head: 14 } })
+    const id = holdPastePosition(view)
+
+    view.dispatch({
+      changes: { from: 9, insert: ' new ' },
+      annotations: [
+        Transaction.remote.of(true),
+        Transaction.addToHistory.of(false),
+      ],
+    })
+    const edited = view.state.doc.toString()
+
+    expect(insertPastedFigure(view, id, `${NAME}.png`)).to.equal(true)
+    expect(view.state.doc.toString()).to.equal(
+      `Intro\n${figure(NAME)}\nSel new ected\nOutro`
+    )
+    expect(undo(view)).to.equal(true)
+    expect(view.state.doc.toString()).to.equal(edited)
+    expect(undo(view)).to.equal(false)
+  })
+
   it('creates the figures folder, as the file tree does, if there is none', async function () {
     fetchMock.post(`/project/${PROJECT_ID}/folder`, {
       _id: 'new-figures-id',
@@ -422,5 +452,41 @@ describe('paste-image', function () {
     expect(
       Buffer.compare(Buffer.from(encoded, 'base64'), Buffer.from(payload))
     ).to.equal(0)
+  })
+
+  it('keeps pasted figure and graphicx before \\end{document} on one line and isolates undo', function () {
+    const doc =
+      '\\documentclass{article}\\begin{document}Hello world\\end{document}'
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        selection: { anchor: doc.indexOf('world') },
+        extensions: [
+          history({ newGroupDelay: 250 }),
+          LaTeXLanguage,
+          pendingImagesField,
+        ],
+      }),
+    })
+    const id = holdPastePosition(view)
+    expect(insertPastedFigure(view, id, 'pic.png')).to.equal(true)
+    const inserted = view.state.doc.toString()
+    expect(inserted.indexOf('\\usepackage{graphicx}')).to.be.lessThan(
+      inserted.indexOf('\\begin{document}')
+    )
+    expect(inserted.indexOf('\\begin{figure}')).to.be.lessThan(
+      inserted.indexOf('\\end{document}')
+    )
+    const pos = view.state.selection.main.to
+    view.dispatch({
+      changes: { from: pos, to: pos, insert: 'Caption' },
+      selection: { anchor: pos + 7 },
+      userEvent: 'input.type',
+    })
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(inserted)
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(doc)
+    view.destroy()
   })
 })

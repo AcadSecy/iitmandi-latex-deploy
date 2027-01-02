@@ -316,7 +316,7 @@ export function parseUnit(typed: string): UnitReading {
     if (!Number.isFinite(result) || Math.abs(result) > 99 || result === 0) {
       throw new ReadingError('power', match[0].trim())
     }
-    return Number(result.toPrecision(6))
+    return Number(result.toPrecision(12))
   }
 
   const name = (): Named => {

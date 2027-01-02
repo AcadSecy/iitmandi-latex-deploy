@@ -52,6 +52,25 @@ export function packageChanges(
   return narrowChanges(doc, withExtra)
 }
 
+/** Whether a real `%` comment (not `\%` or inside `\verb`/`\lstinline`) opens before `at` on its line */
+export function inLineComment(doc: string, lineStart: number, at: number) {
+  const pattern =
+    /%|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\[^]/g
+  pattern.lastIndex = lineStart
+  for (let match; (match = pattern.exec(doc)) && match.index < at; ) {
+    if (match[0] === '%') return true
+    if (match[0].length > 2) {
+      const delim = doc[pattern.lastIndex]
+      if (delim === undefined) return false
+      const end = doc.indexOf(delim, pattern.lastIndex + 1)
+      const newline = doc.indexOf('\n', pattern.lastIndex)
+      if (end === -1 || (newline !== -1 && end >= newline)) return false
+      pattern.lastIndex = end + 1
+    }
+  }
+  return false
+}
+
 /**
  * The changes that insert `block` at the cursor on lines of its own, after
  * the `preamble` changes, and where the cursor goes afterwards (the end of
@@ -95,7 +114,9 @@ export function blockInsertion(
   const lineStart = doc.lastIndexOf('\n', at - 1) + 1
   const newline = doc.indexOf('\n', at)
   const lineEnd = newline === -1 ? doc.length : newline
-  if (/^(?:[^\\%]|\\.)*%/.test(doc.slice(lineStart, at))) at = lineEnd
+  if (inLineComment(doc, lineStart, at)) {
+    at = end === -1 ? lineEnd : Math.min(lineEnd, end)
+  }
   const textBefore = doc.slice(lineStart, at).trim() !== ''
   const textAfter = doc.slice(at, lineEnd).trim() !== ''
   const insert =

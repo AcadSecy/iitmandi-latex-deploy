@@ -110,12 +110,19 @@ export function readBib(text: string, path: string): BibEntry[] {
   )
   let at = 0
   let start = 0
+  let commentScanLeft = text.length * 2
+  let lastLineStart = -1
+  let lineCommentAt = -1
   while (at < text.length) {
     const next = text.indexOf('@', at)
     if (next < 0) break
     at = next + 1
-    const before = text.slice(text.lastIndexOf('\n', next) + 1, next)
-    if (/%/.test(before)) continue
+    const lineStart = text.lastIndexOf('\n', next) + 1
+    if (lineStart !== lastLineStart) {
+      lastLineStart = lineStart
+      lineCommentAt = text.indexOf('%', lineStart)
+    }
+    if (lineCommentAt >= 0 && lineCommentAt < next) continue
     ENTRY.lastIndex = next
     const head = ENTRY.exec(text)
     if (!head) continue
@@ -125,12 +132,17 @@ export function readBib(text: string, path: string): BibEntry[] {
     while (starts[start] <= next) start++
     const limit = starts[start] ?? text.length
     if (type === 'comment' || type === 'preamble') {
+      if (commentScanLeft <= 0) {
+        at = pos
+        continue
+      }
       const value = readValue(
         text,
         next + head[0].trimEnd().length - 1,
         text.length,
         strings
       )
+      if (!value) commentScanLeft -= text.length - pos
       at = value?.end ?? pos
       continue
     }

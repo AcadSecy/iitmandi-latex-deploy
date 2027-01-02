@@ -743,7 +743,14 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
   useEffect(() => {
     const handleUnableToSync = ({
       detail: [
-        { docId, editorContent, baseContent, docName, reloadAfterClose },
+        {
+          docId,
+          editorContent,
+          baseContent,
+          docName,
+          reloadAfterClose,
+          onResolved,
+        },
       ],
     }: CustomEvent<IdeEvents['ide:unableToSyncOfflineChanges']>) => {
       const resolvedDocName =
@@ -757,6 +764,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         docName: resolvedDocName,
         rootFolderId: fileTreeDataRef.current?._id,
         reloadAfterClose,
+        onResolved,
       })
     }
 

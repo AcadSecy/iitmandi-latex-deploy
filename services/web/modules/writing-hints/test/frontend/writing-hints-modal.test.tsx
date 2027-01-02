@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import sinon from 'sinon'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { history, undo } from '@codemirror/commands'
 import { useEffect, useState } from 'react'
@@ -146,6 +146,41 @@ describe('<WritingHintsModal/>', function () {
     expect(view.state.doc.toString()).to.equal(
       `% new line\n${MAIN.replace('In order to', 'To')}`
     )
+  })
+
+  it('does not apply the old selection to a file opened after the click', async function () {
+    show()
+    const button = await screen.findByText('main.tex, line 3', {
+      selector: 'section:first-of-type button',
+    })
+    const schedule = sinon.stub(window, 'setTimeout')
+    fireEvent.click(button)
+    const jump = schedule.firstCall.args[0] as () => void
+    view.setState(EditorState.create({ doc: 'Other file' }))
+    jump()
+    expect(view.state.selection.main.head).to.equal(0)
+  })
+
+  it('keeps the selected hint when someone types above it before focus returns', async function () {
+    show()
+    const button = await screen.findByText('main.tex, line 3', {
+      selector: 'section:first-of-type button',
+    })
+    const schedule = sinon.stub(window, 'setTimeout')
+    fireEvent.click(button)
+    view.dispatch({
+      changes: { from: 0, insert: '% A new line\n' },
+      annotations: [
+        Transaction.remote.of(true),
+        Transaction.addToHistory.of(false),
+      ],
+    })
+    const jump = schedule.firstCall.args[0] as () => void
+    const focus = sinon.spy(view, 'focus')
+    jump()
+    const { from, to } = view.state.selection.main
+    expect(view.state.sliceDoc(from, to)).to.equal('the the')
+    sinon.assert.calledOnce(focus)
   })
 
   it('switches a kind off and remembers it', async function () {

@@ -136,32 +136,50 @@ function looksIn(styles: Element | null): Look[] {
 
 /** More than this at once would stop the page for seconds */
 const MAX_XML = 16 * 1024 * 1024
+/** Excel itself allows at most 16,384 columns in a row */
+const MAX_ROW_CELLS = 20_000
 
 /**
  * The XML of the rows that are shown and of what follows them. A sheet can
  * have a million rows, and building all of them would stop the page.
  */
 export function firstRows(xml: string, most: number) {
-  const end = /<\/(?:\w+:)?row\s*>/g
+  // Markup inside a comment or a cell's CDATA does not count as worksheet tags.
+  const tags =
+    /<(?:!\[CDATA\[[^]*?\]\]>|!--[^]*?-->|(\/(\w+:)?row\s*>)|((?:\w+:)?c[\s/>]))/g
   let from = 0
-  for (let count = 0; count < most; count++) {
-    if (!end.exec(xml)) {
-      if (xml.length > MAX_XML && from === 0) throw new FileProblem('too_large')
-      return { xml, isCut: false }
+  let rows = 0
+  let cells = 0
+  let prefix = ''
+  for (let match; (match = tags.exec(xml)); ) {
+    if (tags.lastIndex > MAX_XML) break
+    if (match[1]) {
+      from = tags.lastIndex
+      prefix = match[2] ?? ''
+      cells = 0
+      if (++rows === most) break
+    } else if (match[3] && ++cells > MAX_ROW_CELLS) {
+      throw new FileProblem('too_large')
     }
-    if (end.lastIndex > MAX_XML && from > 0) break
-    from = end.lastIndex
   }
-  if (!/<(?:\w+:)?row[\s>]/.test(xml.slice(from, from + 200000))) {
+  if (xml.length > MAX_XML && from === 0) throw new FileProblem('too_large')
+  if (rows < most && xml.length <= MAX_XML) {
     return { xml, isCut: false }
   }
-  const close = /<\/(?:\w+:)?sheetData\s*>/g
-  close.lastIndex = from
-  const match = close.exec(xml)
-  if (match)
-    return { xml: xml.slice(0, from) + xml.slice(match.index), isCut: true }
+  const tail =
+    /<(?:!\[CDATA\[[^]*?\]\]>|!--[^]*?-->|(\/(?:\w+:)?sheetData\s*>)|((?:\w+:)?row[\s/>]))/g
+  tail.lastIndex = from
+  let hasMore = false
+  for (let match; (match = tail.exec(xml)); ) {
+    if (match[2]) hasMore = true
+    if (match[1]) {
+      return hasMore
+        ? { xml: xml.slice(0, from) + xml.slice(match.index), isCut: true }
+        : { xml, isCut: false }
+    }
+  }
+  if (!hasMore) return { xml, isCut: false }
   // the part was too large to be read whole
-  const prefix = /<\/(\w+:)?row/.exec(xml)?.[1] ?? ''
   return {
     xml: `${xml.slice(0, from)}</${prefix}sheetData></${prefix}worksheet>`,
     isCut: true,

@@ -111,4 +111,16 @@ describe('flowchart insertion', function () {
       expect(insert(doc, second).text).to.include(expected)
     }
   })
+
+  it('keeps the chart and packages before \\end{document} on a single line', function () {
+    const { text, cursor } = insert(
+      '\\documentclass{article}\\begin{document}Hi¦\\end{document}',
+      second
+    )
+    expect(text).to.include('\\usepackage{tikz}')
+    expect(text.indexOf(code(second))).to.be.lessThan(
+      text.indexOf('\\end{document}')
+    )
+    expect(text.slice(0, cursor).endsWith('\\end{center}')).to.be.true
+  })
 })

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { retryImport } from '@/utils/retry-import'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
@@ -41,6 +42,10 @@ function GanttController() {
 
   const write = useCallback(
     (code: string, replace: boolean) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       // others may have typed in the meantime, so look for the chart again
       const doc = view.state.doc.toString()
       const block = chartAt(doc, view.state.selection.main.head)
@@ -55,6 +60,7 @@ function GanttController() {
           changes,
           selection: { anchor: cursor },
           effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+          annotations: isolateHistory.of('full'),
           userEvent: 'input.gantt-chart',
         })
         close()
@@ -72,6 +78,7 @@ function GanttController() {
         changes,
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.gantt-chart',
       })
       close()

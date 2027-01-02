@@ -1,6 +1,10 @@
 import { expect } from 'chai'
 import { EditorState } from '@codemirror/state'
-import { logoBlock, logoInsertion } from '../../frontend/js/logo-insertion'
+import {
+  inLiteralBlock,
+  logoBlock,
+  logoInsertion,
+} from '../../frontend/js/logo-insertion'
 
 const BLOCK = logoBlock('iitmandi-logo.jpg')
 
@@ -90,6 +94,7 @@ describe('IIT Mandi logo insertion', function () {
     '\\verb*+\\end{document}+',
     '\\verb%\\end{document}%',
     '\\lstinline[language=TeX]|\\end{document}|',
+    '\\lstinline[language=TeX]{{sample} \\end{document}}',
   ]) {
     it(`ignores the inline literal ${literal}`, function () {
       const doc =
@@ -100,6 +105,21 @@ describe('IIT Mandi logo insertion', function () {
       )
     })
   }
+
+  it('does not mistake a printed example for the start of a literal block', function () {
+    const doc = '\\lstinline{\\begin{verbatim}}\nOutside'
+    expect(inLiteralBlock(doc, doc.indexOf('Outside'))).to.equal(false)
+  })
+
+  it('moves the logo past a braced inline listing containing a percent sign', function () {
+    const listing = '\\lstinline{a % {sample}}'
+    const doc = main
+      .replace('amsmath', 'graphicx')
+      .replace('Hello', `${listing} Hello`)
+    expect(insertAt(doc, doc.indexOf('sample'))).to.equal(
+      doc.replace(`${listing} Hello`, `${listing}\n${BLOCK}\n Hello`)
+    )
+  })
 
   it('ignores commented and escaped literal openers', function () {
     const doc =
@@ -262,6 +282,14 @@ describe('IIT Mandi logo insertion', function () {
       insertAt(withGraphicx, withGraphicx.indexOf('{document}') + 3)
     ).to.equal(
       withGraphicx.replace('\\begin{document}', `\\begin{document}\n${BLOCK}`)
+    )
+  })
+
+  it('keeps a comment on the \\begin{document} line with CRLF endings', function () {
+    const crlf =
+      '\\documentclass{article}\r\n\\usepackage{graphicx}\r\n\\begin{document} % body\r\nHello\r\n\\end{document}\r\n'
+    expect(insertAt(crlf, 5)).to.equal(
+      `\\documentclass{article}\r\n\\usepackage{graphicx}\r\n\\begin{document} % body\r\n${BLOCK}\nHello\r\n\\end{document}\r\n`
     )
   })
 })

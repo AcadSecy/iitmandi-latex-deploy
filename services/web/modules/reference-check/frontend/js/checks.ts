@@ -187,7 +187,10 @@ const makesSmall = (cited: Cited | null) =>
   /^(?:apa|ieee|nature|science|chem-|phys|vancouver|nejm|ama)/.test(cited.style)
 
 export function missingFields(entry: BibEntry, parent?: BibEntry) {
-  const rules = FIELDS[ALIASES[entry.type] ?? entry.type]
+  const kind = Object.hasOwn(ALIASES, entry.type)
+    ? ALIASES[entry.type]
+    : entry.type
+  const rules = Object.hasOwn(FIELDS, kind) ? FIELDS[kind] : undefined
   if (!rules) return { required: [], nice: [] }
   const has = (names: string) => {
     const list = names.split('|')
@@ -280,7 +283,7 @@ export function checkPages(value: string) {
 }
 
 /** Puts a sign in place of each group in braces, and the groups in a list */
-function withoutGroups(text: string, groups: string[]) {
+function withoutGroups(text: string, groups: string[], mark: string) {
   let result = ''
   let depth = 0
   let from = 0
@@ -290,7 +293,7 @@ function withoutGroups(text: string, groups: string[]) {
     if (depth === 0) result += char
     if (char === '}' && depth > 0 && --depth === 0) {
       groups.push(text.slice(from, i + 1))
-      result += '\ue000'
+      result += mark
     }
   }
   return depth > 0 ? result + text.slice(from) : result
@@ -304,7 +307,10 @@ const PARTICLE =
 export function checkNames(value: string) {
   // what stands in braces is one name, whatever is in it
   const groups: string[] = []
-  const line = withoutGroups(value.replace(/\s+/g, ' ').trim(), groups)
+  const cleaned = value.replace(/\s+/g, ' ').trim()
+  let mark = '\ue000'
+  for (let i = 0; cleaned.includes(mark); i++) mark = `\ue000${i}\ue001`
+  const line = withoutGroups(cleaned, groups, mark)
   const isWords = (name: string) => /\S\s+\S/.test(name)
   const isInitials = (name: string) => /^(?:\p{Lu}[.\s-]*){1,4}$/u.test(name)
   let fixed = line
@@ -357,7 +363,7 @@ export function checkNames(value: string) {
   if (isUnclear) return { better: undefined }
   return fixed === line
     ? null
-    : { better: fixed.replace(/\ue000/g, () => groups.shift() ?? '') }
+    : { better: fixed.replaceAll(mark, () => groups.shift() ?? '') }
 }
 
 function distance(a: string, b: string, most: number) {

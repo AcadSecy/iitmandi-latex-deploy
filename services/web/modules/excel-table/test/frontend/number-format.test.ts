@@ -132,4 +132,15 @@ describe('number formats of Excel', function () {
     expect(formatText('abc', '0.00')).to.equal('abc')
     expect(formatText('12', '@" kg"')).to.equal('12 kg')
   })
+
+  it('shows #NUM! for non-finite values in any format', function () {
+    for (const value of [Infinity, -Infinity, NaN]) {
+      for (const format of ['0.00', '0.00E+00', '0%', '#,##0', 'hh:mm:ss']) {
+        expect(formatNumber(value, format)).to.deep.equal({
+          text: '#NUM!',
+          kind: 'text',
+        })
+      }
+    }
+  })
 })

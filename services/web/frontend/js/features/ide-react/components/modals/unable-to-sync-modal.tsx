@@ -25,6 +25,7 @@ export type UnableToSyncModalProps = {
   show: boolean
   onHide: () => void
   reloadAfterClose?: boolean
+  onResolved?: () => void
 }
 
 // Generates the offline copy filename with a timestamp to avoid duplicates.
@@ -57,6 +58,7 @@ function UnableToSyncModal({
   show,
   onHide: onHideProp,
   reloadAfterClose = false,
+  onResolved,
 }: UnableToSyncModalProps) {
   const { t } = useTranslation()
   const [saving, setSaving] = useState(false)
@@ -70,11 +72,12 @@ function UnableToSyncModal({
   }, [show])
 
   const onHide = useCallback(() => {
+    onResolved?.()
     onHideProp()
     if (reloadAfterClose) {
       location.reload()
     }
-  }, [onHideProp, reloadAfterClose, location])
+  }, [onHideProp, onResolved, reloadAfterClose, location])
 
   const handleDiscardChanges = useCallback(() => {
     sendMB('unable-to-sync-modal-click', { action: 'discard-changes' })

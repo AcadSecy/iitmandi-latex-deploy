@@ -57,7 +57,11 @@ export function useInsertTool({
   const { view: layoutView } = useLayoutContext()
   const isTeXFile = state.facet(language)?.name === 'latex'
   const canInsert =
-    isToolOn(tool) && layoutView === 'editor' && isTeXFile && trackedWrite
+    isToolOn(tool) &&
+    layoutView === 'editor' &&
+    isTeXFile &&
+    trackedWrite &&
+    !state.readOnly
   const [open, setOpen] = useState<OpenTool | null>(null)
 
   // the dialog closes when the editor can no longer insert in this file
@@ -92,6 +96,10 @@ export function useInsertTool({
 
   const insert = useCallback(
     (code: string, needs: PreambleNeeds = {}) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       const doc = view.state.doc.toString()
       const { to } = view.state.selection.main
       const inMath = tool === 'matrix-tools' && afterMath(view.state, to) !== to

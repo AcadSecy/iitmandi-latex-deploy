@@ -7,12 +7,20 @@ import getMeta from '@/utils/meta'
 import { Nullable } from '../../../../../../types/utils'
 import { FullSizeLoadingSpinner } from '@/shared/components/loading-spinner'
 import { useLocation } from '@/shared/hooks/use-location'
+import { retryImport } from '@/utils/retry-import'
 import { Tag } from '../../../../../../app/src/Features/Tags/types'
 
-const UploadProjectModal = lazy(() => import('./upload-project-modal'))
-const ImportDocumentModal = lazy(() => import('./import-document-modal'))
-const WordImportModal = lazy(
-  () => import('@modules/word-import/frontend/js/components/word-import-modal')
+const UploadProjectModal = lazy(() =>
+  retryImport(() => import('./upload-project-modal'))
+)
+const ImportDocumentModal = lazy(() =>
+  retryImport(() => import('./import-document-modal'))
+)
+const WordImportModal = lazy(() =>
+  retryImport(
+    () =>
+      import('@modules/word-import/frontend/js/components/word-import-modal')
+  )
 )
 
 export type NewProjectButtonModalVariant =

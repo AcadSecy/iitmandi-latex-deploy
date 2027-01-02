@@ -355,4 +355,16 @@ describe('check references: the whole project', function () {
     expect(report.citeCount).to.equal(0)
     expect(performance.now() - started).to.be.lessThan(1000)
   })
+
+  it('handles prototype entry types and literal private-use characters in author names', function () {
+    expect(missingFields(entry('@constructor{k, title={T}}'))).to.deep.equal({
+      required: [],
+      nice: [],
+    })
+    expect(
+      checkNames('Asha \ue000, Ravi Kumar, Neha Singh and {Group One}')
+    ).to.deep.equal({
+      better: 'Asha \ue000 and Ravi Kumar and Neha Singh and {Group One}',
+    })
+  })
 })

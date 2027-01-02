@@ -4,6 +4,10 @@ import {
 } from '../../../page-setup/frontend/js/preamble'
 import { escapeLatex } from '@/features/source-editor/utils/escape-latex'
 import {
+  blockInsertion,
+  inLineComment,
+} from '../../../insert-plot/frontend/js/block-insertion'
+import {
   documentEnd,
   firstBodyPlace,
   LITERAL,
@@ -100,6 +104,7 @@ export function textPlace(doc: string, cursor: number) {
     const end = doc.indexOf('\n', position)
     return { start, end: end === -1 ? doc.length : end }
   }
+  let endDoc = -1
   if (bodyStart !== -1) {
     const bodyEnd = doc.indexOf('}', bodyStart) + 1
     const line = lineOf(at)
@@ -111,31 +116,63 @@ export function textPlace(doc: string, cursor: number) {
     if (at < bodyEnd && !isArgument) {
       return { at: firstBodyPlace(doc, bodyEnd), ownLine: true }
     }
-    const end = documentEnd(doc, bodyEnd)
-    if (end !== -1 && at > end) {
-      return { at: end, ownLine: true }
+    endDoc = documentEnd(doc, bodyEnd)
+    if (endDoc !== -1 && at > endDoc) {
+      return { at: endDoc, ownLine: true }
     }
   }
-  // the last block of code that starts before the cursor
-  const blocks = /\\begin\s*\{([^{}\n]+)\}/g
-  for (const match of doc.slice(0, at).matchAll(blocks)) {
-    const name = match[1]
-    if (
-      !LITERAL.test(name) &&
-      name !== 'tikzpicture' &&
-      name !== 'circuitikz'
-    ) {
-      continue
-    }
-    const closing = `\\end{${name}}`
-    const end = doc.indexOf(closing, match.index)
-    if (end !== -1 && end + closing.length > at) {
-      return { at: lineOf(end + closing.length).end, ownLine: true }
+  // Skip comments, literal environments and \verb/\lstinline so text never
+  // lands inside them or gets moved by a commented-out \begin{verbatim}
+  const scan =
+    /%|\\(?:begin\s*\{([^{}\n]+)\}|(?:verb\*?|lstinline(?:\[[^\]\n]*\])?(?![[{]))(?=[^a-zA-Z\s]))|\\[^]/g
+  for (let match; (match = scan.exec(doc)) && match.index < at; ) {
+    if (match[0] === '%') {
+      const end = doc.indexOf('\n', match.index)
+      if (end === -1 || at <= end) {
+        return { at: end === -1 ? doc.length : end, ownLine: true }
+      }
+      scan.lastIndex = end + 1
+    } else if (match[1] !== undefined) {
+      const name = match[1]
+      if (
+        !LITERAL.test(name) &&
+        name !== 'tikzpicture' &&
+        name !== 'circuitikz'
+      ) {
+        continue
+      }
+      const closing = `\\end{${name}}`
+      const end = doc.indexOf(closing, match.index)
+      if (end === -1) return { at: match.index, ownLine: true }
+      if (end + closing.length > at) {
+        const after = lineOf(end + closing.length).end
+        return {
+          at: endDoc === -1 ? after : Math.min(after, endDoc),
+          ownLine: true,
+        }
+      }
+      scan.lastIndex = end + closing.length
+    } else if (match[0].length > 2) {
+      const delim = doc[scan.lastIndex]
+      if (delim === undefined) return { at: match.index, ownLine: false }
+      const end = doc.indexOf(delim, scan.lastIndex + 1)
+      const newline = doc.indexOf('\n', scan.lastIndex)
+      if (end === -1 || (newline !== -1 && end >= newline)) {
+        const stop = newline === -1 ? doc.length : newline
+        if (at <= stop) return { at: stop, ownLine: false }
+        scan.lastIndex = stop + 1
+      } else {
+        if (at <= end) return { at: end + 1, ownLine: false }
+        scan.lastIndex = end + 1
+      }
     }
   }
   const line = lineOf(at)
-  if (/^(?:[^\\%]|\\[^])*%/.test(doc.slice(line.start, at))) {
-    return { at: line.end, ownLine: true }
+  if (inLineComment(doc, line.start, at)) {
+    return {
+      at: endDoc === -1 ? line.end : Math.min(line.end, endDoc),
+      ownLine: true,
+    }
   }
   if (/(?<!\\)(?:\\\\)*\\[A-Za-z]*$/.test(doc.slice(line.start, at))) {
     at += /^[A-Za-z]*/.exec(doc.slice(at))![0].length

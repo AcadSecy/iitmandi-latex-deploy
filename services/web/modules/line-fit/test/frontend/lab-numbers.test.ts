@@ -28,12 +28,31 @@ describe('line fit: results the lab way', function () {
     expect(text(2.0513, 0.0996, 2)).to.equal('2.05 ± 0.10')
     expect(text(2.0513, 0.0996, 1)).to.equal('2.1 ± 0.1')
     expect(text(2, 0.5, 2)).to.equal('2.00 ± 0.50')
+    expect(labNumber(0.000123, 9.95e-6, 2)).to.deep.equal({
+      value: '1.23',
+      error: '0.10',
+      exponent: -4,
+    })
   })
 
   it('writes zeros that count', function () {
     expect(text(2, 0.03)).to.equal('2.00 ± 0.03')
     expect(text(12.9996, 0.02)).to.equal('13.00 ± 0.02')
     expect(text(0.00512, 0.0003)).to.equal('0.0051 ± 0.0003')
+  })
+
+  it('rounds decimal ties away from zero at the last place', function () {
+    expect(text(9.995, 0.12, 2)).to.equal('10.00 ± 0.12')
+    expect(text(-1.235, 0.05)).to.equal('−1.24 ± 0.05')
+    expect(text(2.0513, 0.995, 2)).to.equal('2.1 ± 1.0')
+  })
+
+  it('pads the written decimal without exposing binary rounding noise', function () {
+    expect(labNumber(71.6, 6.7e-16, 2)).to.deep.equal({
+      value: '71.60000000000000000',
+      error: '0.00000000000000067',
+      exponent: 0,
+    })
   })
 
   it('never claims digits that the error does not allow', function () {

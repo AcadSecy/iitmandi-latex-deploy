@@ -76,7 +76,8 @@ export function logoInsertion(
 /** The first place for a block after the closing brace of \\begin{document} */
 export function firstBodyPlace(doc: string, afterBegin: number) {
   const newline = doc.indexOf('\n', afterBegin)
-  return newline !== -1 && /^\s*(?:%.*)?$/.test(doc.slice(afterBegin, newline))
+  return newline !== -1 &&
+    /^\s*(?:%[^\n]*)?$/.test(doc.slice(afterBegin, newline))
     ? newline + 1
     : afterBegin
 }
@@ -92,7 +93,7 @@ export function outsideBlocks(
   holds?: Pick<RegExp, 'test'>
 ) {
   const pattern =
-    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
+    /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]\n]*\])?(?!\[))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
   pattern.lastIndex = from
   const closers: Record<string, string> = {
     '{': '}',
@@ -128,7 +129,11 @@ export function outsideBlocks(
       open = open.filter(block => !/^[$\]]/.test(block.closer))
       pattern.lastIndex = start + token.length - 1
     } else if (/^\\(?:verb|lstinline)(?![a-zA-Z])/.test(token)) {
-      pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
+      pattern.lastIndex = verbEnd(
+        doc,
+        pattern.lastIndex,
+        token.startsWith('\\lstinline')
+      )
       if (start < at && at < pattern.lastIndex) result = pattern.lastIndex
     } else if (opened !== -1) {
       const block = open[opened]
@@ -208,10 +213,20 @@ function isOptionsBeforeBrace(doc: string, start: number) {
   return false
 }
 
-// The end of a \verb whose delimiter is at `pos`
-function verbEnd(doc: string, pos: number) {
-  const end = doc.indexOf(doc[pos], pos + 1)
+// The end of an inline listing whose delimiter is at `pos`
+function verbEnd(doc: string, pos: number, isListing: boolean) {
   const newline = doc.indexOf('\n', pos)
+  const lineEnd = newline === -1 ? doc.length : newline
+  if (isListing && doc[pos] === '{') {
+    let depth = 1
+    for (let i = pos + 1; i < lineEnd; i++) {
+      if (doc[i] === '\\') i++
+      else if (doc[i] === '{') depth++
+      else if (doc[i] === '}' && --depth === 0) return i + 1
+    }
+    return lineEnd
+  }
+  const end = doc.indexOf(doc[pos], pos + 1)
   if (end !== -1 && (newline === -1 || end < newline)) return end + 1
   return newline === -1 ? doc.length : newline + 1
 }
@@ -238,10 +253,39 @@ export function documentEnd(doc: string, from: number) {
       if (end === -1) return -1
       pattern.lastIndex = end + closing.length
     } else if (!match[0].startsWith('\\end')) {
-      pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
+      pattern.lastIndex = verbEnd(
+        doc,
+        pattern.lastIndex,
+        match[0].startsWith('\\lstinline')
+      )
     } else {
       return match.index
     }
   }
   return -1
+}
+
+/** Whether `at` lies inside a literal environment (outside comments) */
+export function inLiteralBlock(doc: string, at: number) {
+  const pattern =
+    /%|\\begin\s*\{([^{}\n]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]\n]*\])?(?!\[))(?=[^a-zA-Z\s])|\\[^]/g
+  for (let match; (match = pattern.exec(doc)) && match.index < at; ) {
+    if (match[0] === '%') {
+      const newline = doc.indexOf('\n', pattern.lastIndex)
+      pattern.lastIndex = newline === -1 ? doc.length : newline + 1
+    } else if (match[1] !== undefined) {
+      if (!LITERAL.test(match[1])) continue
+      const closing = `\\end{${match[1]}}`
+      const end = doc.indexOf(closing, pattern.lastIndex)
+      if (end === -1 || at < end + closing.length) return true
+      pattern.lastIndex = end + closing.length
+    } else if (match[0].length > 2) {
+      pattern.lastIndex = verbEnd(
+        doc,
+        pattern.lastIndex,
+        match[0].startsWith('\\lstinline')
+      )
+    }
+  }
+  return false
 }

@@ -135,7 +135,7 @@ export function placeCode(
   const at = freePlace(state, to)
   const block = blockInsertion(doc, at, text, loading, true)
   const last = block.changes[block.changes.length - 1]
-  if (replaces && last.from === to) {
+  if (replaces && last.from === to && inBody(from)) {
     const before = doc.slice(doc.lastIndexOf('\n', from - 1) + 1, from)
     const breaks = before.trim() === '' ? '' : '\n'
     const end = doc.indexOf('\n', to)

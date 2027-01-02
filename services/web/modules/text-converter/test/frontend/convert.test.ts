@@ -558,3 +558,62 @@ describe('The document of the result', function () {
     expect(readTarget('text').hasChapters).to.equal(false)
   })
 })
+
+describe('Hostile and broken inputs', function () {
+  it('keeps a link before an unmatched backtick run in a long paragraph', function () {
+    const markdown = `${'Some notes. '.repeat(50)}\` [contact](mailto:student) \`\``
+    expect(latex(markdown)).to.include('\\href{mailto:student}{contact}')
+  })
+
+  it('keeps a known hyphenated word even when the first part is long', function () {
+    const first = 'counter'.repeat(20)
+    const compound = `${first}-sample`
+    const result = latex(`${compound}. Compare ${first}-\nsample again.`, 'pdf')
+    expect(result.split(compound)).to.have.length(3)
+  })
+
+  it('keeps cells with negative colspan or rowspan', function () {
+    expect(
+      latex(
+        '<table><tr><td>a</td><td colspan="-5">b</td><td>c</td></tr></table>',
+        'rich'
+      )
+    ).to.include('a & b & c')
+    expect(
+      latex(
+        '<table><tr><td rowspan="-5">a</td></tr><tr><td>b</td></tr></table>',
+        'rich'
+      )
+    ).to.include('a \\\\')
+  })
+
+  it('uses whole columns for a fractional HTML span', function () {
+    const html = '<table><tr><td colspan="2.5">a</td><td>b</td></tr></table>'
+    expect(latex(html, 'rich')).to.include('a &  & b')
+  })
+
+  it('ignores prototype names in code fences, math commands and HTML tags', function () {
+    for (const lang of ['constructor', '__proto__', 'toString']) {
+      const out = latex(`\`\`\`${lang}\nx\n\`\`\``, 'markdown', {
+        code: 'listings',
+      })
+      expect(out).not.to.include('function ')
+    }
+    const math = latex('$\\constructor{x} \\toString{y} \\valueOf$', 'markdown')
+    expect(math).not.to.include('function ')
+    expect(math).not.to.include('[object ')
+    const tag = latex('<constructor>hello</constructor>', 'markdown')
+    expect(tag).to.include('\\textless{}constructor\\textgreater{}hello')
+  })
+
+  it('handles repeated unclosed delimiters and PDF hyphens quickly', function () {
+    const started = performance.now()
+    latex('['.repeat(20_000))
+    latex('!['.repeat(10_000))
+    latex('\\('.repeat(10_000))
+    latex('<b>'.repeat(10_000))
+    latex('\\begin{equation}\n'.repeat(5_000))
+    latex(('word-\nnextline '.repeat(5) + '\n').repeat(500), 'pdf')
+    expect(performance.now() - started).to.be.lessThan(1500)
+  })
+})

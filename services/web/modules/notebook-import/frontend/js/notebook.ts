@@ -92,7 +92,7 @@ function languageOf(metadata: Json) {
   for (const value of [info.name, kernel.language, kernel.name]) {
     if (typeof value !== 'string') continue
     const name = value.toLowerCase().replace(/^x?(c\+\+)\d*$/, '$1')
-    return LANGUAGES[name] ?? null
+    return Object.hasOwn(LANGUAGES, name) ? LANGUAGES[name] : null
   }
   return 'Python'
 }

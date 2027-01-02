@@ -124,6 +124,20 @@ describe('reading a reaction', function () {
       ['Ag|1', 'Cl|-1'],
       ['AgCl'],
     ])
+    expect(sides('H^+ (aq) + OH^- (aq) -> H2O (l)')).to.deep.equal([
+      ['H|1', 'OH|-1'],
+      ['H2O'],
+    ])
+    expect(sides('H+ (aq) + OH- (aq) -> H2O (l)')).to.deep.equal([
+      ['H|1', 'OH|-1'],
+      ['H2O'],
+    ])
+    expect(sides('Cu^2+ (aq) + 2 e^- -> Cu (s)')).to.deep.equal([
+      ['Cu|2', 'e|-1'],
+      ['Cu'],
+    ])
+    expect(sides('Ag^+ v -> Ag')).to.deep.equal([['Ag|1'], ['Ag']])
+    expect(sides('H+ ^ -> H2')).to.deep.equal([['H|1'], ['H2']])
     for (const arrow of ['-->', '--->', '- -> ', '-=>']) {
       expect(sides(`Na++Cl${arrow}NaCl`), arrow).to.deep.equal([
         ['Na|1', 'Cl|-1'],

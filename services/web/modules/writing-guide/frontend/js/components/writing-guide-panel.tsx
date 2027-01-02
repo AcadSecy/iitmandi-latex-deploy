@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { Crosshair, MapPin, Warning, X } from '@phosphor-icons/react'
 import OLFormControl from '@/shared/components/ol/ol-form-control'
@@ -67,7 +68,7 @@ export default function WritingGuidePanel({
   }, [partId, tab])
 
   const insert = (phrase: string) => {
-    if (!view?.dom.isConnected) return
+    if (!view?.dom.isConnected || view.state.readOnly) return
     const { state } = view
     const { changes, cursor } = phraseChange(
       state.doc.toString(),
@@ -77,6 +78,7 @@ export default function WritingGuidePanel({
     view.dispatch({
       changes,
       selection: { anchor: cursor },
+      annotations: isolateHistory.of('full'),
       scrollIntoView: true,
       userEvent: 'input.writing-guide',
     })

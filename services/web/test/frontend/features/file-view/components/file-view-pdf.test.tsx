@@ -1,7 +1,7 @@
 import Module from 'node:module'
 import { expect } from 'chai'
 import sinon from 'sinon'
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import FileView from '@/features/file-view/components/file-view'
 import { FileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
 import { renderWithEditorContext } from '../../../helpers/render-with-context'
@@ -53,17 +53,38 @@ describe('<FileView /> for a PDF file', function () {
   })
 
   it('clears the spinner and asks to refresh when the pdf-js chunk is missing', async function () {
+    const clock = sinon.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    })
     stubModuleLoad('pdf-preview/util/pdf-js', () => {
       const err = new Error('Loading chunk pdf-js failed.')
       err.name = 'ChunkLoadError'
       throw err
     })
 
-    renderPdfView()
+    try {
+      renderPdfView()
 
-    await screen.findByText('Please refresh the page to continue.')
-    expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
-    expect(screen.queryByTestId('loading-panel-file-view')).to.equal(null)
+      const flush = () => new Promise<void>(resolve => setImmediate(resolve))
+      for (const ms of [1000, 2000, 4000, 8000, 8000, 8000]) {
+        await act(async () => {
+          await flush()
+          clock.tick(ms)
+          await flush()
+        })
+      }
+      for (let i = 0; i < 5; i++) {
+        await act(async () => {
+          await flush()
+        })
+      }
+
+      expect(screen.getByText('Please refresh the page to continue.')).to.exist
+      expect(screen.getByRole('button', { name: 'Refresh' })).to.exist
+      expect(screen.queryByTestId('loading-panel-file-view')).to.equal(null)
+    } finally {
+      clock.restore()
+    }
   })
 
   it('clears the spinner and shows fallback text when loading the PDF fails', async function () {
