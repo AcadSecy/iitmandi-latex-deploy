@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { retryImport } from '@/utils/retry-import'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
@@ -54,6 +55,10 @@ function OpenFlowchart({
   }, [])
 
   const insert = (code: string, needs: PreambleNeeds) => {
+    if (view.state.readOnly || !view.dom.isConnected) {
+      onClose()
+      return
+    }
     const { changes, cursor } = flowchartInsertion(
       view.state.doc.toString(),
       view.state.selection.main,
@@ -65,6 +70,7 @@ function OpenFlowchart({
       changes,
       selection: { anchor: cursor },
       effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+      annotations: isolateHistory.of('full'),
       userEvent: 'input.flowchart-maker',
     })
     onClose()

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import {
   useCodeMirrorStateContext,
@@ -16,7 +17,10 @@ import { useProjectContext } from '@/shared/context/project-context'
 import { retryImport } from '@/utils/retry-import'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
 import { isToolOn } from '../../../../editor-toolbox/frontend/js/tool-switch'
-import { lineChanges } from '../../../../page-setup/frontend/js/preamble'
+import {
+  lineChanges,
+  narrowChanges,
+} from '../../../../page-setup/frontend/js/preamble'
 
 const PrintSetupDialog = lazy(() =>
   retryImport(() => import('./print-setup-dialog'))
@@ -76,10 +80,18 @@ function PrintSetupController() {
 
   const apply = useCallback(
     (change: (text: string) => string) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       const before = view.state.doc.toString()
-      const changes = lineChanges(before, change(before))
+      const changes = narrowChanges(before, lineChanges(before, change(before)))
       if (changes.length > 0) {
-        view.dispatch({ changes, userEvent: 'input.print-setup' })
+        view.dispatch({
+          changes,
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.print-setup',
+        })
         applied.current = true
         startCompile()
       }

@@ -144,5 +144,11 @@ describe('formula library: LaTeX', function () {
     expect(into('\\begin{document}¦\nA\n\\end{document}')).to.match(
       /\\begin\{document\}\n\$x\$¦\nA/
     )
+    const verbEnd = into(
+      '\\documentclass{article}\n\\begin{document}\n\\verb|%| \\end{document}¦\n'
+    )
+    expect(verbEnd.indexOf('$x$')).to.be.lessThan(
+      verbEnd.indexOf('\\end{document}')
+    )
   })
 })

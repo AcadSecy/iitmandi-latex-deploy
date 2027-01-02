@@ -216,6 +216,18 @@ describe('the unit of the result', function () {
       if (ratio === null) expect(found, from).to.equal(null)
       else expect(found! / ratio, from).to.be.closeTo(1, 1e-9)
     }
+    const cubed = unitOfResult(
+      parseFormula('a^3').expression,
+      new Map([['a', unitOf('m^(1/3)')]])
+    )
+    expect('unit' in cubed && unitRatio(cubed.unit, unitOf('m'))).to.equal(1)
+    const seventh = unitOfResult(
+      parseFormula('a^7').expression,
+      new Map([['a', unitOf('m^(1/7)')]])
+    )
+    expect('unit' in seventh && unitRatio(seventh.unit, unitOf('m'))).to.equal(
+      1
+    )
   })
   it('changes the result to the unit that is asked for', function () {
     const ratio = (work: Work, unit: string) =>
@@ -286,6 +298,34 @@ describe('the unit of the result', function () {
       expect(
         resultRatio(work.formula, work.rows, work.unit, unitOf('%'))
       ).to.equal(1)
+    }
+    const cancelled = workOf('(100*x)/(100*y)', rows)
+    expect(
+      resultRatio(
+        cancelled.formula,
+        cancelled.rows,
+        cancelled.unit,
+        unitOf('%')
+      )
+    ).to.equal(100)
+  })
+
+  it('counts factors of 100 on both sides of a fraction', function () {
+    const rows: Record<string, [string, string, string]> = {
+      x: ['2', '', 'm'],
+      y: ['4', '', 'm'],
+    }
+    for (const [formula, ratio] of [
+      ['(100*x)/100/y', 100],
+      ['(100*100*x)/(100*y)', 1],
+      ['x/(y/100)', 1],
+      ['-(100*x/y)', 1],
+    ] as const) {
+      const work = workOf(formula, rows)
+      expect(
+        resultRatio(work.formula, work.rows, work.unit, unitOf('%')),
+        formula
+      ).to.equal(ratio)
     }
   })
 

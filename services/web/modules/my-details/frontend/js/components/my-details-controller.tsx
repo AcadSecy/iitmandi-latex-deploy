@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import {
@@ -95,13 +96,14 @@ function MyDetails() {
       changes: { from: number; to: number; insert: string }[],
       cursor?: number
     ) => {
-      if (view.state.readOnly) return
+      if (view.state.readOnly || !view.dom.isConnected) return
       hasChanged.current = true
       const first = Math.min(...changes.map(({ from }) => from))
       view.dispatch({
         changes,
         ...(cursor === undefined ? {} : { selection: { anchor: cursor } }),
         effects: EditorView.scrollIntoView(first, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.my-details',
       })
     },

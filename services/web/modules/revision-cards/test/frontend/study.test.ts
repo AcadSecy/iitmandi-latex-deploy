@@ -4,6 +4,8 @@ import {
   answer,
   chosenCards,
   currentCard,
+  isKindOn,
+  isSectionOn,
   NEW_STUDY,
   readStudy,
   reorder,
@@ -135,5 +137,25 @@ describe('revision cards: the round', function () {
       },
       round: { open: ['a'], at: 0, known: [], missed: [] },
     })
+  })
+
+  it('ignores inherited property names in kind and section settings', function () {
+    const cards = [
+      {
+        id: '1',
+        kind: 'constructor',
+        section: { key: 'constructor', title: 'C' },
+        document: 1,
+      },
+      {
+        id: '2',
+        kind: 'definition',
+        section: { key: 'toString', title: 'T' },
+        document: 0,
+      },
+    ] as any
+    expect(isKindOn(NEW_STUDY.settings, 'constructor', cards)).to.equal(true)
+    expect(isSectionOn(NEW_STUDY.settings, cards[0], cards)).to.equal(false)
+    expect(isSectionOn(NEW_STUDY.settings, cards[1], cards)).to.equal(true)
   })
 })

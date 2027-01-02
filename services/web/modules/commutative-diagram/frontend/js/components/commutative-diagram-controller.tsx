@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import {
@@ -47,6 +48,10 @@ function CommutativeDiagramController() {
 
   const insert = useCallback(
     (code: string) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       const doc = view.state.doc.toString()
       const { changes, cursor } = blockInsertion(
         doc,
@@ -58,6 +63,7 @@ function CommutativeDiagramController() {
         changes,
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.commutative-diagram',
       })
       close()

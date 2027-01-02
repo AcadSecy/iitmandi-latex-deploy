@@ -8,7 +8,10 @@ import {
   outsideBlocks,
 } from '../../../iitmandi-logo/frontend/js/logo-insertion'
 import { documentBodyStart } from '../../../page-setup/frontend/js/preamble'
-import { blockInsertion } from '../../../insert-plot/frontend/js/block-insertion'
+import {
+  blockInsertion,
+  inLineComment,
+} from '../../../insert-plot/frontend/js/block-insertion'
 import type { PreambleNeeds } from '../../../editor-toolbox/frontend/js/preamble-needs'
 import type { Formula } from './formula'
 
@@ -170,7 +173,7 @@ export function inlineInsertion(
   const inText =
     (bodyStart === -1 || cursor >= from) &&
     (end === -1 || cursor <= end) &&
-    !/^(?:[^\\%]|\\.)*%/.test(doc.slice(lineStart, cursor)) &&
+    !inLineComment(doc, lineStart, cursor) &&
     outsideBlocks(
       end === -1 ? doc : doc.slice(0, end),
       from,

@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { useFileTreePathContext } from '@/features/file-tree/contexts/file-tree-path'
@@ -117,6 +118,10 @@ function OpenFormulaLibrary({
         insert(formula, needs)
         return
       }
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       const doc = view.state.doc.toString()
       const { changes, cursor } = code.inlineInsertion(
         doc,
@@ -128,6 +133,7 @@ function OpenFormulaLibrary({
         changes,
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.formula-library',
       })
       close()

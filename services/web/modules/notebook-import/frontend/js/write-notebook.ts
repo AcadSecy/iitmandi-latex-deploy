@@ -141,14 +141,22 @@ const attribute = (tag: string, name: string) => {
   return match ? (match[1] ?? match[2] ?? match[3] ?? '') : ''
 }
 
+function replaceTables(text: string, onTable: (table: Table) => string) {
+  const last = [...text.matchAll(/<\/table\s*>/gi)].at(-1)
+  if (!last) return text
+  const end = last.index + last[0].length
+  return (
+    text.slice(0, end).replace(/<table[\s>][^]*?<\/table\s*>/gi, html => {
+      const marks = tablesOf(html).map(onTable)
+      return marks.length > 0 ? `\n\n${marks.join('\n\n')}\n\n` : html
+    }) + text.slice(end)
+  )
+}
+
 /** HTML that people write in text cells, as Markdown */
 function tidyHtml(source: string, onTable: (table: Table) => string) {
   return outsideCode(source, text =>
-    text
-      .replace(/<table[\s>][^]*?<\/table\s*>/gi, html => {
-        const marks = tablesOf(html).map(onTable)
-        return marks.length > 0 ? `\n\n${marks.join('\n\n')}\n\n` : html
-      })
+    replaceTables(text, onTable)
       .replace(/<img\s[^<>]*>/gi, tag => {
         const src = attribute(tag, 'src').replace(/\s/g, '')
         const alt = attribute(tag, 'alt').replace(/[[\]\n]/g, ' ')
@@ -282,6 +290,12 @@ const PARTS: [RegExp, string][] = [
   [/\\begin\{threeparttable\}/, 'threeparttable'],
   [/\\(?:href|url)(?![a-zA-Z])/, 'hyperref'],
 ]
+const TABLE_ENV =
+  /^(?:tabular\*?|tabularx|tabulary|longtable|table\*?|center|threeparttable|tablenotes|array)$/
+const TABLE_COMMAND =
+  /^(?:toprule|midrule|bottomrule|cmidrule|hline|cline|addlinespace|multicolumn|multirow|caption|label|centering|raggedright|raggedleft|endfirsthead|endhead|endfoot|endlastfoot|rowcolor|cellcolor|columncolor|textbf|textit|texttt|textrm|textnormal|emph|bfseries|itshape|small|footnotesize|num|qty|SI|si|unit|pm|times|cdot|frac|sqrt|mathrm|mathbf|text|ldots|dots|textbackslash|textasciitilde|textasciicircum|[\\%&#_$ {},;:!~^])$/
+const GREEK =
+  /^(?:alpha|beta|[Gg]amma|[Dd]elta|epsilon|varepsilon|zeta|eta|[Tt]heta|vartheta|iota|kappa|[Ll]ambda|mu|nu|[Xx]i|[Pp]i|varpi|rho|varrho|[Ss]igma|varsigma|tau|[Uu]psilon|[Pp]hi|varphi|chi|[Pp]si|[Oo]mega)$/
 
 /** A finished table in LaTeX that may be taken as it is */
 function isSoundTable(latex: string) {
@@ -292,26 +306,27 @@ function isSoundTable(latex: string) {
   ) {
     return false
   }
-  if (
-    /\\(?:input|include|write|openout|read|def|edef|gdef|let|csname|catcode|usepackage|documentclass|newcommand|renewcommand|special|immediate|begin\{document\}|end\{document\})(?![a-zA-Z])/.test(
-      latex
-    ) ||
-    /\\(?:href|url)(?![a-zA-Z])(?:\s*\[[^\]]*\])?\s*\{(?!(?:https?:\/\/|mailto:|ftp:\/\/))/i.test(
-      latex
-    ) ||
-    /(?:^|[^\\])%|[^\n\t -~]/.test(latex)
-  ) {
-    return false
-  }
+  if (/\^\^|[^\n\t -~]/.test(latex)) return false
   const open: string[] = []
-  for (const [token, , name] of latex.matchAll(
-    /\\(begin|end)\{([a-zA-Z]+\*?)\}|\\[^]|[{}]/g
+  const address = /\s*\{(?:https?:\/\/|mailto:|ftp:\/\/)/iy
+  for (const match of latex.matchAll(
+    /\\(begin|end)\{([a-zA-Z]+\*?)\}|\\([a-zA-Z@]+|[^])|[{}%]/g
   )) {
+    const [token, boundary, name, command] = match
     if (token === '{') open.push('}')
     else if (token === '}') {
       if (open.pop() !== '}') return false
-    } else if (token.startsWith('\\begin{')) open.push(name)
-    else if (token.startsWith('\\end{') && open.pop() !== name) return false
+    } else if (token === '%') {
+      return false
+    } else if (boundary) {
+      if (!TABLE_ENV.test(name)) return false
+      if (boundary === 'begin') open.push(name)
+      else if (open.pop() !== name) return false
+    } else if (command === 'href' || command === 'url') {
+      address.lastIndex = match.index + token.length
+      if (!address.test(latex)) return false
+    } else if (!TABLE_COMMAND.test(command) && !GREEK.test(command))
+      return false
   }
   return open.length === 0
 }
@@ -545,7 +560,9 @@ class Writer {
     const markPattern = new RegExp(`^\\s*${tableMark}(\\d+)X\\s*$`)
     return blocks.flatMap((block): Block[] => {
       if (block.type === 'code') {
-        const language = FENCE_LANGUAGES[block.language] ?? null
+        const language = Object.hasOwn(FENCE_LANGUAGES, block.language)
+          ? FENCE_LANGUAGES[block.language]
+          : null
         const listing = this.listing(block.text, 'code', language)
         return listing ? [listing] : []
       }
@@ -837,7 +854,7 @@ export function writeNotebook(
     )
   const target: Target = isFile
     ? { ...OWN_TARGET, hindi: usesHindi ? { wrap: TEXT_HINDI } : null }
-    : reportTarget
+    : { ...reportTarget, macros: OWN_TARGET.macros }
   const writer = new Writer(notebook, states, options, target)
 
   let title = isFile ? titleBlock(chosen) : null

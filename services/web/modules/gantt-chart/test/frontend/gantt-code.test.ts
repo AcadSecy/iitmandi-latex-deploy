@@ -464,4 +464,10 @@ describe('gantt round-trip edge cases', function () {
     const parsed = parseGantt(ganttCode(chart)!)!
     expect(parsed.lookChanged).to.equal(false)
   })
+
+  it('ignores gantt charts inside verbatim blocks', function () {
+    const doc =
+      '\\begin{verbatim}\n\\begin{ganttchart}{1}{4}\n\\ganttbar{A}{1}{2}\n\\end{ganttchart}\n\\end{verbatim}'
+    expect(chartAt(doc, doc.indexOf('ganttbar'))).to.equal(null)
+  })
 })

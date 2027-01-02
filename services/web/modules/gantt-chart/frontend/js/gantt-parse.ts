@@ -1,3 +1,4 @@
+import { inLiteralBlock } from '../../../iitmandi-logo/frontend/js/logo-insertion'
 import { maskComments } from '../../../page-setup/frontend/js/preamble'
 import {
   GanttChart,
@@ -220,6 +221,7 @@ export function chartAt(doc: string, cursor: number) {
     if (found === -1) continue
     const to = found + close.length
     if (cursor > to) continue
+    if (inLiteralBlock(doc, match.index)) continue
     const code = doc.slice(match.index, to)
     if (code.includes('\\begin{ganttchart}')) {
       return { from: match.index, to, code }

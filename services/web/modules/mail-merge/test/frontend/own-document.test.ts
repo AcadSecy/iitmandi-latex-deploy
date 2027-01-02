@@ -102,4 +102,22 @@ describe('one for each name: my own document', function () {
   it('gives up when the document has changed', function () {
     expect(ownFile('gone', list, 'a.tex')).to.equal(null)
   })
+
+  it('refuses more than nine fields and keeps newlines out of the comment header', function () {
+    const tenHeads = Array.from({ length: 10 }, (_, i) => `C${i}`)
+    const tenDoc = wrap(tenHeads.map(name => `{{${name}}}`).join(' '))
+    expect(
+      ownFile(
+        tenDoc,
+        { heads: tenHeads, rows: [tenHeads.map(() => 'x')] },
+        'ten.tex'
+      )
+    ).to.equal(null)
+    const code = ownFile(
+      wrap('{{nameinputx}}'),
+      { heads: ['Name\n\\input{x}%'], rows: [['Asha']] },
+      'one.tex'
+    )!
+    expect(code).not.to.include('\n\\input{x}%')
+  })
 })

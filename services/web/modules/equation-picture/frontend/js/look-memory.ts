@@ -23,10 +23,14 @@ export const DEFAULT_CHOICE: Choice = {
 export function rememberedChoice(): Choice {
   const stored = localStorage.getItem(KEY)
   return {
-    size: stored?.size in SIZES ? stored.size : DEFAULT_CHOICE.size,
-    colour: /^#[\da-f]{6}$/i.test(stored?.colour)
-      ? stored.colour
-      : DEFAULT_CHOICE.colour,
+    size:
+      typeof stored?.size === 'string' && Object.hasOwn(SIZES, stored.size)
+        ? (stored.size as Size)
+        : DEFAULT_CHOICE.size,
+    colour:
+      typeof stored?.colour === 'string' && /^#[\da-f]{6}$/i.test(stored.colour)
+        ? stored.colour
+        : DEFAULT_CHOICE.colour,
     isTransparent: stored?.isTransparent !== false,
   }
 }

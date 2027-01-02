@@ -81,6 +81,8 @@ describe('line fit: reading numbers', function () {
   it('knows when 1,234 can mean two things', function () {
     expect(cleanNumber('1,234')).to.equal('1.234')
     expect(cleanNumber('1,234', 'thousands')).to.equal('1234')
+    expect(cleanNumber('1,234e-2', 'thousands')).to.equal('1234e-2')
+    expect(cleanNumber('1,234e-2', 'decimal')).to.equal('1.234e-2')
     expect(commasAreUnclear(['1,234', '2,345', '10'])).to.equal(true)
     // 0,5 and 1,23 are decimal numbers, so 1,234 is one
     expect(commasAreUnclear(['1,234', '0,5'])).to.equal(false)
@@ -91,6 +93,18 @@ describe('line fit: reading numbers', function () {
     expect(usualCommas(['1,234,567', '2,000'])).to.equal('thousands')
     expect(usualCommas(['1,234', '1,5'])).to.equal('decimal')
     expect(usualCommas(['1.234,5', '2,000'])).to.equal('decimal')
+  })
+
+  it('offers the comma choice for grouped readings with powers of ten', function () {
+    expect(commasAreUnclear(['1,234e-2', '2,345 × 10⁻²'])).to.equal(true)
+    expect(commasAreUnclear(['1,234e-2', '2,34e-2'])).to.equal(false)
+    expect(commasAreUnclear(['1,234e306'])).to.equal(false)
+  })
+
+  it('uses the mantissa of a power of ten to infer thousands grouping', function () {
+    expect(usualCommas(['2.5 × 10⁴', '1,234'])).to.equal('thousands')
+    expect(usualCommas(['1,234,567 × 10⁴', '1,234'])).to.equal('thousands')
+    expect(usualCommas(['2.5 × 10^900', '1,234'])).to.equal('decimal')
   })
 })
 

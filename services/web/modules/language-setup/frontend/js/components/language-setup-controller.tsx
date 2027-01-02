@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import {
@@ -82,6 +83,10 @@ function LanguageSetupController() {
 
   const insert = useCallback(
     (make: MakeChanges) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return false
+      }
       const made = make(view.state.doc.toString(), view.state.selection.main.to)
       if (!made) return false
       const { changes, cursor } = made
@@ -93,6 +98,7 @@ function LanguageSetupController() {
               selection: { anchor: cursor },
               effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
             }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.language-setup',
       })
       inserted.current = true

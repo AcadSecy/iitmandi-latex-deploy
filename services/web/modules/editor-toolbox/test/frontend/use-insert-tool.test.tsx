@@ -274,6 +274,57 @@ describe('useInsertTool', function () {
     expect(view.state.doc.toString()).to.include('$Hello$\nBLOCK\n')
   })
 
+  it('stays before \\end{document} when \\verb or \\lstinline holds a percent sign on that line', function () {
+    for (const inline of ['\\verb|%|', '\\lstinline|%|']) {
+      const doc = `\\documentclass{article}\n\\begin{document}\n${inline} \\end{document}\n`
+      const { unmount } = setup({ doc, cursor: doc.length })
+      show()
+      insert('BLOCK')
+      const text = view.state.doc.toString()
+      expect(text.indexOf('BLOCK')).to.be.lessThan(
+        text.indexOf('\\end{document}')
+      )
+      undo(view)
+      expect(view.state.doc.toString()).to.equal(doc)
+      unmount()
+      view.destroy()
+    }
+  })
+
+  it('does not write into a read-only editor', function () {
+    const { unmount } = setup()
+    show()
+    unmount()
+    view.destroy()
+    view = new EditorView({
+      state: EditorState.create({
+        doc: MAIN,
+        selection: { anchor: MAIN.indexOf('Hello') },
+        extensions: [history(), LaTeXLanguage, EditorState.readOnly.of(true)],
+      }),
+      parent: document.body,
+    })
+    const contexts: [Context<any>, unknown][] = [
+      [PermissionsContext, { trackedWrite: true }],
+      [LayoutContext, { view: 'editor' }],
+      [CodeMirrorViewContext, view],
+      [CodeMirrorStateContext, view.state],
+    ]
+    render(
+      <CommandRegistryProvider>
+        {contexts.reduceRight<ReactNode>(
+          (children, [{ Provider }, value]) => (
+            <Provider value={value}>{children}</Provider>
+          ),
+          <Tool />
+        )}
+      </CommandRegistryProvider>
+    )
+    expect(registry.has('insert-test')).to.equal(false)
+    insert('BLOCK')
+    expect(view.state.doc.toString()).to.equal(MAIN)
+  })
+
   it('is there only while it can change an open .tex file', function () {
     const { change } = setup()
     expect(registry.has('insert-test')).to.be.true

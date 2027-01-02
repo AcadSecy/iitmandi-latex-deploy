@@ -41,6 +41,21 @@ describe('circuit insertion', function () {
       expect(text).to.include(`Hi\n${code}\n\\end{document}`)
       expect(text.slice(0, cursor).endsWith('\\end{center}')).to.equal(true)
     }
+
+    const single = '\\documentclass{article}\\begin{document}Hi\\end{document}'
+    const { changes, cursor } = circuitInsertion(
+      single,
+      single.indexOf('Hi') + 2,
+      code,
+      null
+    )
+    const text = EditorState.create({ doc: single })
+      .update({ changes })
+      .state.doc.toString()
+    expect(text).to.include('\\usepackage{circuitikz}\n')
+    expect(text).to.include('\\usepackage{amssymb}\n')
+    expect(text.indexOf(code)).to.be.lessThan(text.indexOf('\\end{document}'))
+    expect(text.slice(0, cursor).endsWith('\\end{center}')).to.equal(true)
   })
 
   it('opens labels of several words and amounts again', function () {

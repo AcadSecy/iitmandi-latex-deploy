@@ -184,4 +184,12 @@ describe('matrix tools: reading matrices', function () {
     expect(broken.exact).to.be.false
     expect(afterBreak.slice(broken.from, broken.to)).to.equal(afterBreak)
   })
+
+  it('ignores matrices inside verbatim blocks', function () {
+    const doc =
+      '\\begin{verbatim}\n\\begin{pmatrix}\n1 & 2\n\\end{pmatrix}\n\\end{verbatim}'
+    const at = doc.indexOf('1 & 2')
+    expect(findSource(doc, at, at)).to.equal(null)
+    expect(findSource(doc, at, at + 5)).to.equal(null)
+  })
 })

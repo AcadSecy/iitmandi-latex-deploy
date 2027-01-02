@@ -513,6 +513,7 @@ export function formatNumber(
   format: string,
   { width = 11, from1904 = false } = {}
 ): Shown {
+  if (!Number.isFinite(value)) return { text: '#NUM!', kind: 'text' }
   const sections = sectionsOf(format)
   const numeric = sections.slice(0, 3)
   const hasConditions = numeric.some(({ condition }) => condition)

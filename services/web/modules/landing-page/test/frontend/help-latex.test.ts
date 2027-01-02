@@ -89,4 +89,40 @@ describe('help page as LaTeX', function () {
       '\\tableofcontents Text in an unknown tag'
     )
   })
+
+  it('drops unsafe link schemes and survives incomplete figures', function () {
+    const { body } = write(
+      '<p><a href="javascript:alert(1)">click</a></p>' +
+        '<figure><p>no image</p></figure>' +
+        '<figure><img src="/img/a.webp" alt="Alt"></figure>'
+    )
+    expect(body).not.to.include('javascript:')
+    expect(body).to.include('click')
+    expect(body).to.include('\\screenshot{a}{Alt}')
+    expect(body).to.include('\\caption{}')
+  })
+
+  it('keeps labels and link targets within their LaTeX arguments', function () {
+    const { body } = write(
+      '<h2 id="a}b">Notes</h2><p><a href="#a]b">see notes</a> ' +
+        '<a href="mailto:student?subject={notes}">mail</a></p>' +
+        '<pre>\\end{verbatim}\nexample</pre>'
+    )
+    expect(body).to.include('see notes')
+    expect(body).not.to.include('a}b')
+    expect(body).not.to.include('a]b')
+    expect(body).not.to.include('\\end{verbatim}')
+    expect(body).to.include('\\texttt{example}')
+    expect(body).to.include(
+      '\\href{mailto:student?subject=\\%7Bnotes\\%7D}{mail}'
+    )
+  })
+
+  it('keeps an encoded space in a picture path out of the LaTeX file name', function () {
+    const { body } = write(
+      '<figure><img src="/img/help/lesson%20notes.webp" alt="A &amp; B"></figure>'
+    )
+    expect(body).to.include('A \\& B')
+    expect(body).not.to.include('\\screenshot')
+  })
 })

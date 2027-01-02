@@ -32,7 +32,8 @@ function looksIn(content: Element) {
   )) {
     const text = childOf(style, 'text-properties')
     const paragraph = childOf(style, 'paragraph-properties')
-    const align = ALIGNS[attribute(paragraph, 'text-align') ?? '']
+    const rawAlign = attribute(paragraph, 'text-align') ?? ''
+    const align = Object.hasOwn(ALIGNS, rawAlign) ? ALIGNS[rawAlign] : undefined
     looks.set(attribute(style, 'name') ?? '', {
       bold: attribute(text, 'font-weight') === 'bold',
       italic: attribute(text, 'font-style') === 'italic',

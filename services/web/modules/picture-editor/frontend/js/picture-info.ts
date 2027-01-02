@@ -93,7 +93,7 @@ function readPng(view: DataView, info: PictureInfo) {
     const name = ascii(view, at + 4, 4)
     const body = at + 8
     if (body + length > view.byteLength) return
-    if (name === 'pHYs' && view.getUint8(body + 8) === 1) {
+    if (name === 'pHYs' && length >= 9 && view.getUint8(body + 8) === 1) {
       info.density = view.getUint32(body) * 0.0254
     } else if (name === 'eXIf') readExif(view, body, body + length, info)
     at = body + length + 4
@@ -159,7 +159,9 @@ function crc(bytes: Uint8Array) {
 export function withDensity(bytes: ArrayBuffer, density: number): ArrayBuffer {
   const old = new Uint8Array(bytes)
   const view = new DataView(bytes)
-  if (!(density >= 1) || old.length < 4) return bytes
+  if (!Number.isFinite(density) || !(density >= 1) || old.length < 4) {
+    return bytes
+  }
   if (old[0] === 0xff && old[1] === 0xd8) {
     const value = Math.min(65535, Math.round(density))
     const header = new Uint8Array(20)
@@ -182,7 +184,7 @@ export function withDensity(bytes: ArrayBuffer, density: number): ArrayBuffer {
   const write = new DataView(chunk.buffer)
   write.setUint32(0, 9)
   chunk.set([0x70, 0x48, 0x59, 0x73], 4)
-  const perMetre = Math.round(density / 0.0254)
+  const perMetre = Math.min(0xffffffff, Math.round(density / 0.0254))
   write.setUint32(8, perMetre)
   write.setUint32(12, perMetre)
   chunk[16] = 1

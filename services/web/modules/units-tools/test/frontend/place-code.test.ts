@@ -127,4 +127,12 @@ describe('putting code at the cursor', function () {
     expect(at('\\begin{lstlisting}\n% x\n¦\n\\end{lstlisting}')).to.equal(true)
     expect(at('\\begin{lstlisting}\n\\end{lstlisting}\n¦')).to.equal(false)
   })
+
+  it('does not replace across \\begin{document} when the selection starts inside it', function () {
+    const out = put(
+      '\\documentclass{article}\n\\begin{docu«ment}\nHello»\n\\end{document}\n',
+      { isInline: false }
+    )
+    expect(out).to.include('\\begin{document}\nHello\nXX¦\n\\end{document}')
+  })
 })

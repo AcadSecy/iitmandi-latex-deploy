@@ -23,12 +23,23 @@ function separatorOf(text: string) {
   return best
 }
 
-export function splitCsv(source: string, most = MAX_ROWS) {
+export function splitCsv(
+  source: string,
+  most = MAX_ROWS,
+  maxColumns = MAX_COLUMNS
+) {
   const separator = separatorOf(source)
   const text = source.replace(/^sep=.\r?\n/i, '')
   const rows: string[][] = [[]]
   let cell = ''
   let isQuoted = false
+  let isCut = false
+  const pushCell = () => {
+    const row = rows[rows.length - 1]
+    if (row.length < maxColumns) row.push(cell)
+    else if (cell.trim() !== '') isCut = true
+    cell = ''
+  }
   for (let i = 0; i < text.length; i++) {
     const sign = text[i]
     if (isQuoted) {
@@ -39,22 +50,20 @@ export function splitCsv(source: string, most = MAX_ROWS) {
       cell = ''
       isQuoted = true
     } else if (sign === separator) {
-      rows[rows.length - 1].push(cell)
-      cell = ''
+      pushCell()
     } else if (sign === '\n' || sign === '\r') {
       if (sign === '\r' && text[i + 1] === '\n') i++
-      rows[rows.length - 1].push(cell)
-      cell = ''
+      pushCell()
       if (rows.length >= most) {
-        return { rows, isCut: text.slice(i).trim() !== '' }
+        return { rows, isCut: isCut || text.slice(i).trim() !== '' }
       }
       rows.push([])
     } else cell += sign
   }
   if (cell !== '' || rows[rows.length - 1].length > 0) {
-    rows[rows.length - 1].push(cell)
+    pushCell()
   }
-  return { rows, isCut: false }
+  return { rows, isCut }
 }
 
 export function openCsv(text: string, name: string): Book {

@@ -243,18 +243,12 @@ const some = (one: Expression, test: (one: Expression) => boolean): boolean =>
     ? some(one.of, test)
     : 'a' in one && (some(one.a, test) || some(one.b, test)))
 
-const multipliesBy100 = (one: Expression): boolean => {
-  if (one.type === 'product') {
-    const is100 = (term: Expression) =>
-      term.type === 'number' && term.value === 100
-    return (
-      is100(one.a) ||
-      is100(one.b) ||
-      multipliesBy100(one.a) ||
-      multipliesBy100(one.b)
-    )
-  }
-  return one.type === 'quotient' && multipliesBy100(one.a)
+const hundreds = (one: Expression): number => {
+  if (one.type === 'number') return one.value === 100 ? 1 : 0
+  if (one.type === 'minus') return hundreds(one.of)
+  if (one.type === 'product') return hundreds(one.a) + hundreds(one.b)
+  if (one.type === 'quotient') return hundreds(one.a) - hundreds(one.b)
+  return 0
 }
 
 /**
@@ -276,7 +270,8 @@ export function resultRatio(
     if (
       typed.length === 1 &&
       typed[0].symbol === '%' &&
-      multipliesBy100(expression)
+      expression.type !== 'number' &&
+      hundreds(expression) > 0
     ) {
       return 1
     }

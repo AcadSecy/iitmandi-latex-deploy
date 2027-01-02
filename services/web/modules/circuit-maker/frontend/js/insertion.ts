@@ -7,7 +7,10 @@ import {
   PreambleNeeds,
   preambleChanges,
 } from '../../../editor-toolbox/frontend/js/preamble-needs'
-import { lineChanges } from '../../../page-setup/frontend/js/preamble'
+import {
+  lineChanges,
+  narrowChanges,
+} from '../../../page-setup/frontend/js/preamble'
 import { neededPackageChanges } from '@/features/source-editor/utils/needed-packages'
 import {
   findAgain,
@@ -39,9 +42,9 @@ export function circuitInsertion(
         text
       )
   const withTikz = apply(doc, preambleChanges(doc, NEEDS))
-  const preamble = lineChanges(
+  const preamble = narrowChanges(
     doc,
-    apply(withTikz, neededPackageChanges(withTikz, code))
+    lineChanges(doc, apply(withTikz, neededPackageChanges(withTikz, code)))
   )
   const place = opened?.circuit ? findAgain(doc, opened) : null
   if (place) {

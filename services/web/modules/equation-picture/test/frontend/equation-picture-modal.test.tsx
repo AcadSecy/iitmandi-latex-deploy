@@ -191,6 +191,22 @@ describe('EquationPictureModal', function () {
       colour: '#000000',
       isTransparent: true,
     })
+    rememberChoice({
+      size: 'constructor',
+      colour: '#123456',
+      isTransparent: true,
+    } as any)
+    expect(rememberedChoice().size).to.equal('medium')
+    rememberChoice({
+      size: 'small',
+      colour: ['#123456'],
+      isTransparent: false,
+    } as any)
+    expect(rememberedChoice()).to.deep.equal({
+      size: 'small',
+      colour: '#000000',
+      isTransparent: false,
+    })
     expect(lightness('#ffffff')).to.be.closeTo(1, 1e-9)
     expect(lightness('#000000')).to.equal(0)
   })

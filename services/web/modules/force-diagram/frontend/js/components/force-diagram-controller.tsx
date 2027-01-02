@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { retryImport } from '@/utils/retry-import'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import { useInsertTool } from '../../../../editor-toolbox/frontend/js/use-insert-tool'
@@ -35,12 +36,15 @@ function ForceDiagramController() {
           })}
           hasPreamble={open.hasPreamble}
           onInsert={(changes, cursor) => {
-            view.dispatch({
-              changes,
-              selection: { anchor: cursor },
-              effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
-              userEvent: 'input.force-diagram',
-            })
+            if (!view.state.readOnly && view.dom.isConnected) {
+              view.dispatch({
+                changes,
+                selection: { anchor: cursor },
+                effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+                annotations: isolateHistory.of('full'),
+                userEvent: 'input.force-diagram',
+              })
+            }
             close()
           }}
           onCancel={close}

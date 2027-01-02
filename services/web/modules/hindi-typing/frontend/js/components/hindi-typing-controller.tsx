@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isolateHistory } from '@codemirror/commands'
 import { language } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import {
@@ -92,6 +93,10 @@ function HindiTypingController() {
         cursor: number
       }
     ) => {
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       const { from, to } = view.state.selection.main
       // what was selected is written over only while it is still selected
       const replace =
@@ -106,6 +111,7 @@ function HindiTypingController() {
         changes,
         selection: { anchor: cursor },
         effects: EditorView.scrollIntoView(cursor, { y: 'center' }),
+        annotations: isolateHistory.of('full'),
         userEvent: 'input.hindi-typing',
       })
       inserted.current = true

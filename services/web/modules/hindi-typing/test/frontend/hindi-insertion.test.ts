@@ -183,6 +183,21 @@ describe('Hindi in LaTeX', function () {
     )
   })
 
+  it('handles \\verb, commented verbatim and unclosed verbatim safely', function () {
+    expect(insert('\\verb|%| hel¦lo', 'एक')).to.equal(
+      '\\verb|%| hel \\texthindi{एक}¦ lo'
+    )
+    expect(insert('\\verb|co¦de| hi', 'एक')).to.equal(
+      '\\verb|code|\\texthindi{एक}¦ hi'
+    )
+    expect(
+      insert('% \\begin{verbatim}\nHel¦lo\n\\end{verbatim}', 'एक')
+    ).to.equal('% \\begin{verbatim}\nHel \\texthindi{एक}¦ lo\n\\end{verbatim}')
+    expect(insert('\\begin{verbatim}\nco¦de\n', 'एक')).to.equal(
+      '\\texthindi{एक}¦\n\\begin{verbatim}\ncode\n'
+    )
+  })
+
   it('breaks long paragraphs into short lines', function () {
     const long = insert('¦', 'यह एक बहुत लंबा वाक्य है '.repeat(20))
     for (const line of long.split('\n')) expect(line.length).to.be.lessThan(101)

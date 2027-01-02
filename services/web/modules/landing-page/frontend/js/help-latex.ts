@@ -40,6 +40,7 @@ const HEADINGS: Record<string, string> = {
 }
 
 const INLINE = new Set(['A', 'BR', 'CODE', 'EM', 'SPAN', 'STRONG'])
+const LABEL = /^[\w:.-]+$/
 
 function escapeText(text: string) {
   return text
@@ -64,9 +65,18 @@ function writeInline(node: Node): string {
     case 'A': {
       const link = node as HTMLAnchorElement
       const target = link.getAttribute('href') ?? ''
-      return target.startsWith('#')
-        ? `\\hyperref[${target.slice(1)}]{${content}}`
-        : `\\href{${link.href.replace(/[%#&]/g, '\\$&')}}{${content}}`
+      if (target.startsWith('#')) {
+        const label = target.slice(1)
+        return LABEL.test(label) ? `\\hyperref[${label}]{${content}}` : content
+      }
+      if (!/^(?:https?:\/\/|mailto:)/i.test(link.href)) return content
+      const address = link.href
+        .replace(
+          /[\\{}^]/g,
+          char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+        )
+        .replace(/[%#&]/g, '\\$&')
+      return `\\href{${address}}{${content}}`
     }
     default:
       return content
@@ -121,7 +131,7 @@ export function writeHelpAsLatex(article: Element): SourceLine[] {
         add(
           element,
           `\\${HEADINGS[element.tagName]}{${title}}` +
-            (id ? `\\label{${id}}` : '')
+            (id && LABEL.test(id) ? `\\label{${id}}` : '')
         )
         break
       }
@@ -135,24 +145,31 @@ export function writeHelpAsLatex(article: Element): SourceLine[] {
         add(element, `${indent}\\end{${list}}`)
         break
       }
-      case 'PRE':
-        add(
-          element,
-          '\\begin{verbatim}',
-          ...element.textContent!.split('\n'),
-          '\\end{verbatim}'
-        )
+      case 'PRE': {
+        const text = element.textContent!
+        const code = text.split('\n')
+        if (text.includes('\\end{verbatim}')) {
+          add(
+            element,
+            ...code.map(line => `\\texttt{${escapeText(line)}}\\par`)
+          )
+        } else {
+          add(element, '\\begin{verbatim}', ...code, '\\end{verbatim}')
+        }
         break
+      }
       case 'FIGURE': {
-        const image = element.querySelector('img')!
+        const image = element.querySelector('img')
+        if (!image) break
         const name = image.src.replace(/^.*\/|\.\w+(\?.*)?$/g, '')
-        const caption = element.querySelector('figcaption')!
+        const alt = escapeText(image.alt)
+        const caption = element.querySelector('figcaption')
         add(
           element,
           `${indent}\\begin{figure}[H]`,
           `${indent}  \\centering`,
-          `${indent}  \\screenshot{${name}}{${escapeText(image.alt)}}`,
-          `${indent}  \\caption{${writeInline(caption)}}`,
+          `${indent}  ${/^[\w.-]+$/.test(name) ? `\\screenshot{${name}}{${alt}}` : alt}`,
+          `${indent}  \\caption{${caption ? writeInline(caption) : ''}}`,
           `${indent}\\end{figure}`
         )
         break

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { retryImport } from '@/utils/retry-import'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { useCodeMirrorViewContext } from '@/features/source-editor/components/codemirror-context'
 import DialogGuard from '../../../../editor-toolbox/frontend/js/components/dialog-guard'
@@ -62,6 +63,10 @@ function MatrixToolsController() {
     ({ code, replaces, inMath }: InsertedMatrix) => {
       const source = start?.source
       if (replaces && source) {
+        if (view.state.readOnly || !view.dom.isConnected) {
+          close()
+          return
+        }
         const doc = view.state.doc.toString()
         const { main } = view.state.selection
         // somebody else may have typed in the meantime
@@ -76,6 +81,7 @@ function MatrixToolsController() {
                 insert: code,
               },
             ],
+            annotations: isolateHistory.of('full'),
             userEvent: 'input.matrix-tools',
             scrollIntoView: true,
           })

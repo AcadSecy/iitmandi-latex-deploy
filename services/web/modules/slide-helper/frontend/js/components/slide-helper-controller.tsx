@@ -98,6 +98,10 @@ function OpenSlideHelper({
   const insert = useCallback(
     (code: string, needs: PreambleNeeds) => {
       if (!logic) return
+      if (view.state.readOnly || !view.dom.isConnected) {
+        close()
+        return
+      }
       // the text as it is now: somebody else may have typed meanwhile
       const doc = view.state.doc.toString()
       const { at, insert, offset } = logic.slideInsertion(

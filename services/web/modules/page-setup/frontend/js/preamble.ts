@@ -374,6 +374,7 @@ function findPreamble(masked: string) {
   const body = /\s*\{document\}/y
   let depth = 0
   let open = 0
+  let unfinishedLet = -1
   let match: RegExpExecArray | null
   while ((match = token.exec(masked))) {
     const { index } = match
@@ -399,14 +400,22 @@ function findPreamble(masked: string) {
       }
     } else if (depth === 0 && name === 'newif') {
       // \newif\ifdraft declares a conditional, it does not start one
-      const declared = /\s*\\[a-zA-Z@]+/y
+      const declared = /\s*\\if[a-zA-Z@]*/y
       declared.lastIndex = token.lastIndex
       if (declared.test(masked)) token.lastIndex = declared.lastIndex
     } else if (depth === 0 && name === 'let') {
       // \let\ifdraft\iftrue aliases a conditional, it does not start one
-      const alias = /\s*\\[a-zA-Z@]+\s*=?\s*(?:\\[a-zA-Z@]+)?/y
+      const alias =
+        /\s*\\[a-zA-Z@]+(?:[^\S\r\n]*=?[^\S\r\n]*(\\begin)(?=\s*\{document\})|\s*=?\s*\\(?!begin\s*\{document\})[a-zA-Z@]+)?/y
       alias.lastIndex = token.lastIndex
-      if (alias.test(masked)) token.lastIndex = alias.lastIndex
+      const assignment = alias.exec(masked)
+      if (assignment) {
+        token.lastIndex = alias.lastIndex
+        // Prefer a real body, but recover a lone marker while editing.
+        if (assignment[1] && ifs.length === 0 && unfinishedLet === -1) {
+          unfinishedLet = alias.lastIndex - assignment[1].length
+        }
+      }
     } else if (
       depth === 0 &&
       name?.startsWith('if') &&
@@ -425,7 +434,14 @@ function findPreamble(masked: string) {
       }
     }
   }
-  return null
+  return unfinishedLet === -1
+    ? null
+    : {
+        preambleEnd: unfinishedLet,
+        blocks: [...braces, ...conditionals].filter(
+          block => block.end <= unfinishedLet
+        ),
+      }
 }
 
 function blockAround(blocks: Block[], pos: number, type?: Block['type']) {

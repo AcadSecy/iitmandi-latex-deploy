@@ -75,6 +75,24 @@ class Unreadable extends Error {
   }
 }
 
+/** An exact decimal product, rounded to two significant digits */
+function relativeError(value: string, percent: string, exponent: number) {
+  const integer = (text: string) => BigInt(text.replace(/[-.]/g, ''))
+  const decimals = (text: string) => text.split('.')[1]?.length ?? 0
+  const product = String(integer(value) * integer(percent))
+  if (product === '0') return '0'
+  const rounded = String(
+    Number(product.slice(0, 2).padEnd(2, '0')) +
+      (Number(product[2]) >= 5 ? 1 : 0)
+  )
+  const scale = exponent - 2 - decimals(value) - decimals(percent)
+  const places = product.length - 2 + scale
+  return (
+    (percent.startsWith('-') ? '-' : '') +
+    shiftedDigits(rounded.slice(0, 2), places + (rounded.length === 3 ? 1 : 0))
+  )
+}
+
 export function parseQuantity(typed: string): QuantityReading {
   const text = normal(typed)
   if (!text) return { problem: { kind: 'empty' } }
@@ -147,6 +165,14 @@ export function parseQuantity(typed: string): QuantityReading {
     const error = digits()
     if (error === null) throw new Unreadable(text.slice(start))
     const second = exponent()
+    // 5.02 +- 2% V: percentage before a unit is a relative uncertainty
+    if (take(/^\s*%(?=\s*(?:[\p{L}\p{M}(°′″%'"]|1\s*\/))/u)) {
+      return {
+        value,
+        error: relativeError(value, error, second ?? 0),
+        exponent: first,
+      }
+    }
     // 4.7e3 +- 50 and 4.7 +- 0.1 e3
     return {
       value,

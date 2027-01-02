@@ -129,6 +129,15 @@ describe('Formulas', function () {
     expect(clean('x^2').packages).to.deep.equal([])
   })
 
+  it('keeps mhchem notation and refuses arbitrary commands in its arguments', function () {
+    const hydrate = '\\ce{CuSO4 \\cdot 5H2O}'
+    expect(inline(hydrate)).to.equal(`$${hydrate}$`)
+    const catalyst = '\\ce{N2 + 3H2 <=>[Fe][450\\,^{\\circ}C] 2NH3}'
+    expect(inline(catalyst)).to.equal(`$${catalyst}$`)
+    expect(inline('\\ce{H2O \\samplevalue}')).to.equal(null)
+    expect(inline('\\pu{5 \\samplevalue}')).to.equal(null)
+  })
+
   it('prints the name of a command that nobody defined', function () {
     expect(clean('\\softmax(x)')).to.deep.equal({
       tex: '$\\operatorname{softmax}(x)$',

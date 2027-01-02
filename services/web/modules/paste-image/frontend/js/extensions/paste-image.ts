@@ -5,6 +5,7 @@ import {
   StateEffect,
   StateField,
 } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
 import { setDocNameEffect } from '@/features/source-editor/extensions/doc-name'
 import { sourceOnly } from '@/features/source-editor/extensions/visual/visual'
@@ -44,7 +45,7 @@ export type PasteImageRequest = {
 // extensions that follow pastes (paste-table) leave it alone
 export const PASTE_IMAGE_USER_EVENT = 'input.paste-image'
 
-type PendingImage = { id: number; from: number; to: number }
+type PendingImage = { id: number; from: number; to: number; selected: string }
 
 const addPendingImageEffect = StateEffect.define<PendingImage>()
 const removePendingImageEffect = StateEffect.define<number>()
@@ -88,7 +89,10 @@ let nextPendingImageId = 1
 export function holdPastePosition(view: EditorView): number {
   const id = nextPendingImageId++
   const { from, to } = view.state.selection.main
-  view.dispatch({ effects: addPendingImageEffect.of({ id, from, to }) })
+  const selected = view.state.sliceDoc(from, to)
+  view.dispatch({
+    effects: addPendingImageEffect.of({ id, from, to, selected }),
+  })
   return id
 }
 
@@ -119,12 +123,11 @@ export function insertPastedFigure(
     releasePastePosition(view, id)
     return false
   }
-  const { changes, selection } = figureInsertion(
-    view.state,
-    image.from,
-    image.to,
-    name
-  )
+  const { from } = image
+  // Keep the selected text if someone edited it while the upload was running.
+  const to =
+    view.state.sliceDoc(from, image.to) === image.selected ? image.to : from
+  const { changes, selection } = figureInsertion(view.state, from, to, name)
   const packages = neededPackageChanges(
     view.state.doc.toString(),
     '\\includegraphics'
@@ -135,6 +138,7 @@ export function insertPastedFigure(
       selection,
       effects: removePendingImageEffect.of(id),
       userEvent: PASTE_IMAGE_USER_EVENT,
+      annotations: isolateHistory.of('full'),
       scrollIntoView: true,
     },
     { changes: packages }

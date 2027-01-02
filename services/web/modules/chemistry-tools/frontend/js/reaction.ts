@@ -145,7 +145,7 @@ function arrowsOf(text: string): ArrowPlace[] {
 
 // What may follow a plus that stands between two substances
 const NEXT =
-  /^\s*(?!\((?:s|l|g|aq)\)|[v^](?:\s|$))(?:\d+\/\d+|\d*\.?\d+)?\s*[\p{L}([]/u
+  /^\s*(?!\s)(?!\((?:s|l|g|aq)\)|[v^](?:\s|$))(?:\d+\/\d+|\d*\.?\d+)?\s*[\p{L}([]/u
 
 type Piece = { text: string; from: number; to: number }
 

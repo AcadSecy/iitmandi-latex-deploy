@@ -117,10 +117,13 @@ const isMultiple = (value: number, of: number) =>
   Math.abs(value / of - Math.round(value / of)) < 1e-6
 
 /** A reading on an edge belongs to the class above it */
+const classIndex = (value: number, start: number, width: number) =>
+  Math.floor((value - start) / width + 1e-9)
+
 function countIn(values: number[], start: number, width: number, n: number) {
   const counts = Array<number>(n).fill(0)
   for (const value of values) {
-    const at = Math.floor((value - start) / width + 1e-9)
+    const at = classIndex(value, start, width)
     counts[Math.min(n - 1, Math.max(0, at))]++
   }
   return counts
@@ -154,11 +157,14 @@ export function classesOf(
   const place = Number(
     `1e-${Math.min(300, Math.max(...values.map(decimalsOf)))}`
   )
-  const fits = (width: number, start: number, n: number) =>
-    start <= smallest + 1e-9 * width &&
-    largest < start + n * width - 1e-9 * width
+  // A rounded sum can put an exact right edge just above the last reading.
+  const fits = (width: number, start: number, n: number) => {
+    const length = n * width
+    const noise = Number.EPSILON * (Math.abs(start) + length)
+    return start <= smallest && start + length - largest > noise
+  }
   const made = (width: number, start: number) => {
-    const n = Math.floor((largest - start) / width + 1e-9) + 1
+    const n = classIndex(largest, start, width) + 1
     return {
       start: clean(start),
       width,
@@ -195,20 +201,30 @@ export function classesOf(
     if (width * wanted <= span || width > 1.6 * least) continue
     for (const part of [1, 2, 4, 5, 10]) {
       const step = width / part
-      const start = Math.floor(smallest / step + 1e-9) * step
+      const edge = Math.floor(smallest / step + 1e-9) * step
+      if (largest < edge + (wanted - 1) * width) continue
+      const start = clean(edge)
       if (
         fits(width, start, wanted) &&
-        smallest < start + width &&
-        largest >= start + (wanted - 1) * width
+        classIndex(smallest, start, width) === 0 &&
+        classIndex(largest, start, width) === wanted - 1
       ) {
-        return made(width, start)
+        return { start, width, counts: countIn(values, start, width, wanted) }
       }
     }
   }
   // none is easy to read: just a little more than the span
   const power = 10 ** (Math.floor(Math.log10(least)) - 2)
-  const width = clean((Math.floor(least / power) + 1) * power)
-  const start = clean(smallest - (width * wanted - span) / 4)
+  const startFor = (width: number) => {
+    const start = clean(smallest - (width * wanted - span) / 4)
+    return fits(width, start, wanted) ? start : smallest
+  }
+  let width = clean((Math.floor(least / power) + 1) * power)
+  let start = startFor(width)
+  if (!fits(width, start, wanted)) {
+    width = clean(width + power)
+    start = startFor(width)
+  }
   return {
     start,
     width,
