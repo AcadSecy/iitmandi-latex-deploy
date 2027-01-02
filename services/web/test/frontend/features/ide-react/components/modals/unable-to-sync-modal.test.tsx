@@ -132,5 +132,112 @@ describe('<UnableToSyncModal />', function () {
       // Let the deferred revokeObjectURL run before the shims are removed.
       await new Promise(resolve => setTimeout(resolve, 0))
     })
+
+    it('lets a read-only author copy or download without saving as a new file', async function () {
+      const writeText = sinon.stub().resolves()
+      const originalClipboard = navigator.clipboard
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      })
+      try {
+        render(
+          <UnableToSyncModal
+            baseContent="server content"
+            targetContent="my unsaved text"
+            docName="main.tex"
+            rootFolderId={ROOT_FOLDER_ID}
+            show
+            onHide={onHide}
+            onResolved={onResolved}
+            reason="read-only"
+            allowDownload
+          />
+        )
+
+        screen.getByText('You no longer have permission to edit this file')
+        expect(
+          screen.queryByRole('button', { name: 'Save as new file' })
+        ).to.equal(null)
+
+        fireEvent.click(screen.getByRole('button', { name: 'Copy text' }))
+        await screen.findByRole('button', { name: 'Copied' })
+        expect(writeText).to.have.been.calledOnceWith('my unsaved text')
+
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Download local copy' })
+        )
+        expect(anchorClickStub).to.have.been.calledOnce
+        await new Promise(resolve => setTimeout(resolve, 0))
+      } finally {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: originalClipboard,
+        })
+      }
+    })
+
+    it('shows a selectable text box when clipboard copying is unavailable', async function () {
+      const originalClipboard = navigator.clipboard
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: undefined,
+      })
+      try {
+        render(
+          <UnableToSyncModal
+            baseContent="server content"
+            targetContent="fallback copy text"
+            docName="main.tex"
+            rootFolderId={ROOT_FOLDER_ID}
+            show
+            onHide={onHide}
+            onResolved={onResolved}
+            reason="read-only"
+            allowDownload
+          />
+        )
+
+        fireEvent.click(screen.getByRole('button', { name: 'Copy text' }))
+        const textarea = (await screen.findByDisplayValue(
+          'fallback copy text'
+        )) as HTMLTextAreaElement
+        expect(textarea.readOnly).to.equal(true)
+      } finally {
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: originalClipboard,
+        })
+      }
+    })
+
+    it('hides text, copy, download and save when access is lost', function () {
+      render(
+        <UnableToSyncModal
+          baseContent="server content"
+          targetContent="secret unsaved text"
+          docName="main.tex"
+          rootFolderId={ROOT_FOLDER_ID}
+          show
+          onHide={onHide}
+          onResolved={onResolved}
+          reason="read-only"
+          allowDownload={false}
+        />
+      )
+
+      screen.getByText('Your unsaved changes could not be saved')
+      expect(screen.queryByText(/secret unsaved text/)).to.equal(null)
+      expect(
+        screen.queryByRole('button', { name: 'Download local copy' })
+      ).to.equal(null)
+      expect(screen.queryByRole('button', { name: 'Copy text' })).to.equal(null)
+      expect(
+        screen.queryByRole('button', { name: 'Save as new file' })
+      ).to.equal(null)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(onHide).to.have.been.calledOnce
+    })
   })
 })

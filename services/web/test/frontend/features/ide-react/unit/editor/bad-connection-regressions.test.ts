@@ -2,6 +2,7 @@ import { expect } from 'chai'
 import { rejects } from 'node:assert/strict'
 import sinon from 'sinon'
 import EventEmitter from '@/utils/EventEmitter'
+import { settleBackupOwner } from '@/features/ide-react/editor/offline-backup-owner'
 import { DocumentContainer } from '@/features/ide-react/editor/document-container'
 import { OpenDocuments } from '@/features/ide-react/editor/open-documents'
 import { ShareJsDoc } from '@/features/ide-react/editor/share-js-doc'
@@ -94,6 +95,10 @@ function joinContainer(
 
 describe('Bad connection regressions', function () {
   let clock: sinon.SinonFakeTimers
+
+  before(async function () {
+    await settleBackupOwner('doc.offline-backup.')
+  })
 
   beforeEach(function () {
     window.metaAttributesCache = new Map()

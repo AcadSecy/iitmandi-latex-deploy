@@ -1,6 +1,16 @@
 import customSessionStorage from '@/infrastructure/session-storage'
+import {
+  OFFLINE_BACKUP_KEY_PREFIX,
+  buildOfflineBackupKey,
+  clearAllOfflineBackups,
+  hasOfflineBackupForProject,
+  isOfflineBackupExpired,
+  listenForOfflineBackupSignOut,
+  markOfflineBackupsSignedOut,
+  removeOfflineBackupsForProject,
+  sweepOfflineBackups,
+} from '@/infrastructure/offline-backup-storage'
 import { isSplitTestEnabled } from '@/utils/splitTestUtils'
-import getMeta from '@/utils/meta'
 import { ShareJsDoc } from './share-js-doc'
 import { ShareJsOperation } from './types/document'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
@@ -10,7 +20,6 @@ import { isBackupOwnerSettled, settleBackupOwner } from './offline-backup-owner'
 
 const EVENT_NAMESPACE = 'offlineBackup'
 const OFFLINE_BACKUP_INTERVAL_MS = 2000
-const KEY_PREFIX = 'doc.offline-backup.'
 const STALL_AFTER_SECONDS = 10
 
 export type OfflineDocBackupRecord = {
@@ -37,25 +46,57 @@ export class OfflineDocBackup {
   private isStallTimer = false
   private backgroundOnly = false
   private awaitingManualRecovery = false
+  private signedOut = false
+  private stopSignOutListener: (() => void) | null = null
 
   static buildKey(projectId: string, docId: string): string {
-    const userId = getMeta('ol-user_id') ?? 'anonymous'
-    return `${KEY_PREFIX}${userId}.${projectId}.${docId}`
+    return buildOfflineBackupKey(projectId, docId)
   }
 
   static read(projectId: string, docId: string): OfflineDocBackupRecord | null {
-    const record: OfflineDocBackupRecord | string | null =
-      customSessionStorage.getItem(OfflineDocBackup.buildKey(projectId, docId))
-    if (typeof record !== 'string') return record
-    return {
-      docId,
-      projectId,
-      version: 0,
-      snapshot: record,
-      inflightOp: null,
-      pendingOp: null,
-      trackChanges: false,
+    if (!projectId || !docId) {
+      return null
     }
+    sweepOfflineBackups()
+    const key = OfflineDocBackup.buildKey(projectId, docId)
+    const record: unknown = customSessionStorage.getItem(key)
+    if (record === null) return null
+    if (typeof record === 'string') {
+      return {
+        docId,
+        projectId,
+        version: 0,
+        snapshot: record,
+        inflightOp: null,
+        pendingOp: null,
+        trackChanges: false,
+      }
+    }
+    if (!record || typeof record !== 'object' || Array.isArray(record)) {
+      customSessionStorage.removeItem(key)
+      return null
+    }
+    const candidate = record as Partial<OfflineDocBackupRecord>
+    if (
+      candidate.docId !== docId ||
+      candidate.projectId !== projectId ||
+      typeof candidate.snapshot !== 'string' ||
+      typeof candidate.version !== 'number' ||
+      !Number.isFinite(candidate.version) ||
+      isOfflineBackupExpired(candidate.updatedAt) ||
+      (candidate.inflightOp !== null &&
+        candidate.inflightOp !== undefined &&
+        !Array.isArray(candidate.inflightOp)) ||
+      (candidate.pendingOp !== null &&
+        candidate.pendingOp !== undefined &&
+        !Array.isArray(candidate.pendingOp)) ||
+      (candidate.inflightSubmittedIds !== undefined &&
+        !Array.isArray(candidate.inflightSubmittedIds))
+    ) {
+      customSessionStorage.removeItem(key)
+      return null
+    }
+    return candidate as OfflineDocBackupRecord
   }
 
   // The join and error paths use the same flag for replay and manual recovery.
@@ -75,7 +116,12 @@ export class OfflineDocBackup {
     docId: string,
     callback: () => void
   ): void {
-    const settling = settleBackupOwner(KEY_PREFIX)
+    if (!isSplitTestEnabled('intermittent-connection-improvements')) {
+      callback()
+      return
+    }
+    sweepOfflineBackups()
+    const settling = settleBackupOwner(OFFLINE_BACKUP_KEY_PREFIX)
     if (
       isBackupOwnerSettled() ||
       !OfflineDocBackup.readRecoverable(projectId, docId)
@@ -90,11 +136,36 @@ export class OfflineDocBackup {
     customSessionStorage.removeItem(OfflineDocBackup.buildKey(projectId, docId))
   }
 
+  static removeForProject(projectId: string): void {
+    removeOfflineBackupsForProject(projectId)
+  }
+
+  static hasForProject(projectId: string): boolean {
+    return hasOfflineBackupForProject(projectId)
+  }
+
+  // Marks an existing backup for manual recovery only, so it cannot be replayed.
+  static markManual(record: OfflineDocBackupRecord): OfflineDocBackupRecord {
+    const manual: OfflineDocBackupRecord = {
+      ...record,
+      inflightSubmittedIds: undefined,
+    }
+    const key = OfflineDocBackup.buildKey(record.projectId, record.docId)
+    if (customSessionStorage.setItem(key, manual) === null) {
+      customSessionStorage.removeItem(key)
+    }
+    return manual
+  }
+
   // Sweep every user's records. sessionStorage is per-tab and can't be reached
   // from the tab that handles logout for any other tab, so we clear the whole
   // prefix here rather than scoping to the current user.
   static clearAll(): void {
-    customSessionStorage.removeByPrefix(KEY_PREFIX)
+    clearAllOfflineBackups()
+  }
+
+  static markSignedOut(): void {
+    markOfflineBackupsSignedOut()
   }
 
   constructor(
@@ -102,12 +173,21 @@ export class OfflineDocBackup {
     private readonly projectId: string,
     private readonly ideEventEmitter: IdeEventEmitter
   ) {
-    this.enabled = isSplitTestEnabled('intermittent-connection-improvements')
+    this.enabled =
+      isSplitTestEnabled('intermittent-connection-improvements') &&
+      Boolean(projectId) &&
+      Boolean(doc.doc_id)
     this.key = OfflineDocBackup.buildKey(projectId, doc.doc_id)
 
     if (!this.enabled) {
       return
     }
+
+    this.signedOut = sweepOfflineBackups()
+    this.stopSignOutListener = listenForOfflineBackupSignOut(() => {
+      this.signedOut = true
+      this.clearTimer()
+    })
 
     const previous = OfflineDocBackup.read(projectId, doc.doc_id)
     this.awaitingManualRecovery =
@@ -223,6 +303,8 @@ export class OfflineDocBackup {
     // recovery dialog still holds a copy from the previous editor.
     if (!record || record.inflightSubmittedIds) {
       this.awaitingManualRecovery = false
+    } else {
+      this.awaitingManualRecovery = true
     }
     return this.awaitingManualRecovery
   }
@@ -262,10 +344,23 @@ export class OfflineDocBackup {
     }, delay)
   }
 
-  private write(
-    previous = OfflineDocBackup.read(this.projectId, this.doc.doc_id)
-  ) {
-    if (this.hasUnresolvedBackup(previous)) return false
+  private write(previous?: OfflineDocBackupRecord | null) {
+    if (this.signedOut) return false
+    if (sweepOfflineBackups()) {
+      this.signedOut = true
+      this.clearTimer()
+      return false
+    }
+    if (
+      OfflineDocBackup.buildKey(this.projectId, this.doc.doc_id) !== this.key
+    ) {
+      return false
+    }
+    const resolvedPrevious =
+      previous === undefined
+        ? OfflineDocBackup.read(this.projectId, this.doc.doc_id)
+        : previous
+    if (this.hasUnresolvedBackup(resolvedPrevious)) return false
     // TODO: support history-ot
     if (this.doc.getType() !== 'sharejs-text-ot') {
       return false
@@ -310,7 +405,7 @@ export class OfflineDocBackup {
     }
     if (shouldAnnounce) {
       this.backgroundOnly = false
-    } else if (!previous) {
+    } else if (!resolvedPrevious) {
       this.backgroundOnly = true
     }
     return true
@@ -325,6 +420,8 @@ export class OfflineDocBackup {
       return
     }
     this.clearTimer()
+    this.stopSignOutListener?.()
+    this.stopSignOutListener = null
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
     window.removeEventListener('pagehide', this.onPageHide)
     this.doc.off(`saved.${EVENT_NAMESPACE}`)

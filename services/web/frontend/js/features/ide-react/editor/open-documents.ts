@@ -6,18 +6,33 @@ import {
 } from '@/features/ide-react/editor/document-container'
 import { debugConsole } from '@/utils/debugging'
 import { Socket } from '@/features/ide-react/connection/types/socket'
-import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
+import {
+  IdeEventEmitter,
+  IdeEvents,
+} from '@/features/ide-react/create-ide-event-emitter'
 import EditorWatchdogManager from '@/features/ide-react/connection/editor-watchdog-manager'
+import { PermissionsLevel } from '@/features/ide-react/types/permissions'
 
 export class OpenDocuments {
   private openDocs = new Map<string, DocumentContainer>()
+  private permissionsLevel: PermissionsLevel | null = null
 
   // eslint-disable-next-line no-useless-constructor
   constructor(
     private readonly socket: Socket,
     private readonly globalEditorWatchdogManager: EditorWatchdogManager,
     private readonly events: IdeEventEmitter
-  ) {}
+  ) {
+    this.events.on(
+      'project:joined',
+      (event: CustomEvent<IdeEvents['project:joined']>) => {
+        const permissionsLevel = event?.detail?.[0]?.permissionsLevel
+        if (permissionsLevel) {
+          this.permissionsLevel = permissionsLevel
+        }
+      }
+    )
+  }
 
   getDocument(docId: string) {
     // Let concurrent callers join the same document instance.
@@ -99,7 +114,8 @@ export class OpenDocuments {
       this.socket,
       this.globalEditorWatchdogManager,
       this.events,
-      this.detachDoc.bind(this)
+      this.detachDoc.bind(this),
+      () => this.permissionsLevel
     )
     this.openDocs.set(docId, doc)
   }

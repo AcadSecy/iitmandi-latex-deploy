@@ -271,11 +271,18 @@ export class ConnectionManager extends EventTarget {
         })
         break
       case 'not authorized': // not logged in
+        this.changeState({
+          ...this.state,
+          error: 'not-logged-in',
+          forceDisconnected: true,
+        })
+        break
       case 'user changed': // another account signed in on this browser
         this.changeState({
           ...this.state,
           error: 'not-logged-in',
           forceDisconnected: true,
+          userChanged: true,
         })
         break
       case 'project not found': // project has been deleted

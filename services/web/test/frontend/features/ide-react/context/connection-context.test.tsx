@@ -11,6 +11,8 @@ describe('<ConnectionProvider />', function () {
   let handlers: Record<string, (message: { message: string }) => void>
 
   beforeEach(function () {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
     clock = sinon.useFakeTimers()
     handlers = {}
     sinon.stub(SocketIoShim, 'connect').returns({
@@ -27,6 +29,8 @@ describe('<ConnectionProvider />', function () {
   })
 
   afterEach(function () {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
     clock.restore()
     sinon.restore()
     delete (window as any).io
@@ -40,14 +44,34 @@ describe('<ConnectionProvider />', function () {
   }
 
   it('goes to a login page that does not sign in again by itself after a logout', function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-1.proj-1.doc-1',
+      JSON.stringify('secret')
+    )
     reject('invalid session')
     expect(location.replace).to.have.been.calledOnceWith('/login?signed_out=1')
     expect(location.reload).not.to.have.been.called
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-1.proj-1.doc-1')
+    ).to.equal(null)
+    expect(window.localStorage.getItem('doc.offline-backup-signout')).to.be.a(
+      'string'
+    )
   })
 
   it('loads the project again when another account signed in', function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-1.proj-1.doc-1',
+      JSON.stringify('secret')
+    )
     reject('user changed')
     expect(location.reload).to.have.been.calledOnce
     expect(location.replace).not.to.have.been.called
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-1.proj-1.doc-1')
+    ).to.equal(null)
+    expect(window.localStorage.getItem('doc.offline-backup-signout')).to.equal(
+      null
+    )
   })
 })

@@ -38,8 +38,11 @@ type ModalsContextValue = {
       | 'rootFolderId'
       | 'reloadAfterClose'
       | 'onResolved'
+      | 'reason'
+      | 'allowDownload'
     >
   ) => void
+  revokeUnableToSyncDownload: () => void
 }
 
 const ModalsContext = createContext<ModalsContextValue | undefined>(undefined)
@@ -75,6 +78,8 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
       | 'rootFolderId'
       | 'reloadAfterClose'
       | 'onResolved'
+      | 'reason'
+      | 'allowDownload'
     >
   >({
     baseContent: '',
@@ -82,6 +87,8 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
     docName: null,
     rootFolderId: undefined,
     reloadAfterClose: undefined,
+    reason: 'conflict',
+    allowDownload: true,
   })
 
   const handleHideGenericModal = useCallback(() => {
@@ -139,6 +146,8 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
         | 'rootFolderId'
         | 'reloadAfterClose'
         | 'onResolved'
+        | 'reason'
+        | 'allowDownload'
       >
     ) => {
       setUnableToSyncModalData(data)
@@ -147,6 +156,14 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
     []
   )
 
+  const revokeUnableToSyncDownload = useCallback(() => {
+    setUnableToSyncModalData(previous =>
+      previous.allowDownload === false
+        ? previous
+        : { ...previous, allowDownload: false }
+    )
+  }, [])
+
   const value = useMemo<ModalsContextValue>(
     () => ({
       showGenericMessageModal,
@@ -154,6 +171,7 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
       genericModalVisible: showGenericModal,
       showOutOfSyncModal,
       showUnableToSyncModal,
+      revokeUnableToSyncDownload,
     }),
     [
       showGenericMessageModal,
@@ -161,6 +179,7 @@ export const ModalsContextProvider: FC<React.PropsWithChildren> = ({
       showGenericModal,
       showOutOfSyncModal,
       showUnableToSyncModal,
+      revokeUnableToSyncDownload,
     ]
   )
 

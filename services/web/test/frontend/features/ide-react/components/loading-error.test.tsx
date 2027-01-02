@@ -120,6 +120,39 @@ describe('<LoadingError /> and <LoadingUI />', function () {
     expect(onRetry).to.have.been.calledOnce
   })
 
+  it('notes unsaved changes when a deleted project has a backup in this tab', function () {
+    window.metaAttributesCache.set('ol-project_id', 'proj-del')
+    window.metaAttributesCache.set('ol-user_id', 'user-1')
+    window.sessionStorage.clear()
+    try {
+      render(<LoadingError errorCode="project-deleted" />)
+      expect(
+        screen.queryByText(/still waiting to sync have not been saved/)
+      ).to.equal(null)
+
+      window.sessionStorage.setItem(
+        'doc.offline-backup.user-1.proj-del.doc-1',
+        JSON.stringify({
+          docId: 'doc-1',
+          projectId: 'proj-del',
+          version: 1,
+          snapshot: 'text',
+          inflightOp: null,
+          pendingOp: [{ i: 'x', p: 0 }],
+          trackChanges: false,
+          updatedAt: Date.now(),
+          inflightSubmittedIds: [],
+        })
+      )
+      render(<LoadingError errorCode="project-deleted" />)
+      screen.getByText(/still waiting to sync have not been saved/)
+    } finally {
+      window.sessionStorage.clear()
+      window.metaAttributesCache.delete('ol-project_id')
+      window.metaAttributesCache.delete('ol-user_id')
+    }
+  })
+
   it('shows a fallback message for every connection-manager error code and i18n-error', function () {
     const codes: Array<{
       code: ConnectionError | 'i18n-error'

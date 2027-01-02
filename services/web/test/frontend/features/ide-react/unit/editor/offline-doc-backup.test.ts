@@ -5,6 +5,10 @@ import {
   OfflineDocBackup,
   OfflineDocBackupRecord,
 } from '@/features/ide-react/editor/offline-doc-backup'
+import {
+  isBackupOwnerSettled,
+  resetBackupOwner,
+} from '@/features/ide-react/editor/offline-backup-owner'
 import { ShareJsOperation } from '@/features/ide-react/editor/types/document'
 import { OTType, ShareJsDoc } from '@/features/ide-react/editor/share-js-doc'
 import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
@@ -649,6 +653,16 @@ describe('OfflineDocBackup', function () {
     }
   })
 
+  it('leaves the tab alone while the backups are switched off', function () {
+    window.metaAttributesCache.set('ol-splitTestVariants', {})
+    resetBackupOwner()
+    const callback = sinon.stub()
+    OfflineDocBackup.whenOwnerKnown(PROJECT_ID, DOC_ID, callback)
+    sinon.assert.calledOnce(callback)
+    expect(isBackupOwnerSettled()).to.equal(false)
+    expect(window.sessionStorage.getItem('doc.offline-backup-tab')).to.be.null
+  })
+
   it('stops listening to visibilitychange and pagehide after disconnect()', function () {
     const backup = create()
     const originalVisibility = Object.getOwnPropertyDescriptor(
@@ -748,5 +762,232 @@ describe('OfflineDocBackup', function () {
         delete (document as { visibilityState?: unknown }).visibilityState
       }
     }
+  })
+
+  describe('shared computers and 24-hour expiry', function () {
+    const MAX_AGE_MS = 24 * 60 * 60 * 1000
+
+    afterEach(function () {
+      window.localStorage.clear()
+    })
+
+    it('removes and ignores a backup older than 24 hours, keeping one at exactly 24 hours', function () {
+      const now = Date.now()
+      const baseRecord: OfflineDocBackupRecord = {
+        docId: DOC_ID,
+        projectId: PROJECT_ID,
+        version: 5,
+        snapshot: 'server text',
+        inflightOp: null,
+        pendingOp: [{ i: 'old', p: 0 }],
+        trackChanges: false,
+        updatedAt: now - MAX_AGE_MS,
+        inflightSubmittedIds: [],
+      }
+      window.sessionStorage.setItem(KEY, JSON.stringify(baseRecord))
+      expect(OfflineDocBackup.readRecoverable(PROJECT_ID, DOC_ID)).to.not.be
+        .null
+
+      window.sessionStorage.setItem(
+        KEY,
+        JSON.stringify({ ...baseRecord, updatedAt: now - MAX_AGE_MS - 1 })
+      )
+      expect(OfflineDocBackup.readRecoverable(PROJECT_ID, DOC_ID)).to.be.null
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+    })
+
+    it('removes malformed records and records with invalid updatedAt', function () {
+      for (const bad of [
+        '{not json',
+        '[]',
+        '123',
+        JSON.stringify({
+          docId: 'wrong-doc',
+          projectId: PROJECT_ID,
+          version: 1,
+          snapshot: 'x',
+          inflightOp: null,
+          pendingOp: null,
+        }),
+        JSON.stringify({
+          docId: DOC_ID,
+          projectId: PROJECT_ID,
+          version: 1,
+          snapshot: 'x',
+          inflightOp: null,
+          pendingOp: null,
+          updatedAt: 'yesterday',
+        }),
+        JSON.stringify({
+          docId: DOC_ID,
+          projectId: PROJECT_ID,
+          version: 1,
+          snapshot: 'x',
+          inflightOp: null,
+          pendingOp: 'not-an-array',
+        }),
+      ]) {
+        window.sessionStorage.setItem(KEY, bad)
+        expect(OfflineDocBackup.read(PROJECT_ID, DOC_ID)).to.be.null
+        expect(window.sessionStorage.getItem(KEY)).to.be.null
+      }
+    })
+
+    it('never exposes another account’s backup and sweeps it on read', function () {
+      const otherKey = `doc.offline-backup.other-user.${PROJECT_ID}.${DOC_ID}`
+      window.sessionStorage.setItem(
+        otherKey,
+        JSON.stringify({
+          docId: DOC_ID,
+          projectId: PROJECT_ID,
+          version: 5,
+          snapshot: 'secret',
+          inflightOp: null,
+          pendingOp: [{ i: '!', p: 6 }],
+          trackChanges: false,
+          updatedAt: Date.now(),
+          inflightSubmittedIds: [],
+        })
+      )
+
+      expect(OfflineDocBackup.readRecoverable(PROJECT_ID, DOC_ID)).to.be.null
+      expect(window.sessionStorage.getItem(otherKey)).to.be.null
+    })
+
+    it('clears anonymous backups when a user signs in and vice versa', function () {
+      const anonKey = `doc.offline-backup.anonymous.${PROJECT_ID}.${DOC_ID}`
+      window.sessionStorage.setItem(anonKey, JSON.stringify('anon draft'))
+      expect(OfflineDocBackup.read(PROJECT_ID, DOC_ID)).to.be.null
+      expect(window.sessionStorage.getItem(anonKey)).to.be.null
+
+      window.sessionStorage.setItem(KEY, JSON.stringify('user draft'))
+      window.metaAttributesCache.set('ol-user_id', undefined)
+      expect(OfflineDocBackup.read(PROJECT_ID, DOC_ID)).to.be.null
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+    })
+
+    it('clears this tab and stops writing when another tab signs out via storage event', function () {
+      const backup = create()
+      goOffline()
+      doc.pendingOp = [{ i: 'private', p: 0 }]
+      doc.trigger('change')
+      clock.tick(FLUSH_DELAY)
+      expect(readRecord()).to.not.be.null
+
+      window.dispatchEvent(
+        new window.StorageEvent('storage', {
+          key: 'doc.offline-backup-signout',
+          newValue: JSON.stringify('logout-marker-2'),
+          storageArea: window.localStorage,
+        })
+      )
+
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+
+      // Even if the user backgrounds or edits again before reload, nothing is rewritten.
+      doc.pendingOp = [{ i: 'private2', p: 0 }]
+      window.dispatchEvent(new Event('pagehide'))
+      clock.tick(FLUSH_DELAY)
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+      backup.disconnect()
+    })
+
+    it('clears backups and refuses writes if a sign-out marker was missed', function () {
+      const backup = create()
+      goOffline()
+      doc.pendingOp = [{ i: 'draft', p: 0 }]
+      doc.trigger('change')
+      clock.tick(FLUSH_DELAY)
+      expect(readRecord()).to.not.be.null
+
+      // Simulate another tab calling markSignedOut() without delivering a storage event.
+      window.localStorage.setItem(
+        'doc.offline-backup-signout',
+        JSON.stringify('missed-logout')
+      )
+
+      doc.pendingOp = [{ i: 'draft2', p: 0 }]
+      window.dispatchEvent(new Event('pagehide'))
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+      expect(OfflineDocBackup.read(PROJECT_ID, DOC_ID)).to.be.null
+      backup.disconnect()
+    })
+
+    it('allows a fresh tab to save backups when an earlier sign-out marker exists', function () {
+      window.localStorage.setItem(
+        'doc.offline-backup-signout',
+        JSON.stringify('old-logout')
+      )
+      const backup = create()
+      goOffline()
+      doc.pendingOp = [{ i: 'fresh', p: 0 }]
+      doc.trigger('change')
+      clock.tick(FLUSH_DELAY)
+      expect(readRecord()?.pendingOp).to.deep.equal([{ i: 'fresh', p: 0 }])
+      backup.disconnect()
+    })
+
+    it('markSignedOut clears the current tab and records a new marker', function () {
+      window.sessionStorage.setItem(KEY, JSON.stringify('draft'))
+      OfflineDocBackup.markSignedOut()
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+      const localMarker = window.localStorage.getItem(
+        'doc.offline-backup-signout'
+      )
+      expect(localMarker).to.be.a('string')
+      expect(
+        window.sessionStorage.getItem('doc.offline-backup-signout')
+      ).to.equal(localMarker)
+    })
+
+    it('removeForProject removes only that project’s backups', function () {
+      const otherProjectKey = `doc.offline-backup.${USER_ID}.other-project.${DOC_ID}`
+      window.sessionStorage.setItem(KEY, JSON.stringify('p1'))
+      window.sessionStorage.setItem(otherProjectKey, JSON.stringify('p2'))
+
+      OfflineDocBackup.removeForProject(PROJECT_ID)
+
+      expect(window.sessionStorage.getItem(KEY)).to.be.null
+      expect(window.sessionStorage.getItem(otherProjectKey)).to.equal('"p2"')
+    })
+
+    it('hasForProject checks only current user’s non-expired records', function () {
+      expect(OfflineDocBackup.hasForProject(PROJECT_ID)).to.equal(false)
+      window.sessionStorage.setItem(
+        KEY,
+        JSON.stringify({
+          docId: DOC_ID,
+          projectId: PROJECT_ID,
+          version: 5,
+          snapshot: 'text',
+          inflightOp: null,
+          pendingOp: [{ i: 'x', p: 0 }],
+          trackChanges: false,
+          updatedAt: Date.now(),
+          inflightSubmittedIds: [],
+        })
+      )
+      expect(OfflineDocBackup.hasForProject(PROJECT_ID)).to.equal(true)
+      expect(OfflineDocBackup.hasForProject('other-project')).to.equal(false)
+    })
+
+    it('keeps a backup marked manual after a save event', function () {
+      const backup = create()
+      goOffline()
+      doc.pendingOp = [{ i: 'keep', p: 0 }]
+      doc.trigger('change')
+      clock.tick(FLUSH_DELAY)
+      const record = OfflineDocBackup.read(PROJECT_ID, DOC_ID)!
+      OfflineDocBackup.markManual(record)
+
+      doc.pendingOp = null
+      doc.trigger('saved')
+
+      expect(OfflineDocBackup.read(PROJECT_ID, DOC_ID)).to.not.be.null
+      expect(
+        OfflineDocBackup.read(PROJECT_ID, DOC_ID)?.inflightSubmittedIds
+      ).to.equal(undefined)
+      backup.disconnect()
+    })
   })
 })
