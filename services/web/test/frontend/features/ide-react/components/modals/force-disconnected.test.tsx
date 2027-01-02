@@ -72,4 +72,24 @@ describe('<ForceDisconnected />', function () {
       screen.queryByText('Your session in this editor has ended')
     ).to.equal(null)
   })
+
+  it('says the project was deleted instead of maintenance', function () {
+    const assign = sinon.stub(location, 'assign')
+    try {
+      renderModal('project-deleted')
+
+      screen.getByText(
+        'This project could not be found. It may have been deleted.'
+      )
+      screen.getByText(/still waiting to sync have not been saved/)
+      expect(screen.queryByText(/performing maintenance/)).to.equal(null)
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Back to your projects' })
+      )
+      expect(assign).to.have.been.calledOnceWith('/project')
+    } finally {
+      assign.restore()
+    }
+  })
 })

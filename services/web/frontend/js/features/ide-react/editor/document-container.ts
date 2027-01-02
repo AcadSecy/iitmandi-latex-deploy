@@ -5,7 +5,11 @@ import RangesTracker from '@overleaf/ranges-tracker'
 import { OTType, ShareJsDoc, applyOpsToSnapshot } from './share-js-doc'
 import { debugConsole } from '@/utils/debugging'
 import { Socket } from '@/features/ide-react/connection/types/socket'
-import { IdeEventEmitter } from '@/features/ide-react/create-ide-event-emitter'
+import {
+  IdeEventEmitter,
+  IdeEvents,
+} from '@/features/ide-react/create-ide-event-emitter'
+import { PermissionsLevel } from '@/features/ide-react/types/permissions'
 import { EditorFacade } from '@/features/source-editor/extensions/realtime'
 import { DoubleRestoreTracker } from './double-restore'
 import EditorWatchdogManager from '@/features/ide-react/connection/editor-watchdog-manager'
@@ -35,6 +39,7 @@ import {
   OfflineDocBackup,
   OfflineDocBackupRecord,
 } from '@/features/ide-react/editor/offline-doc-backup'
+import sharejs from '@/vendor/libs/sharejs'
 import {
   HistoryOTShareDoc,
   ShareLatexOTShareDoc,
@@ -114,6 +119,40 @@ export type RangesTrackerWithResolvedThreadIds = _RangesTracker & {
   resolvedThreadIds: Record<ThreadId, boolean>
 }
 
+function isShareJsCommentOp(op: AnyOperation): boolean {
+  return (
+    op != null &&
+    typeof op === 'object' &&
+    'c' in op &&
+    Boolean(op.c) &&
+    !('i' in op) &&
+    !('d' in op)
+  )
+}
+
+// Mirrors WebsocketController._assertClientCanApplyShareJsUpdate so buffered
+// edits are never sent after the user lost permission to apply them.
+function canApplyOps(
+  ops: AnyOperation[],
+  trackChanges: boolean,
+  permissionsLevel: PermissionsLevel | null
+): boolean {
+  if (permissionsLevel === null || ops.length === 0) {
+    return true
+  }
+  if (ops.every(isShareJsCommentOp)) {
+    return !getMeta('ol-isRestrictedTokenMember')
+  }
+  if (trackChanges) {
+    return (
+      permissionsLevel === 'review' ||
+      permissionsLevel === 'readAndWrite' ||
+      permissionsLevel === 'owner'
+    )
+  }
+  return permissionsLevel === 'readAndWrite' || permissionsLevel === 'owner'
+}
+
 export class DocumentContainer extends EventEmitter {
   private connected: boolean
   private connectionId: string
@@ -163,6 +202,7 @@ export class DocumentContainer extends EventEmitter {
   private removingDoubleRestores = false
 
   joined = false
+  private permissionsLevel: PermissionsLevel | null = null
 
   // This is set and read in useCodeMirrorScope
   docName = ''
@@ -172,13 +212,34 @@ export class DocumentContainer extends EventEmitter {
     readonly socket: Socket,
     private readonly globalEditorWatchdogManager: EditorWatchdogManager,
     private readonly ideEventEmitter: IdeEventEmitter,
-    private readonly detachDoc: (docId: string, doc: DocumentContainer) => void
+    private readonly detachDoc: (docId: string, doc: DocumentContainer) => void,
+    private readonly getPermissionsLevel?: () => PermissionsLevel | null
   ) {
     super()
     this.connected = this.socket.socket.connected
     this.connectionId = this.socket.publicId
     this.bindToEditorEvents()
     this.bindToSocketEvents()
+  }
+
+  private currentPermissionsLevel(): PermissionsLevel | null {
+    return this.permissionsLevel ?? this.getPermissionsLevel?.() ?? null
+  }
+
+  private canSendBufferedOps(
+    inflightOp: ShareJsOperation | null | undefined,
+    pendingOp: ShareJsOperation | null | undefined,
+    trackChanges: boolean
+  ): boolean {
+    const ops = [...(inflightOp ?? []), ...(pendingOp ?? [])]
+    return canApplyOps(ops, trackChanges, this.currentPermissionsLevel())
+  }
+
+  private removeIfUnchanged(record: OfflineDocBackupRecord) {
+    const stored = OfflineDocBackup.read(record.projectId, record.docId)
+    if (JSON.stringify(stored) === JSON.stringify(record)) {
+      OfflineDocBackup.remove(record.projectId, record.docId)
+    }
   }
 
   get shareDoc() {
@@ -570,8 +631,12 @@ export class DocumentContainer extends EventEmitter {
     this.doc?.updateConnectionState('disconnected')
   }
 
-  private onReconnect = () => {
+  private onReconnect = (event?: CustomEvent<IdeEvents['project:joined']>) => {
     debugConsole.log('[onReconnect] reconnected (joined project)')
+    const permissionsLevel = event?.detail?.[0]?.permissionsLevel
+    if (permissionsLevel) {
+      this.permissionsLevel = permissionsLevel
+    }
     if (this.connected && this.connectionId !== this.socket.publicId) {
       this.onDisconnect()
     }
@@ -655,6 +720,61 @@ export class DocumentContainer extends EventEmitter {
         } else {
           this.joinFreshDoc(finish)
         }
+      })
+      return
+    }
+
+    if (
+      doc &&
+      doc.hasBufferedOps() &&
+      !this.canSendBufferedOps(
+        doc.getInflightOp(),
+        doc.getPendingOp(),
+        doc.track_changes
+      )
+    ) {
+      const projectId = getMeta('ol-project_id')
+      const stored = OfflineDocBackup.readRecoverable(projectId, this.doc_id)
+      const targetContent = doc.getSnapshot()
+      let baseContent = stored?.snapshot ?? targetContent
+      try {
+        let baseline = targetContent
+        const { apply, invert } = sharejs.types.text
+        for (const op of [doc.getPendingOp(), doc.getInflightOp()]) {
+          if (op) {
+            baseline = apply(baseline, invert(op.filter(isEditOperation)))
+          }
+        }
+        baseContent = baseline
+      } catch (err) {
+        debugConsole.warn(
+          '[recovery] failed to compute baseline for read-only changes',
+          err
+        )
+      }
+      const manualRecord = stored ? OfflineDocBackup.markManual(stored) : null
+      const attachedCm6 = this.cm6
+      if (attachedCm6) {
+        doc.detachFromCM6()
+      }
+      doc.clearInflightAndPendingOps()
+      this.offlineBackup?.disconnect()
+      this.doc = undefined
+      this.ideEventEmitter.emit('ide:unableToSyncOfflineChanges', {
+        docId: this.doc_id,
+        editorContent: targetContent,
+        baseContent,
+        docName: this.docName,
+        reason: 'read-only',
+        onResolved: manualRecord
+          ? () => this.removeIfUnchanged(manualRecord)
+          : undefined,
+      })
+      this.joinFreshDoc(error => {
+        if (!error && attachedCm6 && this.cm6 === attachedCm6 && this.doc) {
+          this.doc.attachToCM6(attachedCm6)
+        }
+        finish(error)
       })
       return
     }
@@ -784,7 +904,31 @@ export class DocumentContainer extends EventEmitter {
     callback: JoinCallback
   ) {
     const updatesWhileJoining = this.updatesWhileJoining
-    const loadWithoutRecovery = (error: unknown) => {
+    const hasOps = Boolean(
+      record.inflightOp?.length || record.pendingOp?.length
+    )
+    const canSend = this.canSendBufferedOps(
+      record.inflightOp,
+      record.pendingOp,
+      record.trackChanges
+    )
+    const permissionsLevel = this.currentPermissionsLevel()
+    const isReadOnlyForRecord =
+      permissionsLevel !== null &&
+      permissionsLevel !== 'readAndWrite' &&
+      permissionsLevel !== 'owner' &&
+      !(permissionsLevel === 'review' && record.trackChanges)
+
+    if (record.inflightSubmittedIds && !hasOps && isReadOnlyForRecord) {
+      OfflineDocBackup.remove(record.projectId, record.docId)
+      this.joinFreshDoc(callback)
+      return
+    }
+
+    const loadWithoutRecovery = (
+      error: unknown,
+      reason?: 'conflict' | 'read-only'
+    ) => {
       debugConsole.error('[recovery] failed, loading without recovery', error)
       this.releaseTrackChangesPin()
       this.needsRangesRefetchAfterRecovery = false
@@ -801,29 +945,29 @@ export class DocumentContainer extends EventEmitter {
         )
       }
       const manual = !record.inflightSubmittedIds
+      const keepForManualRecovery = manual || reason === 'read-only'
+      const recordToResolve =
+        reason === 'read-only' && !manual
+          ? OfflineDocBackup.markManual(record)
+          : record
       const showRecovery = (baseContent: string) => {
         this.ideEventEmitter.emit('ide:unableToSyncOfflineChanges', {
           docId: record.docId,
           editorContent: targetContent,
           baseContent,
           docName: this.docName,
-          onResolved: manual
-            ? () => {
-                const stored = OfflineDocBackup.read(
-                  record.projectId,
-                  record.docId
-                )
-                if (JSON.stringify(stored) === JSON.stringify(record)) {
-                  OfflineDocBackup.remove(record.projectId, record.docId)
-                }
-              }
+          reason,
+          onResolved: keepForManualRecovery
+            ? () => this.removeIfUnchanged(recordToResolve)
             : undefined,
         })
       }
       // A text-only copy no longer holds the baseline for the diff.
       const snapshotOnly = manual && !record.inflightOp && !record.pendingOp
       if (!snapshotOnly) showRecovery(record.snapshot)
-      if (!manual) OfflineDocBackup.remove(record.projectId, record.docId)
+      if (!keepForManualRecovery) {
+        OfflineDocBackup.remove(record.projectId, record.docId)
+      }
       this.doc?.clearInflightAndPendingOps()
       this.offlineBackup?.disconnect()
       this.doc = undefined
@@ -833,6 +977,15 @@ export class DocumentContainer extends EventEmitter {
         }
         callback(error)
       })
+    }
+
+    if (hasOps && !canSend) {
+      loadWithoutRecovery(new Error('not authorized'), 'read-only')
+      return
+    }
+    if (!record.inflightSubmittedIds && isReadOnlyForRecord) {
+      loadWithoutRecovery(new Error('not authorized'), 'read-only')
+      return
     }
 
     let doc: ShareJsDoc

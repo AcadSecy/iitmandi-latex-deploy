@@ -866,4 +866,534 @@ describe('DocumentContainer offline recovery', function () {
     expect(sent).to.have.length(0)
     expect(container.getSnapshot()).to.equal('head')
   })
+
+  describe('lost write access and expired backups', function () {
+    function openWithPermissions(
+      respond: JoinResponder,
+      permissionsLevel: 'readOnly' | 'review' | 'readAndWrite' | 'owner',
+      publicId = 'client-1'
+    ) {
+      const sent: any[] = []
+      const handlers = new Map<string, (...args: any[]) => void>()
+      const ideHandlers = new Map<string, (...args: any[]) => void>()
+      const socket = {
+        socket: { connected: true },
+        publicId,
+        on: sinon
+          .stub()
+          .callsFake((event: string, cb: (...args: any[]) => void) => {
+            handlers.set(event, cb)
+          }),
+        removeListener: sinon.stub(),
+        emit: sinon.stub().callsFake((event: string, ...args: any[]) => {
+          if (event === 'joinDoc') {
+            const cb = args[args.length - 1]
+            const fromVersion = typeof args[1] === 'number' ? args[1] : -1
+            respond(fromVersion, cb)
+          } else if (event === 'applyOtUpdate') {
+            sent.push(args[1])
+          }
+        }),
+      }
+      const ideEmitter = {
+        on: sinon
+          .stub()
+          .callsFake((event: string, cb: (...args: any[]) => void) => {
+            ideHandlers.set(event, cb)
+          }),
+        off: sinon.stub(),
+        emit: sinon.stub(),
+      }
+      let currentPermissions: typeof permissionsLevel = permissionsLevel
+      const container = new DocumentContainer(
+        DOC_ID,
+        socket as unknown as Socket,
+        new EditorWatchdogManager({ onTimeoutHandler: () => {} }),
+        ideEmitter as unknown as IdeEventEmitter,
+        sinon.stub(),
+        () => currentPermissions
+      )
+      containers.push(container)
+      container.join()
+      return {
+        container,
+        socket,
+        sent,
+        ideEmitter,
+        disconnect: () => handlers.get('disconnect')?.(),
+        reconnect: (nextPermissions: typeof permissionsLevel) => {
+          currentPermissions = nextPermissions
+          ideHandlers.get('project:joined')?.({
+            detail: [
+              {
+                project: { _id: PROJECT_ID },
+                permissionsLevel: nextPermissions,
+              },
+            ],
+          })
+        },
+      }
+    }
+
+    it('sends nothing and offers manual copy/download when reloaded as readOnly', function () {
+      writeRecord({ updatedAt: Date.now() })
+      const reply: JoinResponder = (_from, cb) =>
+        cb(null, ['hello'], 5, [], { changes: [], comments: [] })
+
+      const first = openWithPermissions(reply, 'readOnly', 'client-1')
+
+      expect(first.sent).to.be.empty
+      expect(first.container.getSnapshot()).to.equal('hello')
+      sinon.assert.calledWith(
+        first.ideEmitter.emit,
+        'ide:unableToSyncOfflineChanges',
+        sinon.match({
+          docId: DOC_ID,
+          editorContent: 'hello!',
+          baseContent: 'hello',
+          reason: 'read-only',
+        })
+      )
+      // Backup was converted to manual so a second reload still sends nothing.
+      const stored = OfflineDocBackup.read(PROJECT_ID, DOC_ID)
+      expect(stored).to.not.equal(null)
+      expect(stored?.inflightSubmittedIds).to.equal(undefined)
+      const recovery = first.ideEmitter.emit.withArgs(
+        'ide:unableToSyncOfflineChanges'
+      ).firstCall.args[1]
+      discard(first.container)
+
+      const second = openWithPermissions(reply, 'readOnly', 'client-2')
+      expect(second.sent).to.be.empty
+      recovery.onResolved()
+      expect(OfflineDocBackup.read(PROJECT_ID, DOC_ID)).to.equal(null)
+    })
+
+    it('sends nothing when downgraded to review with an untracked edit backup', function () {
+      writeRecord({ trackChanges: false, updatedAt: Date.now() })
+      const client = openWithPermissions(
+        (_from, cb) =>
+          cb(null, ['hello'], 5, [], { changes: [], comments: [] }),
+        'review'
+      )
+
+      expect(client.sent).to.be.empty
+      sinon.assert.calledWith(
+        client.ideEmitter.emit,
+        'ide:unableToSyncOfflineChanges',
+        sinon.match({ editorContent: 'hello!', reason: 'read-only' })
+      )
+    })
+
+    it('replays a tracked edit backup when the user still has review permission', function () {
+      writeRecord({ trackChanges: true, updatedAt: Date.now() })
+      const client = openWithPermissions(
+        (_from, cb) =>
+          cb(null, ['hello'], 5, [], { changes: [], comments: [] }),
+        'review'
+      )
+
+      expect(client.sent).to.have.length(1)
+      expect(client.sent[0].op).to.deep.equal([{ i: '!', p: 5 }])
+      expect(client.sent[0].meta.tc).to.be.a('string')
+    })
+
+    it('replays comment-only ops when readOnly', function () {
+      writeRecord({
+        inflightOp: null,
+        pendingOp: [{ p: 0, c: 'hell', t: 'thread-1' }],
+        updatedAt: Date.now(),
+      })
+      const client = openWithPermissions(
+        (_from, cb) =>
+          cb(null, ['hello'], 5, [], { changes: [], comments: [] }),
+        'readOnly'
+      )
+
+      expect(client.sent).to.have.length(1)
+      expect(client.sent[0].op).to.deep.equal([
+        { p: 0, c: 'hell', t: 'thread-1' },
+      ])
+    })
+
+    it('sends nothing and reloads server text when downgraded to readOnly before reconnect', function () {
+      const serverText = 'hello'
+      const client = openWithPermissions(
+        (_from, cb) =>
+          cb(null, [serverText], 5, [], { changes: [], comments: [] }),
+        'readAndWrite'
+      )
+      client.disconnect()
+      client.container.submitOp({ p: 5, i: ' offline' })
+      expect(client.container.getSnapshot()).to.equal('hello offline')
+      // Exercise baseline inversion even with no stored backup in sessionStorage.
+      window.sessionStorage.clear()
+
+      client.reconnect('readOnly')
+
+      expect(client.sent).to.be.empty
+      expect(client.container.getSnapshot()).to.equal('hello')
+      expect(client.container.hasBufferedOps()).to.equal(false)
+      sinon.assert.calledWith(
+        client.ideEmitter.emit,
+        'ide:unableToSyncOfflineChanges',
+        sinon.match({
+          editorContent: 'hello offline',
+          baseContent: 'hello',
+          reason: 'read-only',
+        })
+      )
+    })
+
+    it('ignores and removes a backup older than 24 hours on reload', function () {
+      clock.tick(25 * 60 * 60 * 1000)
+      writeRecord({ updatedAt: Date.now() - (24 * 60 * 60 * 1000 + 1) })
+      const client = openContainer((_from, cb) => {
+        cb(null, ['server head'], 9, [], { changes: [], comments: [] })
+      }, 'client-1')
+
+      expect(client.sent).to.be.empty
+      expect(client.container.getSnapshot()).to.equal('server head')
+      expect(window.sessionStorage.getItem(KEY)).to.equal(null)
+      expect(
+        client.ideEmitter.emit.calledWith('ide:unableToSyncOfflineChanges')
+      ).to.equal(false)
+    })
+  })
+
+  it('converges with every marker from two devices exactly once across seeded hide, drop and reload', function () {
+    const ranges = { changes: [], comments: [] }
+    const textOT = sharejs.types.text
+    let seed = 918273645
+    const next = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 0x100000000
+    }
+    const pick = (count: number) => Math.floor(next() * count)
+    const countOccurrences = (haystack: string, needle: string) =>
+      haystack.split(needle).length - 1
+
+    type ServerUpdate = {
+      doc: string
+      v: number
+      op: any[]
+      meta: { source: string }
+      dupIfSource?: string[]
+    }
+    type QueuedSend = {
+      device: 1 | 2
+      source: string
+      update: any
+    }
+
+    for (let round = 0; round < 60; round++) {
+      let serverText = 'START END'
+      const updates: ServerUpdate[] = []
+      const pendingNetwork: QueuedSend[] = []
+      const markers: string[] = []
+      let d1Online = true
+      let d1Connected = true
+      let d1PublicId = `d1-r${round}-0`
+      let d2PublicId = `d2-r${round}-0`
+      let nextClientNum = 1
+      let d1MarkerSeq = 0
+      let d2MarkerSeq = 0
+      window.sessionStorage.clear()
+
+      const makeDevice = (device: 1 | 2, publicId: string) => {
+        const socketHandlers = new Map<string, (...args: any[]) => void>()
+        const ideHandlers = new Map<string, (...args: any[]) => void>()
+        const socket = {
+          socket: { connected: true },
+          publicId,
+          on: sinon
+            .stub()
+            .callsFake((event: string, cb: (...args: any[]) => void) => {
+              socketHandlers.set(event, cb)
+            }),
+          removeListener: sinon.stub(),
+          emit: sinon.stub().callsFake((event: string, ...args: any[]) => {
+            if (event === 'joinDoc') {
+              const cb = args[args.length - 1]
+              const fromVersion = typeof args[1] === 'number' ? args[1] : -1
+              cb(
+                null,
+                [serverText],
+                updates.length,
+                fromVersion < 0 ? [] : updates.slice(fromVersion),
+                ranges
+              )
+            } else if (event === 'applyOtUpdate') {
+              pendingNetwork.push({
+                device,
+                source: socket.publicId,
+                update: structuredClone(args[1]),
+              })
+            }
+          }),
+        }
+        const ideEmitter = {
+          on: sinon
+            .stub()
+            .callsFake((event: string, cb: (...args: any[]) => void) => {
+              ideHandlers.set(event, cb)
+            }),
+          off: sinon.stub(),
+          emit: sinon.stub(),
+        }
+        // Separate device 2 from device 1's tab sessionStorage in jsdom.
+        window.metaAttributesCache.set('ol-splitTestVariants', {
+          'intermittent-connection-improvements':
+            device === 1 ? 'enabled' : 'default',
+        })
+        const container = new DocumentContainer(
+          DOC_ID,
+          socket as unknown as Socket,
+          new EditorWatchdogManager({ onTimeoutHandler: () => {} }),
+          ideEmitter as unknown as IdeEventEmitter,
+          sinon.stub()
+        )
+        containers.push(container)
+        container.join()
+        window.metaAttributesCache.set('ol-splitTestVariants', {
+          'intermittent-connection-improvements': 'enabled',
+        })
+        return {
+          container,
+          socket,
+          receive: (msg: any) => socketHandlers.get('otUpdateApplied')?.(msg),
+          drop: () => socketHandlers.get('disconnect')?.(),
+          rejoin: (newPublicId: string) => {
+            socket.publicId = newPublicId
+            ideHandlers.get('project:joined')?.({
+              detail: [
+                { project: { _id: PROJECT_ID }, permissionsLevel: 'owner' },
+              ],
+            })
+          },
+        }
+      }
+
+      let dev1 = makeDevice(1, d1PublicId)
+      const dev2 = makeDevice(2, d2PublicId)
+
+      const deliverOne = (entry: QueuedSend, deliverAck: boolean) => {
+        const dupIds: string[] = entry.update.dupIfSource ?? [entry.source]
+        // Matches services/document-updater/app/js/sharejs/server/model.js:
+        // reject if any op at or after entry.update.v shares a submitted source id.
+        if (
+          updates
+            .slice(entry.update.v)
+            .some(
+              u =>
+                dupIds.includes(u.meta.source) ||
+                u.dupIfSource?.includes(entry.source)
+            )
+        ) {
+          return
+        }
+        let op = entry.update.op
+        for (const existing of updates.slice(entry.update.v)) {
+          op = textOT.transform(op, existing.op, 'left')
+        }
+        const msg: ServerUpdate = {
+          doc: DOC_ID,
+          v: updates.length,
+          op,
+          meta: { source: entry.source },
+          dupIfSource: dupIds,
+        }
+        serverText = textOT.apply(serverText, op)
+        updates.push(msg)
+        if (entry.device === 1) {
+          if (deliverAck && d1Connected) {
+            dev1.receive(
+              entry.source === dev1.socket.publicId
+                ? { doc: DOC_ID, v: msg.v }
+                : msg
+            )
+          }
+          dev2.receive(msg)
+        } else {
+          if (deliverAck) {
+            dev2.receive({ doc: DOC_ID, v: msg.v })
+          }
+          if (d1Connected) {
+            dev1.receive(msg)
+          }
+        }
+      }
+
+      const pickSafePos = (text: string) => {
+        // Avoid inserting inside an existing [A#]/[B#] marker token so exact
+        // substring counts match the number of times each marker was applied.
+        let depth = 0
+        const positions: number[] = []
+        for (let i = 0; i <= text.length; i++) {
+          if (depth === 0) positions.push(i)
+          if (text[i] === '[') depth++
+          else if (text[i] === ']') depth = Math.max(0, depth - 1)
+        }
+        return positions[pick(positions.length)] ?? text.length
+      }
+
+      const typeOn = (who: 1 | 2) => {
+        const dev = who === 1 ? dev1 : dev2
+        const seq = who === 1 ? d1MarkerSeq++ : d2MarkerSeq++
+        const marker = who === 1 ? `[A${seq}]` : `[B${seq}]`
+        markers.push(marker)
+        const snap = dev.container.getSnapshot() ?? ''
+        const pos = pickSafePos(snap)
+        dev.container.submitOp({ p: pos, i: marker })
+      }
+
+      const hidePage = () => {
+        const visibility = sinon
+          .stub(document, 'visibilityState')
+          .get(() => 'hidden')
+        try {
+          if (pick(2) === 0) {
+            document.dispatchEvent(new Event('visibilitychange'))
+          } else {
+            window.dispatchEvent(new Event('pagehide'))
+          }
+        } finally {
+          visibility.restore()
+        }
+      }
+
+      const steps = 12 + pick(10)
+      for (let step = 0; step < steps; step++) {
+        const action = pick(10)
+        if (action < 3) {
+          typeOn(1)
+        } else if (action < 5) {
+          typeOn(2)
+        } else if (action === 5) {
+          hidePage()
+        } else if (action === 6) {
+          if (d1Connected) {
+            d1Online = false
+            d1Connected = false
+            dev1.drop()
+          } else {
+            d1Online = true
+            d1Connected = true
+            d1PublicId = `d1-r${round}-${nextClientNum++}`
+            dev1.rejoin(d1PublicId)
+          }
+        } else if (action === 7) {
+          // A browser reload fires pagehide/visibilitychange before teardown.
+          hidePage()
+          discard(dev1.container)
+          // Device 2 may type while device 1 is reloading.
+          if (pick(2) === 0) {
+            typeOn(2)
+          }
+          // Process any in-flight messages on the server before reload finishes.
+          while (pendingNetwork.length > 0 && pick(2) === 0) {
+            const entry = pendingNetwork.shift()!
+            if (entry.device === 1) {
+              // Simulate ack lost during reload.
+              deliverOne(entry, false)
+            } else {
+              deliverOne(entry, true)
+            }
+          }
+          d1Online = true
+          d1Connected = true
+          d1PublicId = `d1-r${round}-${nextClientNum++}`
+          dev1 = makeDevice(1, d1PublicId)
+        } else if (action === 8) {
+          dev1.container.flush()
+          dev2.container.flush()
+        } else {
+          if (pendingNetwork.length > 0) {
+            const entry = pendingNetwork.shift()!
+            deliverOne(entry, pick(2) === 0)
+          } else {
+            clock.tick(2000)
+          }
+        }
+      }
+
+      // Final convergence: reconnect device 1, flush both, drain server queue,
+      // and catch up any missed updates on both devices.
+      if (!d1Connected || !d1Online) {
+        d1Online = true
+        d1Connected = true
+        d1PublicId = `d1-r${round}-${nextClientNum++}`
+        dev1.rejoin(d1PublicId)
+      }
+      for (let guard = 0; guard < 100; guard++) {
+        dev1.container.flush()
+        dev2.container.flush()
+        if (pendingNetwork.length === 0) break
+        const entry = pendingNetwork.shift()!
+        deliverOne(entry, true)
+      }
+      if (
+        dev1.container.doc &&
+        dev1.container.doc.getVersion() < updates.length
+      ) {
+        dev1.container.doc.catchUp(
+          updates.slice(dev1.container.doc.getVersion()),
+          { fromVersion: dev1.container.doc.getVersion() }
+        )
+      }
+      if (
+        dev2.container.doc &&
+        dev2.container.doc.getVersion() < updates.length
+      ) {
+        dev2.container.doc.catchUp(
+          updates.slice(dev2.container.doc.getVersion()),
+          { fromVersion: dev2.container.doc.getVersion() }
+        )
+      }
+      // Flush again in case catch-up promoted a pending op.
+      for (let guard = 0; guard < 50; guard++) {
+        dev1.container.flush()
+        dev2.container.flush()
+        if (pendingNetwork.length === 0) break
+        const entry = pendingNetwork.shift()!
+        deliverOne(entry, true)
+      }
+
+      for (const marker of markers) {
+        expect(
+          countOccurrences(serverText, marker),
+          `round ${round} server marker ${marker} in ${serverText}`
+        ).to.equal(1)
+        expect(
+          countOccurrences(dev1.container.getSnapshot() ?? '', marker),
+          `round ${round} dev1 marker ${marker}`
+        ).to.equal(1)
+        expect(
+          countOccurrences(dev2.container.getSnapshot() ?? '', marker),
+          `round ${round} dev2 marker ${marker}`
+        ).to.equal(1)
+      }
+      expect(dev1.container.getSnapshot(), `round ${round} dev1`).to.equal(
+        serverText
+      )
+      expect(dev2.container.getSnapshot(), `round ${round} dev2`).to.equal(
+        serverText
+      )
+      expect(
+        dev1.container.hasBufferedOps(),
+        `round ${round} dev1 buffered`
+      ).to.equal(false)
+      expect(
+        dev2.container.hasBufferedOps(),
+        `round ${round} dev2 buffered`
+      ).to.equal(false)
+      expect(
+        window.sessionStorage.getItem(KEY),
+        `round ${round} backup`
+      ).to.equal(null)
+
+      discard(dev1.container)
+      discard(dev2.container)
+    }
+  })
 })

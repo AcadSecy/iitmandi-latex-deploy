@@ -19,6 +19,10 @@ import {
 import { Socket } from '@/features/ide-react/connection/types/socket'
 import { secondsUntil } from '@/features/ide-react/connection/utils'
 import { useLocation } from '@/shared/hooks/use-location'
+import {
+  clearAllOfflineBackups,
+  markOfflineBackupsSignedOut,
+} from '@/infrastructure/offline-backup-storage'
 
 type ConnectionContextValue = {
   socket: Socket
@@ -96,6 +100,11 @@ export const ConnectionProvider: FC<React.PropsWithChildren> = ({
       // keep editor open when out of sync
       connectionState.error !== 'out-of-sync'
     ) {
+      if (connectionState.sessionEnded) {
+        markOfflineBackupsSignedOut()
+      } else if (connectionState.userChanged) {
+        clearAllOfflineBackups()
+      }
       const timer = window.setTimeout(() => {
         if (connectionState.sessionEnded) {
           // Without `signed_out` the login page can go on to the identity
@@ -114,6 +123,7 @@ export const ConnectionProvider: FC<React.PropsWithChildren> = ({
     connectionState.forcedDisconnectDelay,
     connectionState.error,
     connectionState.sessionEnded,
+    connectionState.userChanged,
     location,
   ])
 

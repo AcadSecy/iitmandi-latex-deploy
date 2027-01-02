@@ -13,6 +13,7 @@ import SwitchToPDFButton from '../switch-to-pdf-button'
 import importOverleafModules from '../../../../../macros/import-overleaf-module.macro'
 import { useFeatureFlag } from '@/shared/context/split-test-context'
 import useIsNetworkStalled from '@/features/ide-react/hooks/use-is-network-stalled'
+import { useProjectAccessLost } from '@/features/ide-react/hooks/use-project-access-lost'
 import DownloadFileButton from './download-file-button'
 
 type ToolbarLayoutProps = {
@@ -96,9 +97,10 @@ function Right({
   const isToolbarMigration = useFeatureFlag('writefull-toolbar-migration')
   const { features } = useProjectContext()
   const networkIsStalled = useIsNetworkStalled()
+  const accessLost = useProjectAccessLost()
   return (
     <div className="ol-toolbar-layout-right">
-      {networkIsStalled && <DownloadFileButton />}
+      {networkIsStalled && !accessLost && <DownloadFileButton />}
       {!visualPreviewEnabled && <EditorSwitch />}
       {/* trackChangesVisible controls provider/UI availability; trackChanges
           (checked inside the switcher) controls the actual feature entitlement.

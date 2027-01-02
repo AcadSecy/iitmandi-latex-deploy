@@ -2,6 +2,7 @@ import { FC } from 'react'
 import { ConnectionError } from '@/features/ide-react/connection/types/connection-state'
 import { location } from '@/shared/components/location'
 import getMeta from '@/utils/meta'
+import { hasOfflineBackupForProject } from '@/infrastructure/offline-backup-storage'
 
 const errorMessages = {
   'io-not-loaded': 'ol-translationIoNotLoaded',
@@ -67,11 +68,21 @@ export const LoadingError: FC<LoadingErrorProps> = ({
 
   const message =
     getMeta(errorMessages[errorCode]) || fallbackMessages[errorCode]
+  const hasUnsentBackup =
+    errorCode === 'project-deleted' &&
+    hasOfflineBackupForProject(getMeta('ol-project_id'))
 
   return (
     <>
       <p className="loading-screen-error text-center px-3" role="alert">
         {message}
+        {hasUnsentBackup && (
+          <>
+            {' '}
+            Changes in this tab that were still waiting to sync have not been
+            saved.
+          </>
+        )}
       </p>
       {retryableErrors.has(errorCode) && (
         <button

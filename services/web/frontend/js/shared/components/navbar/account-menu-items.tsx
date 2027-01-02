@@ -8,7 +8,7 @@ import NavDropdownLinkItem from './nav-dropdown-link-item'
 import { useDsNavStyle } from '@/features/project-list/components/use-is-ds-nav'
 import { SignOut } from '@phosphor-icons/react'
 import ThemeToggle from '@/features/project-list/components/sidebar/theme-toggle'
-import { OfflineDocBackup } from '@/features/ide-react/editor/offline-doc-backup'
+import { markOfflineBackupsSignedOut } from '@/infrastructure/offline-backup-storage'
 import { ConnectionOutageTracker } from '@/features/ide-react/editor/connection-outage-tracker'
 
 export function AccountMenuItems({
@@ -69,7 +69,7 @@ export function AccountMenuItems({
           method="POST"
           action="/logout"
           onSubmit={() => {
-            OfflineDocBackup.clearAll()
+            markOfflineBackupsSignedOut()
             ConnectionOutageTracker.clearAll()
           }}
         >

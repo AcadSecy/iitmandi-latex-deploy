@@ -40,6 +40,7 @@ import { useEditorOpenDocContext } from '@/features/ide-react/context/editor-ope
 import { useEditorPropertiesContext } from '@/features/ide-react/context/editor-properties-context'
 import { showConnectionRestoredToast } from '@/features/ide-react/components/connection-restored-toast'
 import { useDeepLinkContext } from '@/features/ide-react/context/deep-link-context'
+import { useProjectAccessLost } from '@/features/ide-react/hooks/use-project-access-lost'
 
 export interface GotoOffsetOptions {
   gotoOffset: number
@@ -160,7 +161,14 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     genericModalVisible,
     showOutOfSyncModal,
     showUnableToSyncModal,
+    revokeUnableToSyncDownload,
   } = useModalsContext()
+  const accessLost = useProjectAccessLost()
+  useEffect(() => {
+    if (accessLost) {
+      revokeUnableToSyncDownload()
+    }
+  }, [accessLost, revokeUnableToSyncDownload])
   const { id: userId } = useUserContext()
   const {
     showVisual,
@@ -698,14 +706,39 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
             // rather than declaring a failed sync mid-outage.
             return
           }
-          eventEmitter.emit('ide:unableToSyncOfflineChanges', {
-            docId: document.doc_id,
-            editorContent: editorContent || '',
-            baseContent: backupRecord.snapshot,
-            docName: document.docName,
-            reloadAfterClose: true,
-          })
-          OfflineDocBackup.remove(projectId, document.doc_id)
+          const notAuthorized = /not authorized/i.test(message)
+          if (notAuthorized) {
+            const manualRecord = OfflineDocBackup.markManual(backupRecord)
+            eventEmitter.emit('ide:unableToSyncOfflineChanges', {
+              docId: document.doc_id,
+              editorContent: editorContent || '',
+              baseContent: backupRecord.snapshot,
+              docName: document.docName,
+              reason: 'read-only',
+              reloadAfterClose: true,
+              onResolved: () => {
+                const stored = OfflineDocBackup.read(
+                  manualRecord.projectId,
+                  manualRecord.docId
+                )
+                if (JSON.stringify(stored) === JSON.stringify(manualRecord)) {
+                  OfflineDocBackup.remove(
+                    manualRecord.projectId,
+                    manualRecord.docId
+                  )
+                }
+              },
+            })
+          } else {
+            eventEmitter.emit('ide:unableToSyncOfflineChanges', {
+              docId: document.doc_id,
+              editorContent: editorContent || '',
+              baseContent: backupRecord.snapshot,
+              docName: document.docName,
+              reloadAfterClose: true,
+            })
+            OfflineDocBackup.remove(projectId, document.doc_id)
+          }
         } else {
           showOutOfSyncModal(editorContent || '')
         }
@@ -748,6 +781,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
           editorContent,
           baseContent,
           docName,
+          reason,
           reloadAfterClose,
           onResolved,
         },
@@ -763,6 +797,8 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
         targetContent: editorContent,
         docName: resolvedDocName,
         rootFolderId: fileTreeDataRef.current?._id,
+        reason,
+        allowDownload: !accessLost,
         reloadAfterClose,
         onResolved,
       })
@@ -773,7 +809,7 @@ export const EditorManagerProvider: FC<React.PropsWithChildren> = ({
     return () => {
       eventEmitter.off('ide:unableToSyncOfflineChanges', handleUnableToSync)
     }
-  }, [eventEmitter, showUnableToSyncModal])
+  }, [eventEmitter, showUnableToSyncModal, accessLost])
 
   useEffect(() => {
     const handleOfflineChangesSynced = () => {

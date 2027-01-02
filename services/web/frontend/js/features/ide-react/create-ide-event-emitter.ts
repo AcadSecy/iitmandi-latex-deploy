@@ -28,6 +28,7 @@ export type IdeEvents = {
       editorContent: string
       baseContent: string
       docName: string
+      reason?: 'conflict' | 'read-only'
       reloadAfterClose?: boolean
       onResolved?: () => void
     },

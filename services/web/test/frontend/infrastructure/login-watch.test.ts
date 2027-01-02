@@ -5,17 +5,21 @@ import { watchLogin } from '@/infrastructure/login-watch'
 import { location } from '@/shared/components/location'
 
 describe('a page that is open while the person logs out elsewhere', function () {
-  let channel: EventTarget
+  let channel: EventTarget & { postMessage: sinon.SinonStub }
 
   beforeEach(function () {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
     window.metaAttributesCache.set('ol-user_id', 'user-1')
     sinon.stub(location, 'replace')
     sinon.stub(location, 'reload')
-    channel = new EventTarget()
-    watchLogin(channel as BroadcastChannel)
+    channel = Object.assign(new EventTarget(), { postMessage: sinon.stub() })
+    watchLogin(channel as unknown as BroadcastChannel)
   })
 
   afterEach(function () {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
     sinon.restore()
     fetchMock.removeRoutes().clearHistory()
   })
@@ -68,5 +72,91 @@ describe('a page that is open while the person logs out elsewhere', function () 
     expect(unhandled).to.have.length(0)
     expect(location.replace).not.to.have.been.called
     expect(location.reload).not.to.have.been.called
+  })
+
+  it('clears offline backups and marks signed out on 401', async function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-1.proj-1.doc-1',
+      JSON.stringify('secret')
+    )
+    fetchMock.get('/user/personal_info', 401)
+    await message()
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-1.proj-1.doc-1')
+    ).to.equal(null)
+    expect(window.localStorage.getItem('doc.offline-backup-signout')).to.be.a(
+      'string'
+    )
+  })
+
+  it('clears offline backups before reloading when another account signed in', async function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-1.proj-1.doc-1',
+      JSON.stringify('secret')
+    )
+    fetchMock.get('/user/personal_info', { id: 'user-2' })
+    await message()
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-1.proj-1.doc-1')
+    ).to.equal(null)
+    expect(window.localStorage.getItem('doc.offline-backup-signout')).to.equal(
+      null
+    )
+  })
+
+  it('sweeps another account’s offline backup when a new user loads the page', function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-old.proj-1.doc-1',
+      JSON.stringify('old secret')
+    )
+    window.metaAttributesCache.set('ol-user_id', 'user-new')
+    watchLogin(channel as unknown as BroadcastChannel)
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-old.proj-1.doc-1')
+    ).to.equal(null)
+  })
+
+  it('clears backups and marks signed out when /login loads signed out', function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-1.proj-1.doc-1',
+      JSON.stringify('secret')
+    )
+    window.metaAttributesCache.set('ol-user_id', undefined)
+    const originalPath = window.location.pathname
+    window.history.replaceState({}, '', '/login')
+    try {
+      watchLogin(channel as unknown as BroadcastChannel)
+    } finally {
+      window.history.replaceState({}, '', originalPath)
+    }
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-1.proj-1.doc-1')
+    ).to.equal(null)
+    expect(window.localStorage.getItem('doc.offline-backup-signout')).to.be.a(
+      'string'
+    )
+    expect(channel.postMessage).to.have.been.calledOnceWith('login page')
+  })
+
+  it('clears backups and marks signed out when a logout form is submitted', function () {
+    window.sessionStorage.setItem(
+      'doc.offline-backup.user-1.proj-1.doc-1',
+      JSON.stringify('secret')
+    )
+    const form = document.createElement('form')
+    form.setAttribute('action', '/logout')
+    form.addEventListener('submit', event => event.preventDefault())
+    document.body.appendChild(form)
+    try {
+      form.dispatchEvent(new window.Event('submit', { cancelable: true }))
+    } finally {
+      form.remove()
+    }
+    expect(
+      window.sessionStorage.getItem('doc.offline-backup.user-1.proj-1.doc-1')
+    ).to.equal(null)
+    expect(window.localStorage.getItem('doc.offline-backup-signout')).to.be.a(
+      'string'
+    )
   })
 })

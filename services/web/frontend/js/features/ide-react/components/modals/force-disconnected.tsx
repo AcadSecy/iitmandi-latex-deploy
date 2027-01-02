@@ -79,6 +79,32 @@ function ForceDisconnected() {
     )
   }
 
+  if (connectionState.error === 'project-deleted') {
+    return (
+      <OLModal
+        show
+        onHide={() => {}}
+        className="lock-editor-modal"
+        backdrop={false}
+        keyboard={false}
+        themed={themed}
+      >
+        <OLModalHeader closeButton={false}>
+          <OLModalTitle>{t('project_not_found_or_deleted')}</OLModalTitle>
+        </OLModalHeader>
+        <OLModalBody>{t('editor_project_deleted_detail')}</OLModalBody>
+        <OLModalFooter>
+          <OLButton
+            variant="primary"
+            onClick={() => location.assign('/project')}
+          >
+            {t('back_to_your_projects')}
+          </OLButton>
+        </OLModalFooter>
+      </OLModal>
+    )
+  }
+
   return (
     <OLModal
       show
