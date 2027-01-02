@@ -1,0 +1,64 @@
+%% Weekly progress report. For a new week:
+%%   1. copy the newest file in the folder "weeks" and give it the next number,
+%%   2. move its "planned" list into the part "From last week",
+%%   3. add a line \input{weeks/week-04} ABOVE the others below.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=22mm,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+%% ---------------------------------------------------------------- details
+\newcommand{\projecttitle}{Title of the Project}
+\newcommand{\studentname}{Your Name}
+\newcommand{\rollnumber}{B25001}
+\newcommand{\supervisorname}{Dr.\ Supervisor Name}
+
+%% ---------------------------------------------------------------- layout
+\definecolor{iitmnavy}{HTML}{00237D}
+\definecolor{okgreen}{HTML}{1B6E4B}
+\definecolor{waitorange}{HTML}{B45309}
+\definecolor{stopred}{HTML}{B42318}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\projecttitle}
+\fancyhead[R]{\small\studentname\ (\rollnumber)}
+\fancyfoot[C]{\small\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist[itemize]{leftmargin=1.3em,itemsep=2pt,topsep=2pt}
+
+%% \week{number}{dates} begins a new page for a week
+\newcommand{\week}[2]{%
+  \clearpage
+  \phantomsection\pdfbookmark[1]{Week #1}{week#1}%
+  {\LARGE\bfseries\color{iitmnavy}Week #1\hfill\normalsize\mdseries
+    \color{black}#2\par}
+  \vspace{-4pt}{\color{iitmnavy}\rule{\textwidth}{0.8pt}\par}
+  {\small For the meeting with \supervisorname\par}\medskip}
+%% What became of a point: \done, \partly, \notdone
+\newcommand{\state}[2]{\textcolor{#1}{\bfseries\small #2}}
+\newcommand{\done}{\state{okgreen}{Done}}
+\newcommand{\partly}{\state{waitorange}{Partly}}
+\newcommand{\notdone}{\state{stopred}{Not done}}
+%% A coloured part of the page: \begin{weekpart}{colour}{heading}
+\newtcolorbox{weekpart}[2]{enhanced,breakable,sharp corners,boxrule=0pt,
+  leftrule=3pt,colframe=#1,colback=#1!4,colbacktitle=#1!4,coltitle=#1,
+  fonttitle=\bfseries,title={#2},left=8pt,right=8pt,top=3pt,bottom=5pt,toptitle=4pt,
+  before skip=9pt,after skip=9pt}
+
+\begin{document}
+
+% The newest week first
+\input{weeks/week-03}
+\input{weeks/week-02}
+
+\end{document}

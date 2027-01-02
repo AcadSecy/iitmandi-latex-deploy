@@ -185,6 +185,21 @@ describe('useInsertTool', function () {
     tile.remove()
   })
 
+  it('keeps typing after an insertion in its own undo step', function () {
+    setup()
+    show()
+    insert('BLOCK', { packages: [{ name: 'qrcode' }] })
+    const inserted = view.state.doc.toString()
+    view.dispatch({
+      changes: { from: view.state.selection.main.head, insert: 'x' },
+      userEvent: 'input.type',
+    })
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(inserted)
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(MAIN)
+  })
+
   it('keeps blocks out of comments and verbatim when requested, and a figure out of a figure', function () {
     const doc =
       '\\documentclass{article}\n\\begin{document}\n% before after\n\\begin{figure}\n\\includegraphics{a}\n\\end{figure}\n\\begin{verbatim}\ncode\n\\end{verbatim}\n\\end{document}\n'
@@ -225,6 +240,38 @@ describe('useInsertTool', function () {
     })
     insert('BLOCK')
     expect(view.state.doc.toString()).to.include('Hello\nBLOCK\n')
+  })
+
+  it('keeps an insertion outside a listing even when figures are allowed', function () {
+    const doc = MAIN.replace(
+      'Hello',
+      '\\begin{lstlisting}\nHello\n\\end{lstlisting}'
+    )
+    setup({ doc, cursor: doc.indexOf('Hello') + 2 })
+    show()
+    insert('BLOCK')
+    expect(view.state.doc.toString()).to.include(
+      '\\begin{lstlisting}\nHello\n\\end{lstlisting}\nBLOCK\n'
+    )
+    undo(view)
+    expect(view.state.doc.toString()).to.equal(doc)
+  })
+
+  it('moves out of math if the cursor ends up inside math while the dialog is open', function () {
+    setup()
+    show()
+    const start = view.state.doc.toString().indexOf('Hello')
+    view.dispatch({
+      changes: [
+        { from: start, to: start, insert: '$' },
+        { from: start + 5, to: start + 5, insert: '$' },
+      ],
+      selection: { anchor: start + 3 },
+      userEvent: 'other',
+    })
+    ensureSyntaxTree(view.state, view.state.doc.length, 1000)
+    insert('BLOCK')
+    expect(view.state.doc.toString()).to.include('$Hello$\nBLOCK\n')
   })
 
   it('is there only while it can change an open .tex file', function () {

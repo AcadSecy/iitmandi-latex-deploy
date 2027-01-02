@@ -1,0 +1,608 @@
+.excel-table-dialog {
+  --bs-modal-width: min(1240px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  &.excel-table-start {
+    --bs-modal-width: min(640px, calc(100vw - 48px));
+  }
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body,
+    .modal-footer {
+      padding: var(--spacing-05) !important;
+    }
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .form-control,
+  .form-control:focus {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+  }
+}
+
+.excel-table-quiet {
+  color: var(--content-secondary-themed);
+}
+
+.excel-table-problem {
+  color: var(--content-danger-themed);
+  overflow-wrap: anywhere;
+}
+
+// ---- before a file is chosen ----
+
+.excel-table-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-05);
+  padding: var(--spacing-09) var(--spacing-06);
+  border: 2px dashed var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  color: var(--content-primary-themed);
+  text-align: center;
+
+  > svg {
+    color: var(--green-50);
+  }
+
+  .form-select {
+    max-width: 22rem;
+  }
+
+  > div:empty {
+    display: none;
+  }
+}
+
+.excel-table-drop-title {
+  font-size: var(--font-size-04);
+  font-weight: 600;
+  line-height: var(--line-height-03);
+}
+
+.excel-table-private {
+  font-size: var(--font-size-02);
+}
+
+.excel-table-drop-over {
+  outline: 2px dashed var(--bg-accent-01);
+  outline-offset: 4px;
+
+  &.excel-table-drop {
+    border-color: var(--bg-accent-01);
+    background-color: var(--bg-secondary-themed);
+    outline: none;
+  }
+}
+
+// ---- the two halves ----
+
+.excel-table {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--spacing-07);
+  align-items: start;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  .form-label {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+  }
+
+  .form-group,
+  .mb-3 {
+    margin-bottom: var(--spacing-04) !important;
+  }
+
+  summary {
+    min-height: 32px;
+    padding: var(--spacing-02) 0;
+    cursor: pointer;
+  }
+
+  pre {
+    max-height: 15rem;
+    margin: 0;
+    padding: var(--spacing-04);
+    overflow: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+  }
+
+  @media (width <= 991px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  &:not(.excel-table-drop-over) {
+    outline: none;
+  }
+}
+
+.excel-table-input,
+.excel-table-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+  min-width: 0;
+
+  > div:empty {
+    display: none;
+  }
+}
+
+// on a phone the table stands between the cells and the settings
+@media (width <= 991px) {
+  .excel-table {
+    gap: var(--spacing-05);
+  }
+
+  .excel-table-input {
+    display: contents;
+
+    > * {
+      min-width: 0;
+    }
+  }
+
+  .excel-table-output {
+    order: 1;
+  }
+
+  .excel-table-fields,
+  .excel-table-checks {
+    order: 2;
+  }
+}
+
+// the table stays in sight while the settings beside it scroll
+.excel-table-output {
+  @media (width >= 992px) {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.excel-table-source {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-03);
+
+  > svg {
+    flex: none;
+    color: var(--green-50);
+  }
+
+  b {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.excel-table-tabs {
+  display: flex;
+  gap: var(--spacing-02);
+  overflow-x: auto;
+  padding: 2px;
+
+  label {
+    flex: none;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  span {
+    display: flex;
+    align-items: center;
+    max-width: 14rem;
+    min-height: 32px;
+    padding: 0 var(--spacing-05);
+    overflow: hidden;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    white-space: nowrap;
+  }
+
+  label:hover span {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  input:checked + span {
+    border-color: var(--bg-accent-01);
+    box-shadow: inset 0 0 0 1px var(--bg-accent-01);
+    font-weight: 600;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--border-active-themed);
+  }
+}
+
+.excel-table-nothing {
+  padding: var(--spacing-08) var(--spacing-05);
+  text-align: center;
+}
+
+// ---- the cells of the file ----
+
+.excel-table-grid {
+  position: relative;
+  max-height: 20rem;
+  overflow: auto;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  cursor: cell;
+  user-select: none;
+  overscroll-behavior: contain;
+
+  &:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 1px;
+  }
+}
+
+.excel-table-sheet {
+  position: relative;
+}
+
+.excel-table-letters {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  height: 32px;
+
+  span {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-right: 1px solid var(--border-divider-themed);
+    border-bottom: 1px solid var(--border-divider-themed);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-secondary-themed);
+  }
+}
+
+.excel-table-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.excel-table-row {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 0;
+}
+
+.excel-table-number {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-right: 1px solid var(--border-divider-themed);
+  border-bottom: 1px solid var(--border-divider-themed);
+  background-color: var(--bg-secondary-themed);
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+}
+
+.excel-table-letters .excel-table-lit,
+.excel-table-lit {
+  background-color: var(--bg-tertiary-themed);
+  color: var(--content-primary-themed);
+  font-weight: 600;
+}
+
+.excel-table-cell {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--spacing-03);
+  border-right: 1px solid var(--border-divider-themed);
+  border-bottom: 1px solid var(--border-divider-themed);
+  background-color: var(--bg-primary-themed);
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.excel-table-merged {
+  z-index: 1;
+}
+
+.excel-table-in {
+  background-color: color-mix(
+    in srgb,
+    var(--bg-accent-01) 14%,
+    var(--bg-primary-themed)
+  );
+}
+
+.excel-table-bold {
+  font-weight: 700;
+}
+
+.excel-table-italic {
+  font-style: italic;
+}
+
+.excel-table-frame {
+  position: absolute;
+  z-index: 2;
+  border: 2px solid var(--bg-accent-01);
+  pointer-events: none;
+
+  // a small dot with room for a finger around it
+  span {
+    position: absolute;
+    width: 34px;
+    height: 34px;
+    cursor: nwse-resize;
+    pointer-events: auto;
+    touch-action: none;
+
+    &::after {
+      position: absolute;
+      inset: 12px;
+      border: 2px solid var(--bg-primary-themed);
+      border-radius: 50%;
+      background-color: var(--bg-accent-01);
+      content: '';
+    }
+  }
+
+  [data-corner='start'] {
+    top: -18px;
+    left: -18px;
+    display: none;
+  }
+
+  [data-corner='end'] {
+    right: -18px;
+    bottom: -18px;
+  }
+
+  @media (pointer: coarse) {
+    span::after {
+      inset: 8px;
+    }
+
+    [data-corner='start'] {
+      display: block;
+    }
+  }
+
+  @media (pointer: fine) {
+    // the cells beside the dot stay easy to reach
+    span {
+      width: 16px;
+      height: 16px;
+
+      &::after {
+        inset: 2px;
+      }
+    }
+
+    [data-corner='end'] {
+      right: -9px;
+      bottom: -9px;
+    }
+  }
+}
+
+.excel-table-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-02) var(--spacing-05);
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    margin: 0;
+  }
+
+  .form-control {
+    width: 8.5rem;
+    min-height: 32px;
+    padding-block: var(--spacing-01);
+
+    &[aria-invalid='true'] {
+      border-color: var(--border-danger-themed);
+    }
+  }
+
+  .btn {
+    min-height: 32px;
+    padding-inline: 0;
+  }
+}
+
+// ---- choices ----
+
+.excel-table-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--spacing-05);
+  margin-top: var(--spacing-03);
+}
+
+.excel-table-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-06);
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    min-height: 32px;
+    margin: 0;
+    cursor: pointer;
+  }
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--bg-accent-01);
+  }
+}
+
+// ---- the table, on paper in both themes ----
+
+.excel-table-paper {
+  display: flex;
+  justify-content: center;
+  max-height: 26rem;
+  min-height: 12rem;
+  padding: var(--spacing-05);
+  overflow: auto;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--white);
+  color: var(--neutral-90);
+
+  .excel-table-nothing {
+    align-self: center;
+    color: var(--neutral-70);
+  }
+}
+
+.excel-table-preview {
+  max-width: 100%;
+  margin: auto;
+  font-family: 'Latin Modern Roman', 'CMU Serif', 'Times New Roman', serif;
+}
+
+.excel-table-caption {
+  margin-bottom: var(--spacing-03) !important;
+  font-size: 15px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.excel-table-printed {
+  overflow-x: auto;
+
+  table {
+    margin: 0 auto;
+    border-collapse: collapse;
+    color: inherit;
+    line-height: 1.3;
+  }
+
+  th,
+  td {
+    padding: 1px 8px;
+    font-weight: 400;
+    white-space: nowrap;
+    vertical-align: top;
+
+    &[rowspan]:not([rowspan='1']) {
+      vertical-align: middle;
+    }
+  }
+
+  // empty rows keep their height
+  td:empty::after {
+    content: '\00a0';
+  }
+
+  .excel-table-bold {
+    font-weight: 700;
+  }
+
+  .excel-table-booktabs {
+    border-top: 1.6px solid currentcolor;
+    border-bottom: 1.6px solid currentcolor;
+
+    tr:first-child > * {
+      padding-top: 4px;
+    }
+
+    tr:last-child > * {
+      padding-bottom: 4px;
+    }
+
+    .excel-table-last-head {
+      border-bottom: 1px solid currentcolor;
+
+      > * {
+        padding-bottom: 4px;
+      }
+
+      + tr > * {
+        padding-top: 4px;
+      }
+    }
+
+    .excel-table-over {
+      border-bottom: 0.8px solid currentcolor;
+    }
+  }
+
+  .excel-table-all {
+    th,
+    td {
+      border: 1px solid currentcolor;
+    }
+  }
+}
+
+.excel-table-more {
+  margin-top: var(--spacing-04) !important;
+  color: var(--neutral-70);
+  text-align: center;
+}
+
+.excel-table-note {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--content-warning-themed);
+  overflow-wrap: anywhere;
+
+  + .excel-table-note {
+    margin-top: var(--spacing-04) !important;
+  }
+
+  .btn-link {
+    padding: 0;
+    vertical-align: baseline;
+  }
+}
+
+.excel-table-needs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+}

@@ -12,11 +12,21 @@ LaTeX templates for the IIT Mandi template gallery, and the script that publishe
 | `poster` | IIT Mandi Research Poster | poster | A0 portrait (tikzposter) |
 | `formal-letter` | IIT Mandi Formal Letter | formal-letter | A personal letter, not the official letterhead |
 | `cv` | IIT Mandi Resume | cv | One page, for placements and internships |
+| `internship-report` | Internship Report | report | Place for the company's certificate, weekly diary, learning outcomes |
+| `lecture-notes` | Lecture Notes | homework | Dated lectures, boxes for definitions and theorems, index |
+| `research-proposal` | Research Proposal | report | Synopsis, objectives, method, timeline, budget |
+| `statement-of-purpose` | Statement of Purpose | cv | Questions for each paragraph and a length guide in comments |
+| `weekly-progress` | Weekly Progress Report | report | One file for each week, the newest first |
+| `journal-paper` | Journal Paper | academic-journal | One text with main files for a plain article, IEEE, Elsevier and ACM |
 
 Each folder is one template. Its `template.json` gives the gallery name, category, description, license (`lppl_1.3c`, `cc_by_4.0` or `other`), main file and compiler, and lists the files it uses from `templates/shared`:
 
 - `iitmandi-logo.jpg`: the Institute logo, from the official logo page (<https://www.iitmandi.ac.in/institute/iitmandilogo>), resized to 1600 px.
 - `iitmandi-thesis.cls`: the class for the thesis and the project report. Page geometry, fonts and spacing are set in one place at the top.
+
+The templates with a neutral name are suggested layouts of our own. No School, committee or office of the Institute has approved them, and the descriptions of the internship report and the research proposal say so. Name a template "IIT Mandi ..." only if it follows a document of the Institute (see "Where the format comes from").
+
+The journal paper has four main files that print the same `body.tex`: `main.tex`, `ieee.tex`, `elsevier.tex` and `acm.tex`. CI compiles only `main.tex`, so compile the other three yourself after a change. Springer Nature's class `sn-jnl` is not in TeX Live; the comments in `main.tex` say how to add it.
 
 These files live in the image under `/overleaf/services/web/modules/iitmandi-templates`, so the publish script can reach them.
 

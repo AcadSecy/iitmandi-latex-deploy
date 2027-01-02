@@ -1,0 +1,559 @@
+.picture-editor-dialog {
+  @media (width >= 768px) {
+    max-width: min(1240px, 96vw);
+  }
+}
+
+#picture-editor-modal .modal-content > .focus-trap-container {
+  display: contents;
+}
+
+.picture-editor {
+  color: var(--content-primary-themed);
+
+  &:focus {
+    outline: none;
+  }
+
+  .form-control {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+  }
+
+  button:focus-visible,
+  svg:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 1px;
+  }
+}
+
+.picture-editor-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-05);
+  min-height: 220px;
+  text-align: center;
+
+  p {
+    max-width: 32rem;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+// ---- choosing a picture
+
+.picture-editor-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--spacing-04);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-03);
+    width: 100%;
+    height: 100%;
+    padding: var(--spacing-03);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-medium);
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+
+    &:hover {
+      border-color: var(--bg-accent-01);
+      background-color: var(--bg-secondary-themed);
+    }
+  }
+
+  img,
+  svg {
+    width: 100%;
+    height: 110px;
+    object-fit: contain;
+  }
+
+  span {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    line-height: var(--line-height-02);
+  }
+}
+
+// ---- the picture, and what is done to it
+
+.picture-editor-workshop {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 288px;
+  gap: var(--spacing-04) var(--spacing-06);
+  height: clamp(360px, calc(100vh - 260px), 680px);
+
+  @media (max-width: 767.98px) {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+}
+
+.picture-editor-bar {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 2px;
+}
+
+.picture-editor-modes {
+  display: flex;
+  flex: 1;
+  gap: var(--spacing-02);
+  min-width: 0;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    min-height: 38px;
+    padding: 0 var(--spacing-05);
+    border: 1px solid transparent;
+    border-radius: var(--border-radius-base);
+    background: none;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    white-space: nowrap;
+
+    &:hover {
+      background-color: var(--bg-secondary-themed);
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--bg-accent-01);
+      background-color: color-mix(
+        in srgb,
+        var(--bg-accent-01) 14%,
+        transparent
+      );
+      font-weight: 600;
+    }
+
+    @media (max-width: 767.98px) {
+      flex: 1;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      min-height: 50px;
+      padding: 2px;
+      font-size: var(--font-size-01);
+    }
+  }
+}
+
+.picture-editor-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background: none;
+  color: var(--content-primary-themed);
+
+  &:hover:not(:disabled) {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  &:disabled {
+    color: var(--content-disabled-themed);
+  }
+}
+
+.picture-editor-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+
+  // the handles at the edges are not cut off
+  padding: 10px;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  background-color: var(--bg-secondary-themed);
+
+  @media (max-width: 767.98px) {
+    flex: none;
+    height: min(46vh, 380px);
+  }
+}
+
+.picture-editor-stage {
+  position: relative;
+  flex: none;
+
+  canvas,
+  svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  canvas {
+    box-shadow: 0 1px 6px rgb(0 0 0 / 25%);
+  }
+
+  svg {
+    overflow: visible;
+    touch-action: none;
+    user-select: none;
+
+    &[data-mode='crop'],
+    &[data-mode='draw'] {
+      cursor: crosshair;
+    }
+
+    // the page can be scrolled over it
+    &[data-mode='light'],
+    &[data-mode='size'] {
+      touch-action: auto;
+    }
+  }
+}
+
+.picture-editor-cut {
+  fill: rgb(0 0 0 / 55%);
+}
+
+.picture-editor-frame,
+.picture-editor-thirds {
+  fill: none;
+  stroke: rgb(255 255 255 / 95%);
+  stroke-width: 1.5;
+}
+
+.picture-editor-frame {
+  fill: transparent;
+  cursor: move;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 60%));
+}
+
+.picture-editor-thirds {
+  stroke: rgb(255 255 255 / 40%);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.picture-editor-handle {
+  fill: var(--bg-light-primary);
+  stroke: var(--bg-accent-01);
+  stroke-width: 2;
+  cursor: grab;
+}
+
+.picture-editor-selected {
+  fill: none;
+  stroke: var(--bg-accent-01);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+
+.picture-editor-panel {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--spacing-05);
+  min-width: 0;
+  padding: 2px;
+  overflow-y: auto;
+
+  > .btn {
+    align-self: flex-start;
+  }
+
+  > .btn-link {
+    min-height: 32px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .form-group {
+    margin: 0;
+  }
+}
+
+.picture-editor-title,
+.picture-editor-slider label,
+.picture-editor-sizes legend {
+  margin: 0 0 var(--spacing-02);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+  font-weight: 600;
+}
+
+.picture-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-03);
+
+  .btn {
+    min-height: 34px;
+  }
+}
+
+.picture-editor-chip {
+  min-width: 46px;
+  min-height: 34px;
+  padding: 0 var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-full);
+  background: none;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+
+  &:hover {
+    background-color: var(--bg-secondary-themed);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--bg-accent-01);
+    background-color: color-mix(in srgb, var(--bg-accent-01) 14%, transparent);
+    font-weight: 600;
+  }
+}
+
+.picture-editor-slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+
+  output {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 32px;
+    margin: 0;
+    accent-color: var(--bg-accent-01);
+  }
+}
+
+.picture-editor-page {
+  padding: var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  background-color: var(--bg-secondary-themed);
+
+  p {
+    margin: var(--spacing-02) 0 0;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    line-height: var(--line-height-02);
+  }
+}
+
+.picture-editor-tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-02);
+
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 2px;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background: none;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+
+    &:hover {
+      background-color: var(--bg-secondary-themed);
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--bg-accent-01);
+      background-color: color-mix(
+        in srgb,
+        var(--bg-accent-01) 14%,
+        transparent
+      );
+    }
+  }
+}
+
+.picture-editor-hint {
+  margin: 0;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+}
+
+.picture-editor-colour {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+
+  &[aria-pressed='true'] {
+    border-color: var(--bg-accent-01);
+  }
+
+  span {
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border-primary-themed);
+    border-radius: 50%;
+  }
+}
+
+.picture-editor-marks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    width: 100%;
+    min-height: 32px;
+    padding: 0 var(--spacing-03);
+    border: 0;
+    border-radius: var(--border-radius-base);
+    background: none;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    text-align: left;
+
+    &:hover {
+      background-color: var(--bg-secondary-themed);
+    }
+
+    &[aria-pressed='true'] {
+      background-color: color-mix(
+        in srgb,
+        var(--bg-accent-01) 14%,
+        transparent
+      );
+    }
+  }
+
+  svg {
+    flex: none;
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.picture-editor-sizes {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-04);
+    min-height: 34px;
+    font-size: var(--font-size-02);
+  }
+
+  input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--bg-accent-01);
+  }
+
+  small {
+    margin-left: var(--spacing-03);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    white-space: nowrap;
+  }
+}
+
+.picture-editor-sizes-now {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: var(--spacing-02) var(--spacing-07);
+  margin: 0;
+  font-size: var(--font-size-02);
+
+  div {
+    display: flex;
+    gap: var(--spacing-03);
+  }
+
+  dt {
+    color: var(--content-secondary-themed);
+    font-weight: 400;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+
+    &[data-old] {
+      opacity: 0.5;
+    }
+  }
+}
+
+.picture-editor-footer {
+  color: var(--content-primary-themed);
+}
+
+// the cross above does the same, and the picture needs the room
+.picture-editor-cancel {
+  @media (max-width: 575.98px) {
+    display: none;
+  }
+}
+
+.picture-editor-notes {
+  flex: 1 1 320px;
+  margin-right: auto;
+
+  p {
+    margin: 0;
+    padding-left: 26px;
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-01);
+    line-height: var(--line-height-01);
+    overflow-wrap: anywhere;
+  }
+}

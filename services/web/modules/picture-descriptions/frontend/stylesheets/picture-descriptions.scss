@@ -1,0 +1,232 @@
+.picture-desc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-03) var(--spacing-06);
+
+  > div:first-child {
+    flex: 1 1 18rem;
+  }
+
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--spacing-04);
+  }
+
+  strong {
+    font-size: var(--font-size-05);
+    font-weight: 600;
+    line-height: var(--line-height-05);
+  }
+
+  p > span {
+    color: var(--content-secondary-themed);
+  }
+
+  svg {
+    align-self: center;
+    color: var(--content-positive-themed);
+  }
+}
+
+.picture-desc-bar {
+  overflow: hidden;
+  height: 6px;
+  margin-top: var(--spacing-02);
+  border-radius: var(--border-radius-full);
+  background: var(--bg-tertiary-themed);
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--content-positive-themed);
+    transition: width 0.3s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    span {
+      transition: none;
+    }
+  }
+}
+
+.picture-desc-help {
+  padding: var(--spacing-02) var(--spacing-05);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  background: var(--bg-secondary-themed);
+
+  &[open] {
+    padding-bottom: var(--spacing-04);
+  }
+
+  dl {
+    display: grid;
+    margin: var(--spacing-03) 0;
+    gap: var(--spacing-02) var(--spacing-05);
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.picture-desc-card {
+  display: grid;
+  align-items: start;
+  padding: var(--spacing-05) 0;
+  gap: var(--spacing-05);
+  grid-template-columns: 11rem minmax(0, 1fr);
+
+  & + & {
+    border-top: 1px solid var(--border-divider-themed);
+  }
+
+  &:first-child {
+    padding-top: 0;
+  }
+
+  textarea {
+    min-height: 3.75rem;
+    resize: vertical;
+  }
+
+  blockquote {
+    margin: 0;
+    padding-left: var(--spacing-04);
+    border-left: 3px solid var(--border-divider-themed);
+    font-size: inherit;
+  }
+}
+
+.picture-desc-picture {
+  display: grid;
+  overflow: hidden;
+  height: 8.5rem;
+  padding: var(--spacing-02);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+
+  // pictures are made for white paper, in the dark theme too
+  background: var(--white);
+  place-items: center;
+
+  img,
+  canvas {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    max-height: 7.5rem;
+  }
+
+  &:has(.picture-desc-tile) {
+    background: var(--bg-secondary-themed);
+  }
+}
+
+.picture-desc-tile {
+  display: grid;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  gap: var(--spacing-02);
+  justify-items: center;
+  text-align: center;
+}
+
+.picture-desc-about {
+  display: grid;
+  gap: var(--spacing-02);
+}
+
+.picture-desc-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--spacing-04);
+
+  h3 {
+    overflow-wrap: anywhere;
+  }
+
+  .project-reader-place {
+    margin-left: auto;
+  }
+}
+
+.picture-desc-done {
+  display: inline-flex;
+  align-items: center;
+  color: var(--content-positive-themed);
+  font-size: var(--font-size-01);
+  gap: var(--spacing-01);
+}
+
+.picture-desc-caption,
+.picture-desc-words {
+  overflow-wrap: anywhere;
+}
+
+.picture-desc-words {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+}
+
+.picture-desc-advice {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+
+  li {
+    display: flex;
+    gap: var(--spacing-02);
+
+    &[data-stop] {
+      color: var(--content-danger-themed);
+    }
+  }
+
+  svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--content-warning-themed);
+  }
+}
+
+.picture-desc-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-03);
+}
+
+.picture-desc-pdf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: var(--spacing-04) var(--spacing-05);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-large);
+  gap: var(--spacing-03) var(--spacing-05);
+
+  p {
+    flex: 1 1 18rem;
+  }
+}
+
+@media (width <= 575px) {
+  .picture-desc-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .picture-desc-help dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

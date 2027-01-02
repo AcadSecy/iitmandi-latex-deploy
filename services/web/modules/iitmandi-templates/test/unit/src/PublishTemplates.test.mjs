@@ -64,13 +64,25 @@ function fakeServices({ status = 'success', conflict = false } = {}) {
   }
 }
 
+// Layouts of our own, which no office of the Institute has approved
+const NEUTRAL_NAMES = [
+  'Internship Report',
+  'Journal Paper',
+  'Lecture Notes',
+  'Research Proposal',
+  'Statement of Purpose',
+  'Weekly Progress Report',
+]
+
 describe('IIT Mandi templates', function () {
   it('has valid metadata and files for every template', function () {
     const ids = listTemplateIds()
     expect(ids).toContain('thesis')
     for (const id of ids) {
       const { metadata } = readTemplate(id)
-      expect(metadata.name).toMatch(/^IIT Mandi /)
+      if (!NEUTRAL_NAMES.includes(metadata.name)) {
+        expect(metadata.name).toMatch(/^IIT Mandi /)
+      }
       expect(metadata.description.length).toBeLessThan(1000)
     }
   })
@@ -191,6 +203,40 @@ describe('IIT Mandi templates', function () {
         expect(main, color).not.toContain(`\\color{${color}}`)
       }
       expect(theme).toContain('\\insertframesubtitle')
+    })
+
+    it('says of the new reports that they are no official format', function () {
+      for (const id of ['internship-report', 'research-proposal']) {
+        expect(readTemplate(id).metadata.description).toContain(
+          'not an officially approved format'
+        )
+        expect(read(id, 'main.tex')).toContain('not an officially approved')
+      }
+    })
+
+    it('keeps the layout out of the text that all the journal files print', function () {
+      const body = stripComments(read('journal-paper', 'body.tex'))
+      expect(body).not.toMatch(/\\(?:usepackage|documentclass|maketitle)/)
+      for (const file of ['main', 'ieee', 'elsevier', 'acm']) {
+        const main = stripComments(read('journal-paper', `${file}.tex`))
+        expect(main).toContain('\\input{body}')
+        expect(main).toContain('\\input{abstract}')
+      }
+    })
+
+    it('puts the newest week first in the weekly report', function () {
+      const main = stripComments(read('weekly-progress', 'main.tex'))
+      const weeks = [...main.matchAll(/\\input\{weeks\/week-(\d+)\}/g)].map(
+        match => Number(match[1])
+      )
+      expect(weeks.length).toBeGreaterThan(1)
+      expect(weeks).toEqual([...weeks].sort((a, b) => b - a))
+      for (const week of weeks) {
+        const text = read('weekly-progress', 'weeks', `week-0${week}.tex`)
+        for (const part of ['From last week', 'Done', 'Planned', 'Blocked']) {
+          expect(text).toContain(part)
+        }
+      }
     })
 
     it('assembles every template with balanced structure and resolving local targets', function () {

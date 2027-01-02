@@ -30,6 +30,22 @@ const arrows = (map: DocumentMap, kind: string) => {
 }
 
 describe('project map: reading the document', function () {
+  it('keeps headings after a verbatim percent when an earlier group is unclosed', async function () {
+    const map = await read(
+      inBody('\\section{' + 'a'.repeat(1100) + '\n\\verb|%| \\section{Visible}')
+    )
+    expect(kinds(map, 'section').map(node => node.title)).to.deep.equal([
+      'Visible',
+    ])
+  })
+
+  it('keeps a heading after inline verbatim with a brace delimiter', async function () {
+    const map = await read(inBody('\\verb{% example{ \\section{Visible}'))
+    expect(kinds(map, 'section').map(node => node.title)).to.deep.equal([
+      'Visible',
+    ])
+  })
+
   it('finds headings with their numbers, words and places', async function () {
     const map = await read(
       inBody(

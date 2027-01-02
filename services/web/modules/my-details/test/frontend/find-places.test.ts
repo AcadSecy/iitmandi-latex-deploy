@@ -239,6 +239,8 @@ describe('my details: places in the templates', function () {
     )
     expect(other).to.have.length.greaterThan(8)
     for (const name of other) {
+      // the same front page again, for the class of a publisher
+      if (/^journal-paper\/(?:ieee|elsevier|acm)\.tex$/.test(name)) continue
       const source = readFileSync(path.join(TEMPLATES, name), 'utf-8')
       expect(offered(source), name).to.deep.equal([])
     }
@@ -496,5 +498,43 @@ describe('my details: details', function () {
     const { places } = findPlaces(before, asha)
     const after = `${before}\n${before}`
     expect(fillIn(after, asha, places, places)).to.equal(null)
+  })
+
+  it('offers a known roll number inside an otherwise unrecognised author', function () {
+    const source = '\\author{Roll number B25001}'
+    const { places } = findPlaces(source, asha)
+    const chosen = places.filter(place => place.ticked)
+    expect(chosen.map(place => place.detail)).to.deep.equal(['roll'])
+    expect(fillIn(source, asha, chosen, places)).to.deep.equal([
+      {
+        from: source.indexOf('B25001'),
+        to: source.indexOf('}'),
+        insert: asha.roll,
+      },
+    ])
+  })
+
+  it('keeps an optional author name changed after the place was shown', function () {
+    const before = '\\author[Your Name]{Your Name}'
+    const { places } = findPlaces(before, asha)
+    const chosen = places.filter(place => place.ticked)
+    expect(chosen).to.have.length(1)
+    expect(fillIn(before, asha, chosen, places)).not.to.equal(null)
+    const after = '\\author[Author]{Your Name}'
+    expect(fillIn(after, asha, chosen, places)).to.equal(null)
+  })
+
+  it('fills a long author placeholder without replacing a supplied short name', function () {
+    const source = '\\author[Lab Group]{Your Name}'
+    expect(fill(source)).to.equal('\\author[Lab Group]{Asha Rao}')
+  })
+
+  it('keeps comments in and between author arguments', function () {
+    const between = '\\author[Your Name]% note for later\n{Your Name}'
+    expect(fill(between)).to.equal(
+      '\\author[Your Name]% note for later\n{Asha Rao}'
+    )
+    const inside = '\\author{Your % note for later\nName}'
+    expect(fill(inside)).to.equal(inside)
   })
 })

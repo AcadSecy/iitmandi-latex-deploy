@@ -90,7 +90,9 @@ function withoutPunctuation(tex: string) {
 /** The body of a display environment in a form that fits in $\displaystyle ..$ */
 function inlineForm(environment: string, body: string) {
   const name = environment.replace(/\*$/, '')
-  const text = withoutPunctuation(body.replace(/(?:\\\\\s*)+$/, '').trim())
+  let stripped = body.trimEnd()
+  while (stripped.endsWith('\\\\')) stripped = stripped.slice(0, -2).trimEnd()
+  const text = withoutPunctuation(stripped)
   // equation* may hold a split
   const inner = text
     .replace(/\\(begin|end)\s*\{split\}/g, '\\$1{aligned}')
@@ -116,6 +118,14 @@ function inlineForm(environment: string, body: string) {
     default:
       return inner
   }
+}
+
+/** A displayed formula as the text has it, in the form of `inlineForm` */
+export function displayForm(tex: string, macros: Macro[]) {
+  const whole = /^\s*\\begin\s*\{([^{}]+)\}([^]*)\\end\s*\{\1\}\s*$/.exec(tex)
+  return whole && DISPLAY_MATH.test(whole[1])
+    ? inlineForm(whole[1], cleanMath(whole[2], macros))
+    : inlineForm('displaymath', cleanMath(tex, macros))
 }
 
 const sameFormula = (tex: string) =>
@@ -277,7 +287,7 @@ const AMS_CLASS = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{\s*(?:ams|beamer)/
 export function loadedPackages(preamble: string): Package[] {
   return Array.from(
     preamble.matchAll(
-      /\\(?:usepackage|RequirePackage)\s*(?:\[([^\]]*)\]\s*)?\{([^{}]*)\}/g
+      /\\(?:usepackage|RequirePackage)\s*(?:\[((?:[^[\]{}]|\{[^{}]*\})*)\]\s*)?\{([^{}]*)\}/g
     ),
     ([, options = '', names]) =>
       names.split(',').map(name => ({
@@ -348,20 +358,17 @@ function neededUnits(preamble: string, tex: string) {
   return units
 }
 
-/** The whole sheet as a LaTeX file */
-export function formulaSheet(
+/**
+ * What a file with parts of the notes needs in its preamble: the packages that
+ * the parts use, fonts for their letters and the commands of the project.
+ * `used` are the documents that the parts come from, `textOf` gives the LaTeX
+ * that is taken from one of them.
+ */
+export function sheetSetup(
   notes: Notes,
-  formulas: Formula[],
-  options: SheetOptions
-): string {
-  const used = [...new Set(formulas.map(({ document }) => document))].sort(
-    (a, b) => a - b
-  )
-  const textOf = (index: number) =>
-    formulas
-      .filter(({ document }) => document === index)
-      .map(({ tex, heading }) => (options.headings ? `${heading} ${tex}` : tex))
-      .join('\n')
+  used: number[],
+  textOf: (document: number) => string
+) {
   const macros = new Map(
     used.map(index => [index, neededMacros(textOf(index), notes.macros[index])])
   )
@@ -385,14 +392,7 @@ export function formulaSheet(
     loaded.set('xcolor', { name: 'xcolor', options: '' })
   }
 
-  const lines = [
-    '% Formula sheet made from the equations of this project.',
-    `\\documentclass[${[
-      `${Math.max(10, options.fontSize)}pt`,
-      'a4paper',
-      ...(options.landscape ? ['landscape'] : []),
-    ].join(',')}]{article}`,
-    '\\usepackage[margin=1.2cm]{geometry}',
+  const packages = [
     '\\usepackage{amsmath}',
     ...(has('amssymb', ...OWN_SYMBOLS) ? [] : ['\\usepackage{amssymb}']),
   ]
@@ -400,12 +400,12 @@ export function formulaSheet(
     if (!Object.hasOwn(MATH_PACKAGES, name)) continue
     const pattern = MATH_PACKAGES[name]
     if (pattern && !pattern.test(everything)) continue
-    lines.push(
+    packages.push(
       `\\usepackage${packageOptions ? `[${packageOptions}]` : ''}{${name}}`
     )
   }
   if (has('unicode-math')) {
-    lines.push(
+    packages.push(
       '\\usepackage{iftex}',
       '\\ifPDFTeX\\else\\usepackage{unicode-math}\\fi'
     )
@@ -413,9 +413,7 @@ export function formulaSheet(
   const script = PRINTABLE.test(everything.replace(/\s/g, ' '))
     ? []
     : [...new Set(preambles.flatMap(scriptSetup))]
-  lines.push(...script)
-  if (options.columns > 1) lines.push('\\usepackage{multicol}')
-  lines.push('\\usepackage{adjustbox} % makes wide formulas fit')
+  packages.push(...script)
 
   // The project may give a command a name that a package has here but not there
   const everySymbolThere =
@@ -443,21 +441,75 @@ export function formulaSheet(
   }
 
   const first = macros.get(used[0]) ?? []
-  const definitions = [
+  const own = [
     ...new Set(colors),
     ...new Set(preambles.flatMap(text => neededUnits(text, everything))),
     ...first.flatMap(macro => define(macro, false)),
   ]
-  if (definitions.length > 0) {
-    const internal = definitions.some(line => /@/.test(line))
-    lines.push(
-      '',
-      '% Commands of the project',
-      ...(internal ? ['\\makeatletter'] : []),
-      ...definitions,
-      ...(internal ? ['\\makeatother'] : [])
-    )
+  const internal = own.some(line => /@/.test(line))
+  const definitions =
+    own.length > 0
+      ? [
+          '',
+          '% Commands of the project',
+          ...(internal ? ['\\makeatletter'] : []),
+          ...own,
+          ...(internal ? ['\\makeatother'] : []),
+        ]
+      : []
+
+  return {
+    packages,
+    /** Whether the parts need a font for letters such as those of Hindi */
+    hasScript: script.length > 0,
+    definitions,
+    /** Definitions that this document has and the ones before it had not */
+    definitionsOf(document: number) {
+      const latest = new Map(
+        (macros.get(document) ?? []).map(macro => [macro.name, macro])
+      )
+      return [...latest.values()].flatMap(macro =>
+        current.get(macro.name) === macro.raw ? [] : define(macro, true)
+      )
+    },
   }
+}
+
+/** The title at the top, when every compiler can print it */
+export const printableTitle = (title: string) =>
+  PRINTABLE.test(title) ? escapeText(title.trim()) : ''
+
+/** The whole sheet as a LaTeX file */
+export function formulaSheet(
+  notes: Notes,
+  formulas: Formula[],
+  options: SheetOptions
+): string {
+  const used = [...new Set(formulas.map(({ document }) => document))].sort(
+    (a, b) => a - b
+  )
+  const textOf = (index: number) =>
+    formulas
+      .filter(({ document }) => document === index)
+      .map(({ tex, heading }) => (options.headings ? `${heading} ${tex}` : tex))
+      .join('\n')
+  const setup = sheetSetup(notes, used, textOf)
+
+  const lines = [
+    '% Formula sheet made from the equations of this project.',
+    `\\documentclass[${[
+      `${Math.max(10, options.fontSize)}pt`,
+      'a4paper',
+      ...(options.landscape ? ['landscape'] : []),
+    ].join(',')}]{article}`,
+    '\\usepackage[margin=1.2cm]{geometry}',
+    ...setup.packages,
+  ]
+  if (options.columns > 1) lines.push('\\usepackage{multicol}')
+  lines.push(
+    '\\usepackage{adjustbox} % makes wide formulas fit',
+    ...setup.definitions
+  )
 
   lines.push(
     '',
@@ -480,13 +532,11 @@ export function formulaSheet(
   )
   const size = SIZE_COMMANDS[options.fontSize]
   if (size) lines.push(size)
-  const title = PRINTABLE.test(options.title) ? options.title.trim() : ''
+  const title = printableTitle(options.title)
   if (title) {
     // a font for Hindi may have no Latin letters
-    const font = script.length > 0 ? '\\fontfamily{lmr}\\selectfont' : ''
-    lines.push(
-      `\\begin{center}${font}\\textbf{\\large ${escapeText(title)}}\\end{center}`
-    )
+    const font = setup.hasScript ? '\\fontfamily{lmr}\\selectfont' : ''
+    lines.push(`\\begin{center}${font}\\textbf{\\large ${title}}\\end{center}`)
   }
   if (options.columns > 1) lines.push(`\\begin{multicols}{${options.columns}}`)
 
@@ -495,14 +545,7 @@ export function formulaSheet(
   for (const formula of formulas) {
     if (formula.document !== document) {
       document = formula.document
-      const own = macros.get(document) ?? []
-      // definitions that this document has and the one before had not
-      const latest = new Map(own.map(macro => [macro.name, macro]))
-      for (const macro of latest.values()) {
-        if (current.get(macro.name) !== macro.raw) {
-          lines.push(...define(macro, true))
-        }
-      }
+      lines.push(...setup.definitionsOf(document))
     }
     if (options.headings && formula.heading !== heading) {
       heading = formula.heading

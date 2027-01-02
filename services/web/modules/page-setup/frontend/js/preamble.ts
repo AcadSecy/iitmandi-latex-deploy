@@ -216,16 +216,30 @@ const ARG_COUNTS: Record<string, number> = {
 }
 
 /**
- * The text with comments blanked out, keeping every offset the same, so that
- * commands can be found in the result and edited in the original.
+ * Blank comments and, when reading a preamble, file contents. Keep every
+ * offset so commands can be edited in the original text.
  */
-export function maskComments(text: string) {
+export function maskComments(text: string, hideFileContents = false) {
   const commentStart = /\\begin\s*\{comment\}/y
+  const fileStart = /\\begin\s*\{(filecontents\*?)\}/y
   const lineEnd = /[\r\n]/g
   let result = ''
+  let depth = 0
   let i = 0
   while (i < text.length) {
     const ch = text[i]
+    if (hideFileContents && depth === 0 && ch === '\\') {
+      fileStart.lastIndex = i
+      const file = fileStart.exec(text)
+      if (file) {
+        const close = '\\end{' + file[1] + '}'
+        const end = text.indexOf(close, fileStart.lastIndex)
+        const after = end === -1 ? text.length : end + close.length
+        result += text.slice(i, after).replace(/[^\r\n]/g, ' ')
+        i = after
+        continue
+      }
+    }
     commentStart.lastIndex = i
     const commentEnd = commentStart.test(text)
       ? text.indexOf('\\end{comment}', i)
@@ -242,6 +256,8 @@ export function maskComments(text: string) {
       result += ' '.repeat(end - i)
       i = end
     } else {
+      if (hideFileContents && ch === '{') depth++
+      if (hideFileContents && ch === '}' && depth > 0) depth--
       result += ch
       i++
     }
@@ -350,15 +366,16 @@ type Block = { start: number; end: number; type: 'braces' | 'conditional' }
 
 // The outermost braces and conditionals of the preamble. Braces that follow
 // one another, as the two parts of \newenvironment do, are one block.
-function findBlocks(masked: string, preambleEnd: number): Block[] {
+function findPreamble(masked: string) {
   const braces: Block[] = []
   const conditionals: Block[] = []
   const ifs: number[] = []
   const token = /\\([a-zA-Z@]+)|\\[^]|[{}]/g
+  const body = /\s*\{document\}/y
   let depth = 0
   let open = 0
   let match: RegExpExecArray | null
-  while ((match = token.exec(masked)) && match.index < preambleEnd) {
+  while ((match = token.exec(masked))) {
     const { index } = match
     const name = match[1]
     if (match[0] === '{') {
@@ -374,6 +391,11 @@ function findBlocks(masked: string, preambleEnd: number): Block[] {
         } else {
           braces.push({ start: open, end: index + 1, type: 'braces' })
         }
+      }
+    } else if (depth === 0 && name === 'begin') {
+      body.lastIndex = token.lastIndex
+      if (body.test(masked)) {
+        return { preambleEnd: index, blocks: [...braces, ...conditionals] }
       }
     } else if (depth === 0 && name === 'newif') {
       // \newif\ifdraft declares a conditional, it does not start one
@@ -403,7 +425,7 @@ function findBlocks(masked: string, preambleEnd: number): Block[] {
       }
     }
   }
-  return [...braces, ...conditionals]
+  return null
 }
 
 function blockAround(blocks: Block[], pos: number, type?: Block['type']) {
@@ -425,11 +447,10 @@ function nextFreeLine({ text, blocks, preambleEnd }: Parsed, pos: number) {
 }
 
 function parse(text: string): Parsed | null {
-  const masked = maskComments(text)
-  const begin = /\\begin\s*\{document\}/.exec(masked)
-  if (!begin) return null
-  const preambleEnd = begin.index
-  const blocks = findBlocks(masked, preambleEnd)
+  const masked = maskComments(text, true)
+  const preamble = findPreamble(masked)
+  if (!preamble) return null
+  const { preambleEnd, blocks } = preamble
   const macros: Macro[] = []
   const packageLoads: Macro[] = []
   const re = /\\([a-zA-Z@]+)/g
@@ -1173,6 +1194,13 @@ export function hasPackage(text: string, names: string[]) {
   )
 }
 
+/** Where an unconditional package load starts, if it is in the preamble */
+export function packageStart(text: string, name: string) {
+  return parse(text)?.macros.find(
+    macro => !macro.conditional && loads(macro, name)
+  )?.start
+}
+
 /** Where \begin{document} starts, or -1 when the text has none */
 export function documentBodyStart(text: string) {
   return parse(text)?.preambleEnd ?? -1
@@ -1284,4 +1312,44 @@ function lineRangeChange(
     to,
     insert: lines.length > 0 ? lines.join('\n') + '\n' : '',
   }
+}
+
+/**
+ * Trims unchanged characters from both ends of each change (suffix first), so
+ * a preamble edit on a line that also holds `\begin{document}` never overlaps
+ * the document body.
+ */
+export function narrowChanges(
+  before: string,
+  changes: TextChange[]
+): TextChange[] {
+  return changes.flatMap(({ from, to, insert }) => {
+    let oldEnd = to - from
+    let newEnd = insert.length
+    while (
+      oldEnd > 0 &&
+      newEnd > 0 &&
+      before.charCodeAt(from + oldEnd - 1) === insert.charCodeAt(newEnd - 1)
+    ) {
+      oldEnd--
+      newEnd--
+    }
+    let start = 0
+    while (
+      start < oldEnd &&
+      start < newEnd &&
+      before.charCodeAt(from + start) === insert.charCodeAt(start)
+    ) {
+      start++
+    }
+    return start === oldEnd && start === newEnd
+      ? []
+      : [
+          {
+            from: from + start,
+            to: from + oldEnd,
+            insert: insert.slice(start, newEnd),
+          },
+        ]
+  })
 }

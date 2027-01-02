@@ -1,0 +1,228 @@
+.text-converter-dialog {
+  --bs-modal-width: min(1180px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body,
+    .modal-footer {
+      padding: var(--spacing-05) !important;
+    }
+  }
+}
+
+.text-converter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+  outline: none;
+
+  p {
+    margin: 0;
+  }
+
+  h3,
+  .text-converter-head label {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 600;
+    line-height: var(--line-height-02);
+  }
+}
+
+.text-converter-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--spacing-05);
+}
+
+.text-converter-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  textarea.form-control,
+  .text-converter-output {
+    height: clamp(15rem, 48vh, 34rem);
+    margin: 0;
+    padding: var(--spacing-04);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    color: var(--content-primary-themed);
+    font-size: 13px;
+    line-height: 1.55;
+    resize: none;
+  }
+
+  textarea.form-control {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+
+    &::placeholder {
+      color: var(--input-placeholder-content);
+    }
+  }
+
+  .text-converter-output {
+    overflow: auto;
+    font-size: 12px;
+    line-height: 1.6;
+    background-color: var(--bg-secondary-themed);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    code {
+      padding: 0;
+      background: none;
+      color: inherit;
+      font-size: inherit;
+    }
+  }
+}
+
+.text-converter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: var(--spacing-02);
+}
+
+.text-converter-empty,
+.text-converter-comment {
+  color: var(--content-secondary-themed);
+}
+
+.text-converter-empty {
+  font-family: var(--bs-body-font-family, inherit);
+  font-size: var(--font-size-02);
+}
+
+.text-converter-command,
+.text-converter-block {
+  color: var(--link-web-themed, var(--content-primary-themed));
+}
+
+.text-converter-block {
+  font-weight: 600;
+}
+
+.text-converter-math {
+  color: var(--content-positive-themed);
+}
+
+.text-converter-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spacing-04) var(--spacing-06);
+
+  .form-group {
+    flex: 0 1 18rem;
+    min-width: 11rem;
+    margin: 0;
+  }
+
+  .form-label {
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+  }
+
+  .form-check {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-03);
+    min-height: 36px;
+    margin: 0;
+    padding-left: 0;
+  }
+
+  .form-check-input {
+    flex: none;
+    margin: 0;
+  }
+}
+
+.text-converter-message {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--content-warning-themed);
+
+  .btn-link {
+    padding: 0;
+    vertical-align: baseline;
+  }
+
+  code {
+    color: var(--content-primary-themed);
+    overflow-wrap: anywhere;
+  }
+}
+
+.text-converter-notes {
+  padding-top: var(--spacing-04);
+  border-top: 1px solid var(--border-divider-themed);
+
+  ul {
+    display: grid;
+    gap: var(--spacing-02);
+    margin: var(--spacing-03) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-left: var(--spacing-04);
+    border-left: 3px solid var(--border-divider-themed);
+  }
+
+  .text-converter-serious {
+    border-left-color: var(--content-warning-themed);
+  }
+}
+
+.text-converter-items {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-02);
+  margin-left: var(--spacing-02);
+  vertical-align: middle;
+
+  bdi {
+    max-width: 100%;
+    padding: 0 var(--spacing-02);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (width <= 767px) {
+  .text-converter-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .text-converter-pane {
+    textarea.form-control,
+    .text-converter-output {
+      height: 32vh;
+    }
+
+    // no zoom on a phone when the field gets the focus
+    textarea.form-control {
+      font-size: 16px;
+    }
+  }
+
+  .text-converter-options .form-group {
+    flex: 1 1 100%;
+  }
+}

@@ -245,8 +245,13 @@ function tidySpecification(specification: string, indent: string) {
     return specification
   }
   return (
-    specification.replace(/\s*(>\{)/g, `\n${indent}  $1`).trimEnd() +
-    `\n${indent}`
+    specification.replace(
+      /%[^\n]*|\\[^]|\s*(>\{)|(\s+$)/g,
+      (part, modifier, end) => {
+        if (modifier) return `\n${indent}  ${modifier}`
+        return end ? '' : part
+      }
+    ) + `\n${indent}`
   )
 }
 
@@ -552,9 +557,13 @@ export function headRowsOf(table: Table) {
 function repeated(head: string) {
   return head
     .replace(
-      /\\verb\*?([^\sa-zA-Z*])[^\n]*?\1|\\lstinline\*?(?:\s*\[[^\]]*\])?\s*(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|([^\sa-zA-Z*{[])[^\n]*?\2)|%[^\n]*|\\(?:footnote|footnotemark|label)(?![a-zA-Z])(?:\[[^\]]*\])?(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?/g,
+      /\\verb\*?([^\sa-zA-Z*])[^\n]*?\1|\\lstinline\*?(?:\s*\[[^\]]*\])?\s*(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}|([^\sa-zA-Z*{[])[^\n]*?\2)|%[^\n]*|\\(?:footnote|footnotemark|label)(?![a-zA-Z])(?:\[[^\]]*\])?(?:\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})?|\\[^]/g,
       match =>
-        match[0] === '%' || /^\\(?:verb|lstinline)/.test(match) ? match : ''
+        match[0] === '%'
+          ? '%'
+          : /^\\(?:footnotemark|footnote|label)/.test(match)
+            ? ''
+            : match
     )
     .split('\n')
     .filter(line => !/^\s*%/.test(line))

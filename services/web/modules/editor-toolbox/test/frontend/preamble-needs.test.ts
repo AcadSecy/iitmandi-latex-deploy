@@ -137,4 +137,64 @@ describe('what a block needs in the preamble', function () {
   it('needs nothing by default', function () {
     expect(preambleChanges(article(), {})).to.deep.equal([])
   })
+
+  it('keeps preamble additions out of filecontents', function () {
+    const listing = [
+      '\\begin{filecontents*}{chapter.tex}',
+      '\\usetikzlibrary{calc}',
+      '\\begin{document}',
+      '\\end{filecontents*}',
+    ].join('\n')
+    const doc = article(listing)
+    const needs = { tikzLibraries: ['calc'] }
+    const after = apply(doc, needs)
+    expect(after).to.include(listing)
+    expect(after).to.include('\\usetikzlibrary{calc}\n\\begin{document}\nHi')
+    expect(preambleChanges(after, needs)).to.deep.equal([])
+  })
+
+  it('puts libraries outside a command that contains a document marker', function () {
+    const macro = '\\newcommand{\\startbody}{\\begin{document}}'
+    const doc = article(macro)
+    const after = apply(doc, { tikzLibraries: ['calc'] })
+    expect(after).to.include(macro)
+    expect(after).to.include('\\usetikzlibrary{calc}\n\\begin{document}\nHi')
+  })
+
+  it('leaves an unfinished filecontents block alone', function () {
+    const doc = article('\\begin{filecontents}{chapter.tex}')
+    expect(preambleChanges(doc, { tikzLibraries: ['calc'] })).to.deep.equal([])
+  })
+
+  it('keeps the real preamble when a macro defines a filecontents opener', function () {
+    const macro =
+      '\\newcommand{\\startfile}{\\begin{filecontents}{chapter.tex}}'
+    const doc = article(macro)
+    const after = apply(doc, { tikzLibraries: ['calc'] })
+    expect(after).to.include(macro)
+    expect(after).to.include('\\usetikzlibrary{calc}\n\\begin{document}\nHi')
+  })
+
+  it('never overlaps \\begin{document} on a single-line document', function () {
+    const doc =
+      '\\documentclass{article}\\begin{document}Hello\\end{document}\n'
+    const changes = preambleChanges(doc, {
+      packages: [{ name: 'tikz' }],
+      tikzLibraries: ['calc'],
+    })
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes.length).to.be.greaterThan(0)
+    expect(changes.every(change => change.to <= bodyStart)).to.equal(true)
+  })
+
+  it('keeps preamble changes before \\begin{document} on a single-line document', function () {
+    const doc = '\\documentclass{article}\\begin{document}Hello\\end{document}'
+    const changes = preambleChanges(doc, { packages: [{ name: 'booktabs' }] })
+    const bodyStart = doc.indexOf('\\begin{document}')
+    expect(changes).to.have.length(1)
+    expect(changes[0].to).to.be.at.most(bodyStart)
+    expect(apply(doc, { packages: [{ name: 'booktabs' }] })).to.equal(
+      '\\documentclass{article}\n\\usepackage{booktabs}\n\\begin{document}Hello\\end{document}'
+    )
+  })
 })

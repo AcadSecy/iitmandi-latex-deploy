@@ -1,0 +1,10 @@
+{
+  "name": "Lecture Notes",
+  "category": "homework",
+  "description": "Notes for a whole course: course title, a heading with date and topic for each lecture, coloured boxes for definitions, theorems, examples and things to remember, summary of each lecture, table of contents and an index.",
+  "author": "IIT Mandi LaTeX",
+  "license": "cc_by_4.0",
+  "mainFile": "main.tex",
+  "compiler": "pdflatex",
+  "shared": []
+}

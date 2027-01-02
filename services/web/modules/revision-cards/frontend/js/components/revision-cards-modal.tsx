@@ -77,6 +77,7 @@ export default function RevisionCardsModal({
           <StudyView
             projectId={projectId}
             notes={state.notes}
+            name={name}
             onShowInNotes={onShowInNotes}
           />
         ) : state.status === 'ready' ? (

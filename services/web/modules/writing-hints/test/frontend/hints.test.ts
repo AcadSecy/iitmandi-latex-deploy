@@ -1,7 +1,7 @@
 import { expect } from 'chai'
 import { documentFiles, findHints, Hint, Kind } from '../../frontend/js/hints'
 import { changed } from '../../frontend/js/apply-hint'
-import { isEnglish, readProse } from '../../frontend/js/prose'
+import { isEnglish, pieces, readProse } from '../../frontend/js/prose'
 
 const wrap = (body: string, preamble = '') =>
   `\\documentclass{article}\n${preamble}\n\\begin{document}\n${body}\n\\end{document}\n`
@@ -245,6 +245,42 @@ describe('writing hints: what is found', function () {
 })
 
 describe('writing hints: what is read', function () {
+  it('blanks a comment after a line break command', function () {
+    const { streams } = readProse('Text.\\\\% comment words\nMore text.')
+    expect(
+      pieces(streams[0])
+        .map(piece => piece.text)
+        .join(' ')
+    ).not.to.include('comment')
+  })
+
+  it('blanks a comment immediately after inline code or an address', function () {
+    for (const literal of ['\\verb|50%|', '\\url{/guide%20notes}']) {
+      const { streams } = readProse(`${literal}% comment words\nMore text.`)
+      const text = streams
+        .flatMap(pieces)
+        .map(piece => piece.text)
+        .join(' ')
+      expect(text).to.include('More text.')
+      expect(text).not.to.include('comment')
+    }
+  })
+
+  for (const literal of [
+    '\\verb{% example{',
+    '\\lstinline[language=TeX]|% example|',
+  ]) {
+    it(`keeps text after ${literal}`, function () {
+      const { streams } = readProse(`${literal} More text.`)
+      const text = streams
+        .flatMap(pieces)
+        .map(piece => piece.text)
+        .join(' ')
+      expect(text, literal).to.include('More text.')
+      expect(text, literal).not.to.include('example')
+    })
+  }
+
   it('skips Hindi and other languages', async function () {
     expect(
       await hintsOf(

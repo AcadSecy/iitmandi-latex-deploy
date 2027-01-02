@@ -40,14 +40,15 @@ export type Block =
   | { type: 'table'; rows: Inline[][][] }
   | { type: 'code'; text: string }
   | { type: 'quote'; blocks: Block[] }
-  /** A drawing or picture, which only the PDF shows */
-  | { type: 'picture' }
+  /** A drawing or picture, which only the PDF shows; `name` is its file */
+  | { type: 'picture'; name?: string }
 
 export const DISPLAY_MATH =
   /^(?:equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|dmath|math|xalignat)\*?$/
 
 const PICTURE =
   /^(?:figure|wrapfigure|tikzpicture|tikzcd|circuitikz|pspicture|picture|axis|forest|algorithm|algorithm2e|ganttchart)\*?$/
+const GRAPHICS = /\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g
 const CODE = /^(?:verbatim|Verbatim|BVerbatim|lstlisting|minted|alltt)\*?$/
 const TABLE = /^(?:tabular|tabularx|tabulary|longtable|tblr)\*?$/
 const LIST = /^(itemize|enumerate|description|compactitem|compactenum)\*?$/
@@ -307,11 +308,19 @@ function numberStyle(options: string): NumberStyle {
 
 /** The end of the math that opens before `from`, or -1 */
 function endOfMath(tex: string, close: string, from: number) {
+  let first = -1
+  let depth = 0
   for (let i = from; i < tex.length; i++) {
-    if (tex.startsWith(close, i)) return i
+    if (tex.startsWith(close, i)) {
+      // a formula in words of the formula, as in \text{if $x$}
+      if (depth <= 0) return i
+      if (first === -1) first = i
+    }
     if (tex[i] === '\\') i++
+    else if (tex[i] === '{') depth++
+    else if (tex[i] === '}') depth--
   }
-  return -1
+  return first
 }
 
 type Context = { macros: Map<string, Macro>; expansions: number }
@@ -428,6 +437,10 @@ class TextParser {
         else this.line.push(node)
       }
     })
+  }
+
+  private picture(name: string | null) {
+    this.block({ type: 'picture', ...(name?.trim() ? { name } : {}) })
   }
 
   private math(tex: string, display: boolean) {
@@ -566,8 +579,7 @@ class TextParser {
     }
     if (name === 'includegraphics') {
       this.option()
-      this.argument()
-      this.block({ type: 'picture' })
+      this.picture(this.argument())
       return
     }
     if (name === 'url' || name === 'path') {
@@ -675,8 +687,12 @@ class TextParser {
       return
     }
     if (PICTURE.test(name)) {
+      const files = Array.from(
+        tex.slice(from, contentEnd).matchAll(GRAPHICS),
+        ([, name]) => name.trim()
+      )
       this.at = next
-      this.block({ type: 'picture' })
+      this.picture(files.join(', '))
       return
     }
     if (CODE.test(name)) {

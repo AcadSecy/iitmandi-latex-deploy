@@ -1,0 +1,441 @@
+.formula-library-dialog {
+  --bs-modal-width: min(1200px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body,
+    .modal-footer {
+      padding: var(--spacing-05) !important;
+    }
+  }
+}
+
+.formula-library.modal-body {
+  display: grid;
+  grid-template-columns: 14.5rem minmax(0, 1fr) 21rem;
+  height: min(46rem, calc(100dvh - 12rem));
+  padding: 0 !important;
+  overflow: hidden;
+  outline: none;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+    line-height: var(--line-height-03);
+  }
+
+  .form-label,
+  .form-text {
+    color: var(--content-secondary-themed);
+  }
+
+  .form-control {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+
+    &::placeholder {
+      color: var(--input-placeholder-content);
+    }
+  }
+
+  mjx-container {
+    margin: 0 !important;
+  }
+
+  @media (width <= 991px) {
+    display: block;
+    height: calc(100dvh - 12rem);
+  }
+
+  @media (width <= 767px) {
+    height: calc(100dvh - 9rem);
+  }
+}
+
+.formula-library-places {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--spacing-04) var(--spacing-03);
+  overflow: auto;
+  border-right: 1px solid var(--border-divider-themed);
+  background-color: var(--bg-secondary-themed);
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-03);
+    min-height: 32px;
+    padding: var(--spacing-02) var(--spacing-04);
+    border: 0;
+    border-radius: var(--border-radius-base);
+    background-color: transparent;
+    color: var(--content-primary-themed);
+    text-align: left;
+
+    &:hover {
+      background-color: var(--bg-tertiary-themed);
+    }
+
+    &[aria-current='true'] {
+      background-color: var(--bg-accent-01);
+      color: var(--content-primary-dark);
+      font-weight: 600;
+
+      .formula-library-count,
+      svg {
+        color: inherit;
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--border-active-themed);
+      outline-offset: 1px;
+    }
+  }
+
+  svg {
+    margin-right: var(--spacing-02);
+    color: var(--content-warning-themed);
+    vertical-align: -2px;
+  }
+
+  @media (width <= 991px) {
+    display: none;
+  }
+}
+
+.formula-library-count {
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  font-variant-numeric: tabular-nums;
+}
+
+.formula-library-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  @media (width <= 991px) {
+    height: 100%;
+
+    [data-open='true'] > & {
+      display: none;
+    }
+  }
+}
+
+.formula-library-find {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+  padding: var(--spacing-05) var(--spacing-06) var(--spacing-04);
+}
+
+.formula-library-search {
+  position: relative;
+
+  > svg {
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    transform: translateY(-50%);
+    color: var(--content-secondary-themed);
+    pointer-events: none;
+  }
+
+  .form-control {
+    height: 40px;
+    padding-left: 38px;
+  }
+}
+
+.formula-library-select {
+  display: none;
+  width: 100%;
+  padding: 0 var(--spacing-04);
+  border: 1px solid var(--border-primary-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-size: 16px;
+
+  &:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+  }
+
+  option {
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+  }
+
+  @media (width <= 991px) {
+    display: block;
+    height: 40px;
+  }
+}
+
+.formula-library-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--spacing-06) var(--spacing-06);
+  overflow: hidden auto;
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-04);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  section + section {
+    margin-top: var(--spacing-06);
+  }
+
+  h3 {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: var(--spacing-03) 0;
+    background-color: var(--bg-primary-themed);
+  }
+}
+
+.formula-library-more {
+  height: 40px;
+}
+
+.formula-library-found {
+  padding-bottom: var(--spacing-03);
+  color: var(--content-secondary-themed);
+}
+
+.formula-library-nothing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-05);
+  padding: var(--spacing-10) var(--spacing-06);
+  color: var(--content-secondary-themed);
+  text-align: center;
+
+  p {
+    max-width: 24rem;
+  }
+}
+
+.formula-library-card {
+  position: relative;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  background-color: var(--bg-primary-themed);
+  transition: border-color 0.12s ease-out;
+
+  &:hover {
+    border-color: var(--border-primary-themed);
+  }
+
+  &[data-selected='true'] {
+    border-color: var(--bg-accent-01);
+    box-shadow: 0 0 0 1px var(--bg-accent-01);
+  }
+}
+
+.formula-library-choose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-03);
+  width: 100%;
+  padding: var(--spacing-04) var(--spacing-05);
+  border: 0;
+  border-radius: inherit;
+  background-color: transparent;
+  color: var(--content-primary-themed);
+  text-align: left;
+
+  &:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 2px;
+  }
+}
+
+.formula-library-name {
+  padding-right: 36px;
+  font-weight: 600;
+}
+
+// one height until the formula is there keeps the list from jumping much
+.formula-library-formula {
+  display: block;
+  min-height: 48px;
+  overflow: auto hidden;
+  text-align: center;
+}
+
+.formula-library-where {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+  line-height: var(--line-height-02);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.formula-library-display {
+  display: block;
+  padding: var(--spacing-02) 0;
+  overflow: auto hidden;
+  text-align: center;
+}
+
+.formula-library-star {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--border-radius-base);
+  background-color: transparent;
+  color: var(--content-secondary-themed);
+
+  &:hover {
+    background-color: var(--bg-tertiary-themed);
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--content-warning-themed);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+  }
+}
+
+.formula-library-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  min-width: 0;
+  padding: var(--spacing-05) var(--spacing-06) var(--spacing-06);
+  overflow: hidden auto;
+  border-left: 1px solid var(--border-divider-themed);
+  background-color: var(--bg-secondary-themed);
+
+  .btn-group {
+    display: flex;
+
+    .btn {
+      flex: 1;
+      padding-right: var(--spacing-03);
+      padding-left: var(--spacing-03);
+      white-space: nowrap;
+    }
+  }
+
+  .form-group,
+  .mb-3 {
+    margin-bottom: 0 !important;
+  }
+
+  @media (width <= 991px) {
+    display: none;
+    height: 100%;
+    border-left: 0;
+    background-color: transparent;
+
+    [data-open='true'] > & {
+      display: flex;
+    }
+  }
+}
+
+// the class of the button that shows it is !important too
+.formula-library-back.btn {
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--spacing-03));
+
+  @media (width >= 992px) {
+    display: none !important;
+  }
+}
+
+.formula-library-subject {
+  margin-bottom: calc(-1 * var(--spacing-04)) !important;
+  color: var(--content-secondary-themed);
+  font-size: var(--font-size-01);
+}
+
+// paper, so it looks the same in both themes
+.formula-library-paper {
+  padding: var(--spacing-05) var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-base);
+  background-color: var(--white);
+  color: var(--neutral-90);
+}
+
+.formula-library-holds,
+.formula-library-note {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--border-active-themed);
+}
+
+.formula-library-note {
+  border-color: var(--content-warning-themed);
+  overflow-wrap: anywhere;
+}
+
+.formula-library-latex {
+  summary {
+    min-height: 32px;
+    padding: var(--spacing-02) 0;
+    cursor: pointer;
+  }
+
+  pre {
+    margin: 0;
+    padding: var(--spacing-04);
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-primary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.formula-library-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-05);
+  height: 100%;
+  color: var(--content-secondary-themed);
+  text-align: center;
+}

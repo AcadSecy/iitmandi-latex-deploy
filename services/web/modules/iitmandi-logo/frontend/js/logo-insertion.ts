@@ -5,7 +5,8 @@ import {
 } from '../../../page-setup/frontend/js/preamble'
 
 // Environments whose text is not typeset
-const LITERAL = /^(?:[vV]erbatim\*?|lstlisting|minted|comment)$/
+export const LITERAL =
+  /^(?:[BL]?Verbatim|verbatim|lstlisting|minted|comment|filecontents|tcblisting)\*?$/
 // Environments where the logo does not compile, is not shown, or would become
 // part of a figure, table or list. It stays inside any other, such as titlepage.
 const NO_LOGO =
@@ -48,8 +49,7 @@ export function logoInsertion(
   let at = cursor
   const bodyStart = documentBodyStart(doc)
   if (bodyStart !== -1 && cursor <= doc.indexOf('}', bodyStart)) {
-    const newline = doc.indexOf('\n', bodyStart)
-    at = newline === -1 ? doc.length : newline + 1
+    at = firstBodyPlace(doc, doc.indexOf('}', bodyStart) + 1)
   }
   const end = bodyStart === -1 ? -1 : documentEnd(doc, bodyStart)
   if (end !== -1 && at > end) {
@@ -73,6 +73,14 @@ export function logoInsertion(
   return [...changes, { from: at, to: at, insert }]
 }
 
+/** The first place for a block after the closing brace of \\begin{document} */
+export function firstBodyPlace(doc: string, afterBegin: number) {
+  const newline = doc.indexOf('\n', afterBegin)
+  return newline !== -1 && /^\s*(?:%.*)?$/.test(doc.slice(afterBegin, newline))
+    ? newline + 1
+    : afterBegin
+}
+
 /**
  * The end of the outermost block around `at` that can't hold the logo, or `at`.
  * `holds` are names of environments that can hold what is inserted.
@@ -81,7 +89,7 @@ export function outsideBlocks(
   doc: string,
   from: number,
   at: number,
-  holds?: RegExp
+  holds?: Pick<RegExp, 'test'>
 ) {
   const pattern =
     /%|\n[^\S\n]*\n|\\(begin|end)\s*\{([^{}]*)\}|\\(?:verb\*?|lstinline(?:\[[^\]]*\])?(?![[{]))(?=[^a-zA-Z\s])|\\(?:[a-zA-Z@]+|[^])|\$\$?|[{}[\]]/g
@@ -158,12 +166,12 @@ export function outsideBlocks(
         start,
         closer: closer ?? token,
         noLogo: command
-          ? NO_LOGO.test(name) && !holds?.test(name)
+          ? (LITERAL.test(name) || NO_LOGO.test(name)) && !holds?.test(name)
           : token !== '{' || isArgument,
       })
       if (command && LITERAL.test(name)) {
         const end = doc.indexOf(closer, start)
-        if (end === -1) return result
+        if (end === -1) return start < at ? start : result
         pattern.lastIndex = end
       }
     }
@@ -211,7 +219,7 @@ function verbEnd(doc: string, pos: number) {
 /** Where the first \end{document} outside comments and literal text starts, or -1 */
 export function documentEnd(doc: string, from: number) {
   const pattern =
-    /%|\\(?:begin\s*\{([vV]erbatim\*?|lstlisting|minted|comment)\}|verb\*?(?=[^a-zA-Z\s])|end\s*\{document\})/g
+    /%|\\(?:begin\s*\{([^{}\n]*)\}|(?:verb\*?|lstinline(?:\[[^\]\n]*\])?)(?=[^a-zA-Z\s])|end\s*\{document\})/g
   pattern.lastIndex = from
   for (let match; (match = pattern.exec(doc)); ) {
     const lineStart = doc.lastIndexOf('\n', match.index - 1) + 1
@@ -223,12 +231,13 @@ export function documentEnd(doc: string, from: number) {
     if (match[0] === '%') {
       const newline = doc.indexOf('\n', pattern.lastIndex)
       pattern.lastIndex = newline === -1 ? doc.length : newline + 1
-    } else if (match[1]) {
+    } else if (match[1] !== undefined) {
+      if (!LITERAL.test(match[1])) continue
       const closing = `\\end{${match[1]}}`
       const end = doc.indexOf(closing, pattern.lastIndex)
       if (end === -1) return -1
       pattern.lastIndex = end + closing.length
-    } else if (match[0].startsWith('\\verb')) {
+    } else if (!match[0].startsWith('\\end')) {
       pattern.lastIndex = verbEnd(doc, pattern.lastIndex)
     } else {
       return match.index

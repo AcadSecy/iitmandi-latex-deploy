@@ -376,6 +376,37 @@ describe('line fit: the mathematics', function () {
     ).to.deep.equal({ kind: 'range' })
   })
 
+  it('keeps exact lines on large offsets, with or without errors', function () {
+    const x = Array.from({ length: 12 }, (_, i) => i)
+    const y = x.map(value => 1572864 + 2 * value)
+    const exact = fitOf(readings(x, y), 'line')
+    expect(exact.isExact).to.equal(true)
+    expect(exact.slope).to.be.closeTo(2, 1e-12)
+    expect(exact.slopeError).to.equal(0)
+    const wx = x.slice(0, 6)
+    const weighted = fitOf(
+      readings(
+        wx,
+        wx.map(value => 12288 + 2 * value),
+        wx.map(() => 0.01)
+      ),
+      'line'
+    )
+    expect(weighted.isExact).to.equal(true)
+    expect(weighted.chiSquared).to.equal(0)
+    const preciseX = x.slice(0, 7)
+    const precise = fitOf(
+      readings(
+        preciseX,
+        preciseX.map(value => 704 + value),
+        preciseX.map(() => 0.0001)
+      ),
+      'line'
+    )
+    expect(precise.isExact).to.equal(true)
+    expect(precise.chiSquared).to.equal(0)
+  })
+
   it('does not treat real scatter on a large offset or tiny errors as exact', function () {
     const bigY = fitOf(
       readings([0, 1, 2, 3], [1e13, 1e13 + 1, 1e13 + 3, 1e13 + 2]),
@@ -403,6 +434,19 @@ describe('line fit: the mathematics', function () {
       'line'
     )
     expect(smallSlope.slope).to.be.closeTo(0.01, 1e-4)
+  })
+
+  it('keeps observed scatter above the reported uncertainty', function () {
+    const fit = fitOf(
+      readings(
+        [0, 1, 2, 3],
+        [0, 1, 2 + 4 * Number.EPSILON, 3],
+        [1e-18, 1e-18, 1e-18, 1e-18]
+      ),
+      'line'
+    )
+    expect(fit.isExact).to.equal(false)
+    expect(fit.chiSquared).to.be.above(1000)
   })
 
   describe('readings far from the line', function () {

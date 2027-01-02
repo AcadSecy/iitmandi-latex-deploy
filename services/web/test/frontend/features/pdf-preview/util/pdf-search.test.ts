@@ -233,6 +233,23 @@ describe('PdfSearch', function () {
     expect(await found(options('energy'))).to.deep.equal(['found', 1, 20, 1])
   })
 
+  it('keeps a reopened search pending until the new query is checked', async function () {
+    search.setDocument(pdf(PAGES))
+    await found(options('energy'))
+    search.stop()
+    search.stop()
+    search.search(options('nothing'))
+    await wait(0)
+    expect(search.result.state).to.equal('searching')
+    await wait(350)
+    expect(search.result).to.deep.equal({
+      state: 'found',
+      current: 1,
+      total: 1,
+      page: 2,
+    })
+  })
+
   it('searches once the PDF is there when the word came first', async function () {
     search.search(options('energy'))
     expect(search.result.state).to.equal('searching')

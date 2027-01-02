@@ -61,6 +61,8 @@ block content
 			if isToolOn('my-details')
 				li.help-contents-sub: a(href='#my-details') Your name in every template
 			li.help-contents-sub: a(href='#hindi') Hindi in a template
+			if ['hindi-typing', 'language-setup'].some(isToolOn)
+				li.help-contents-sub: a(href='#type-hindi') Type Hindi, add a language
 			li.help-contents-sub: a(href='#arabic-urdu') Arabic and Urdu
 			li: a(href='#existing-work') Bring in existing work
 			li.help-contents-sub: a(href='#import') Import LaTeX projects
@@ -84,7 +86,7 @@ block content
 			li.help-contents-sub: a(href='#python') Run Python
 			if isToolOn('editor-toolbox')
 				li: a(href='#toolbox') Toolbox: find every tool
-			if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools', 'figure-grid', 'line-fit', 'equation-picture'].some(isToolOn)
+			if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools', 'figure-grid', 'line-fit', 'equation-picture', 'chart-maker', 'force-diagram', 'picture-editor'].some(isToolOn)
 				li: a(href='#draw-and-calculate') Draw and calculate
 			if isToolOn('flowchart-maker')
 				li.help-contents-sub: a(href='#flowcharts') Flowcharts
@@ -100,10 +102,24 @@ block content
 				li.help-contents-sub: a(href='#figure-grid') Pictures side by side
 			if isToolOn('line-fit')
 				li.help-contents-sub: a(href='#line-fit') Line fit for lab readings
+			if isToolOn('chart-maker')
+				li.help-contents-sub: a(href='#charts') Charts
+			if isToolOn('force-diagram')
+				li.help-contents-sub: a(href='#force-diagrams') Force diagrams
+			if isToolOn('picture-editor')
+				li.help-contents-sub: a(href='#edit-picture') Edit a picture
 			if isToolOn('equation-picture')
 				li.help-contents-sub: a(href='#equation-picture') Equation as a picture
-			if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
+			if ['formula-library', 'equation-tools', 'units-tools', 'chemistry-tools'].some(isToolOn)
+				li: a(href='#science') Maths, physics and chemistry
+			if ['writing-guide', 'text-converter', 'box-maker', 'explain-latex'].some(isToolOn)
+				li: a(href='#write-with-help') Write with help
+			if ['revision-cards', 'project-map', 'latex-practice', 'first-steps', 'study-notes'].some(isToolOn)
 				li: a(href='#study') Revise and practise
+			if isToolOn('first-steps')
+				li.help-contents-sub: a(href='#first-steps') First steps
+			if isToolOn('study-notes')
+				li.help-contents-sub: a(href='#course-notes') Course notes
 			if isToolOn('revision-cards')
 				li.help-contents-sub: a(href='#revision-cards') Revision cards and formula sheet
 			if isToolOn('project-map')
@@ -116,7 +132,7 @@ block content
 			li.help-contents-sub: a(href='#tidy') Tidy up
 			li.help-contents-sub: a(href='#word-count') Count words
 			li.help-contents-sub: a(href='#spelling') Spelling
-			if ['submit-check', 'section-words', 'writing-hints', 'read-aloud'].some(isToolOn)
+			if ['submit-check', 'section-words', 'writing-hints', 'read-aloud', 'reference-check', 'todo-list', 'abbreviation-helper', 'picture-descriptions', 'compare-files'].some(isToolOn)
 				li: a(href='#finish') Finish your report
 			if isToolOn('submit-check')
 				li.help-contents-sub: a(href='#submit-check') Ready to submit
@@ -126,6 +142,10 @@ block content
 				li.help-contents-sub: a(href='#writing-hints') Writing hints
 			if isToolOn('read-aloud')
 				li.help-contents-sub: a(href='#read-aloud') Read aloud
+			if ['reference-check', 'todo-list', 'abbreviation-helper', 'picture-descriptions', 'compare-files'].some(isToolOn)
+				li.help-contents-sub: a(href='#more-checks') More checks
+			if ['question-paper', 'mail-merge', 'notebook-import', 'print-setup'].some(isToolOn)
+				li: a(href='#special-documents') Question papers, certificates, printing
 			li: a(href='#pdf') The PDF
 			li.help-contents-sub: a(href='#pdf-view') View the PDF
 			li.help-contents-sub: a(href='#presenting') Give a talk
@@ -302,6 +322,16 @@ block content
 						li
 							| In a PDF made with XeLaTeX, copying or searching Hindi text can lose the vowel sign ि, which comes before its letter. The printed text is correct; this is a limit of XeLaTeX.
 
+					if ['hindi-typing', 'language-setup'].some(isToolOn)
+						h3.h4#type-hindi Type Hindi, add a language
+						ul
+							if isToolOn('hindi-typing')
+								li
+									| <strong>Type in Hindi</strong> lets you write by sound: <code>namaste</code> becomes नमस्ते. Other spellings of the word are shown below it. Put English words between two stars. <strong>Insert</strong> also adds the Hindi font if your document has none.
+							if isToolOn('language-setup')
+								li
+									| <strong>Another language</strong> adds the lines that a document needs for Marathi, Tamil, Urdu, German, Japanese and others, 19 in all. The next compile changes to XeLaTeX when the language needs it.
+						+helpFigure('hindi-typing', 800, 619, 'Window to type Hindi by sound, with the Hindi text, other spellings of the last word, and the Insert button.', 'Hindi, typed by its sound.')
 					h3.h4#arabic-urdu Arabic and Urdu
 					p
 						| Both run from right to left, and the lines below need the LuaLaTeX compiler. In a blank project, click <strong>Settings</strong>, open the <strong>Compiler</strong> tab and choose <strong>LuaLaTeX</strong> as the compiler. Then put these lines after <code>\documentclass</code>:
@@ -456,6 +486,14 @@ block content
 						li
 							| <strong>Insert › Figure</strong> takes a picture from your computer, from the project or from another project of yours. <strong>Insert › Table</strong> starts an empty table.
 
+					if ['excel-table', 'table-looks'].some(isToolOn)
+						ul
+							if isToolOn('excel-table')
+								li
+									| <strong>Table from an Excel file</strong>#{isToolOn('editor-toolbox') ? ', in the Toolbox,' : ''} opens an .xlsx, .ods or .csv file. Choose the sheet and drag over the cells you want. Merged cells, bold text, dates and percent stay as they are.
+							if isToolOn('table-looks')
+								li
+									| <strong>Table looks</strong> shows the table at the cursor in eight styles, such as clean lines, stripes or a coloured head. Your numbers stay as they are.
 					if isToolOn('table-fit')
 						h3.h4#table-fit Make a table fit
 						ul
@@ -494,7 +532,7 @@ block content
 									| <strong>Search the guide</strong>, also in the Toolbox, shows the answers of this page beside your document.
 						+helpFigure('toolbox', 358, 560, 'Toolbox panel with a search box and tiles for drawing, maths and study tools.', 'The Toolbox on the left of the editor.')
 
-					if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools', 'figure-grid', 'line-fit', 'equation-picture'].some(isToolOn)
+					if ['flowchart-maker', 'circuit-maker', 'gantt-chart', 'qr-code', 'matrix-tools', 'figure-grid', 'line-fit', 'equation-picture', 'chart-maker', 'force-diagram', 'picture-editor'].some(isToolOn)
 						h2.h3#draw-and-calculate Draw and calculate
 						p
 							| You find these tools #{isToolOn('editor-toolbox') ? 'in the Toolbox and ' : ''}under <strong>Insert › Draw and calculate</strong>. Each writes ordinary LaTeX where the cursor is.
@@ -561,15 +599,78 @@ block content
 								| <strong>Insert</strong> puts the figure in your report. You can add a sentence or a table with the results.
 						+helpFigure('line-fit', 1000, 653, 'Line fit window with a table of readings, a plot with error bars and the best line, and the slope and intercept with uncertainties.', 'Lab readings with the best line.')
 
+					if isToolOn('chart-maker')
+						h3.h4#charts Charts
+						p
+							| Bars, a histogram, a box plot, a pie, or several curves in one plot. Type the numbers, paste them from a spreadsheet, or take a .csv file of the project. The picture beside it shows the chart as it will print. Switch on patterns if you print without colour.
+						+helpFigure('charts', 1000, 630, 'Charts window with a table of numbers, the kinds of chart, and a bar chart with a legend.', 'A chart from typed numbers.')
+
+					if isToolOn('force-diagram')
+						h3.h4#force-diagrams Force diagrams
+						p
+							| For mechanics: place blocks, slopes, pulleys, springs and ropes. A block settles on a slope by itself. Select it and press <strong>Weight</strong>, <strong>Normal</strong> or <strong>Friction</strong>, or draw your own arrow and type its angle. Start from an example such as a block on a slope or a ladder against a wall.
+						+helpFigure('force-diagram', 1000, 602, 'Force diagram window with a block on a slope, arrows for weight, normal force and friction, and the settings of one arrow.', 'A block on a slope with its forces.')
+
+					if isToolOn('picture-editor')
+						h3.h4#edit-picture Edit a picture
+						p
+							| Put the cursor on a picture in your text and open <strong>Edit a picture</strong>. Crop, turn or brighten it, make a photo of a page white, or add arrows and words. It is saved as a new file and the old one stays. The new file is smaller if you want, and does not say where the photo was taken.
 					if isToolOn('equation-picture')
 						h3.h4#equation-picture Equation as a picture
 						p
 							| Put the cursor in a formula and open <strong>Equation as a picture</strong>#{isToolOn('editor-toolbox') ? ' in the Toolbox' : ': press Ctrl+P and type its name'}. Choose the size, the colour and the background, then copy the picture into a slide or a chat, or download it as PNG or SVG. Your document stays as it is.
-					if ['revision-cards', 'project-map', 'latex-practice'].some(isToolOn)
+					if ['formula-library', 'equation-tools', 'units-tools', 'chemistry-tools'].some(isToolOn)
+						h2.h3#science Maths, physics and chemistry
+						ul
+							if isToolOn('formula-library')
+								li
+									| <strong>Formula library:</strong> more than 400 common formulas in 19 subjects. Search by name or by a part of the formula, and insert it with a line that explains its letters.
+							if isToolOn('equation-tools')
+								li
+									| <strong>Tidy an equation:</strong> puts each step of a calculation on its own line, splits a formula that is too wide, and corrects slips such as sin without its backslash. You see it before and after.
+							if isToolOn('units-tools')
+								li
+									| <strong>Number with unit:</strong> type <code>4.70 +- 0.05 mm</code> and get it set the right way. It also has about 60 physical constants.
+								li
+									| <strong>Uncertainty:</strong> type a formula and your measured values with their errors. You get the result with its error, see which quantity causes most of it, and can insert the whole working.
+							if isToolOn('chemistry-tools')
+								li
+									| <strong>Chemical equation:</strong> type <code>Fe + O2 -> Fe2O3</code> and click <strong>Balance</strong>. It also shows how many grams go together.
+
+					if ['writing-guide', 'text-converter', 'box-maker', 'explain-latex'].some(isToolOn)
+						h2.h3#write-with-help Write with help
+						ul
+							if isToolOn('writing-guide')
+								li
+									| <strong>Writing guide:</strong> says what belongs in the part you are writing, from the abstract to the conclusion, and offers ways to begin a sentence. Finish them in your own words.
+							if isToolOn('text-converter')
+								li
+									| <strong>Paste as LaTeX:</strong> paste notes, a chat answer, text from a PDF or from Word, and get LaTeX with headings, lists, tables and formulas. Read the list below it: it says what was changed or left out.
+							if isToolOn('box-maker')
+								li
+									| <strong>Boxes and theorems:</strong> puts the selected text in a theorem, a definition, a proof or a coloured box. The lines it needs at the top of the file are added once.
+							if isToolOn('explain-latex')
+								li
+									| <strong>Explain this LaTeX:</strong> put the cursor on a command to read what it does. A second tab goes through the top of your file line by line.
+					if ['revision-cards', 'project-map', 'latex-practice', 'first-steps', 'study-notes'].some(isToolOn)
 						h2.h3#study Revise and practise
 						p
-							| These tools never change your text. #{isToolOn('editor-toolbox') ? 'Open one from the Toolbox, or press' : 'To open one, press'} Ctrl+P and type its name.
+							| #{isToolOn('editor-toolbox') ? 'Open these tools from the Toolbox, or press' : 'To open one of these tools, press'} Ctrl+P and type its name.
 
+					if isToolOn('first-steps')
+						h3.h4#first-steps First steps
+						p
+							| New to LaTeX? A small card leads you to your first document in six steps, from the title to a reference. Close it at any time and go on later.
+
+					if isToolOn('study-notes')
+						h3.h4#course-notes Course notes
+						ul
+							li
+								| <strong>New lecture</strong> adds the next lecture to your course, as a file of its own with number, date and title.
+							li
+								| <strong>Notes with blanks</strong> makes a copy in which the words you choose are left out, with the answers at the end.
+							li
+								| <strong>Crib sheet</strong> puts formulas, definitions and theorems on one page and shows how full it is. Check the rules of your exam first.
 					if isToolOn('revision-cards')
 						h3.h4#revision-cards Revision cards and formula sheet
 						ul
@@ -577,6 +678,8 @@ block content
 								| <strong>Revision cards</strong> makes a card from every definition, theorem and example in your notes. Press the space bar to see the answer, then say whether you knew it. Cards you did not know come back sooner.
 							li
 								| Give a definition a name in square brackets, as in <code>\begin{definition}[Prime number]</code>. The name is then on the front of the card.
+							li
+								| <strong>Take the cards to Anki</strong> saves them as a file. In Anki, choose <strong>File › Import</strong>.
 							li
 								| <strong>Formula sheet</strong> collects the displayed formulas of the project in a few narrow columns, so that many fit on a page. Tick the ones you want, then copy the LaTeX, download the file or add it to your project. Check the rules of your exam before you take it with you.
 
@@ -637,7 +740,7 @@ block content
 						li
 							| Choose the language under <strong>Settings › Spelling and language</strong>. <strong>Edit</strong> next to <strong>Dictionary</strong> shows the words you added. They count in all your projects.
 
-					if ['submit-check', 'section-words', 'writing-hints', 'read-aloud'].some(isToolOn)
+					if ['submit-check', 'section-words', 'writing-hints', 'read-aloud', 'reference-check', 'todo-list', 'abbreviation-helper', 'picture-descriptions', 'compare-files'].some(isToolOn)
 						h2.h3#finish Finish your report
 						p
 							| These tools look through the whole project. #{isToolOn('editor-toolbox') ? 'Open one from the Toolbox, or press' : 'To open one, press'} Ctrl+P and type its name.
@@ -667,6 +770,40 @@ block content
 						h3.h4#read-aloud Read aloud
 						p
 							| When you hear your text, you notice mistakes that you read over. Select a part, or put the cursor where the reading should start, and choose <strong>Read aloud</strong>. The sentence you hear is marked in the text. Only the voices on your own device are used, so your text is not sent anywhere. If your device has no voice, add English or Hindi under <em>text to speech</em> in its settings.
+					if ['reference-check', 'todo-list', 'abbreviation-helper', 'picture-descriptions', 'compare-files'].some(isToolOn)
+						h3.h4#more-checks More checks
+						ul
+							if isToolOn('reference-check')
+								li
+									| <strong>Check references:</strong> missing years and pages, sources you never cite, the same source twice, and every sentence that cites a source. It also adds sources from a RIS, PubMed or EndNote file, or from BibTeX text.
+							if isToolOn('todo-list')
+								li
+									| <strong>To do list:</strong> write <code>% TODO:</code> and a few words anywhere. The list shows all notes of the document, and ticking one deletes the note.
+							if isToolOn('abbreviation-helper')
+								li
+									| <strong>Abbreviations and symbols:</strong> shows which ones you never explained, and makes a list of them with their meaning.
+							if isToolOn('picture-descriptions')
+								li
+									| <strong>Describe your pictures:</strong> write a sentence or two for readers who cannot see a picture. They get into the PDF when the file has the line of <strong>Insert › Accessible PDF</strong>.
+							if isToolOn('compare-files')
+								li
+									| <strong>Compare two files:</strong> old and new side by side, with the changed words marked. It can also make a PDF with the changes marked for your supervisor.
+
+					if ['question-paper', 'mail-merge', 'notebook-import', 'print-setup'].some(isToolOn)
+						h2.h3#special-documents Question papers, certificates, printing
+						ul
+							if isToolOn('question-paper')
+								li
+									| <strong>Question paper:</strong> write questions with marks and solutions. Print it with or without the solutions, and in up to four versions with their answer keys.
+							if isToolOn('mail-merge')
+								li
+									| <strong>One for each name:</strong> paste a list from a spreadsheet and get a certificate, a letter or a name tag for each row. Ask for permission before you use the name or the logo of the Institute.
+							if isToolOn('notebook-import')
+								li
+									| <strong>Jupyter notebook to report:</strong> choose an .ipynb file, also from Google Colab, and tick the text, code, tables and pictures you want. Nothing in the notebook is run.
+							if isToolOn('print-setup')
+								li
+									| <strong>Print and binding:</strong> printing on both sides, room for the binding, or a proofreading copy with wide margins and line numbers that you can switch off again.
 					h2.h3#pdf The PDF
 
 					h3.h4#pdf-view View the PDF
@@ -693,6 +830,12 @@ block content
 							| Press P for the <strong>presenter view</strong>. It opens a second window for you with the slide on show, the next slide and the time. Leave the slides on the projector and keep this window on your laptop. If nothing opens, allow pop-up windows for this site.
 						li
 							| While the presenter view is open, press B to make the projector black, and B again to go on.
+						if isToolOn('slide-helper')
+							li
+								| <strong>Slide layouts</strong> adds a slide such as two columns, a picture with text or a comparison after the one you are in. <strong>Check my slides</strong> shows slides with too much text.
+						if isToolOn('slides-handout')
+							li
+								| <strong>Handout of slides</strong> prints two, three, four or six slides on a page, with lines for notes if you want.
 					+helpFigure('presenter-view', 1100, 700, 'Presenter view with the current slide, the next slide, a clock, and buttons for the previous slide, the next slide and a blank screen.', 'The presenter view, for your own screen.')
 
 					if isToolOn('slides-maker')

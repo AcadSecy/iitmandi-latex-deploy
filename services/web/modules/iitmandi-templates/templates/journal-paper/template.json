@@ -1,0 +1,10 @@
+{
+  "name": "Journal Paper",
+  "category": "academic-journal",
+  "description": "Research paper in a plain article layout, with a word on what belongs in each part. The text is in one file and the front pages in others, so that the same text can be printed in the layout of IEEE, Elsevier or ACM by choosing another main file. Comments explain how to use the class of Springer Nature or any other publisher.",
+  "author": "IIT Mandi LaTeX",
+  "license": "cc_by_4.0",
+  "mainFile": "main.tex",
+  "compiler": "pdflatex",
+  "shared": []
+}

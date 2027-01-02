@@ -50,7 +50,7 @@ export async function addSlides(
     url: `/project/${projectId}/upload?folder_id=${encodeURIComponent(folder._id)}`,
     blob: new Blob([code], { type: 'text/plain' }),
     fileName: draft,
-    fields: { name: draft, type: 'text/plain' },
+    fields: { name: draft, type: 'text/plain', noOverwrite: 'true' },
     headers: uploadRequestHeaders(),
   })
   const data = await response.json().catch(() => null)

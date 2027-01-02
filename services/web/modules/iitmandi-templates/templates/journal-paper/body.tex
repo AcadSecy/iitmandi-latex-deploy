@@ -1,0 +1,97 @@
+%% The text of the paper. main.tex and the files for the publishers read it, so
+%% keep packages and layout out of it.
+
+% ---------------------------------------------------------------- introduction
+% From wide to narrow: the field, the gap, your question, your contribution.
+\section{Introduction}
+\label{sec:introduction}
+Start with the problem and say who it matters to. Summarise what is known and
+name the sources~\cite{knuth1984literate,lamport1994latex}. Then state the gap:
+what nobody has shown yet.
+
+End the introduction with what this paper adds. Our contributions are:
+\begin{itemize}
+  \item the first thing that is new, in one line;
+  \item the second thing that is new;
+  \item data or code that others can use.
+\end{itemize}
+Section~\ref{sec:method} describes the method, Section~\ref{sec:results} the
+results, and Section~\ref{sec:discussion} what they mean.
+
+% ---------------------------------------------------------------- method
+% Enough detail that somebody else can repeat the work. Past tense.
+\section{Method}
+\label{sec:method}
+Describe the material, the equipment and the steps in the order in which they
+were done. Explain the choices that a reader would question. We fitted the
+measured values $y_i$ with a straight line,
+\begin{equation}
+  y = a x + b ,
+  \label{eq:line}
+\end{equation}
+where $a$ and $b$ minimise the sum of the squared errors.
+
+% ---------------------------------------------------------------- results
+% What was found, without saying yet what it means. Every figure and table is
+% mentioned in the text.
+\section{Results}
+\label{sec:results}
+Give the main result first. Figure~\ref{fig:result} shows the measured values and
+the line of Equation~\eqref{eq:line}, and Table~\ref{tab:result} compares two
+methods.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.85\linewidth,height=52mm,
+        xlabel={Load (N)},ylabel={Deflection (mm)},
+        xmin=0,xmax=11,ymin=0,ymax=6,axis lines=left,
+        legend pos=north west,legend style={draw=none,font=\small}]
+      \addplot[only marks,mark=*,blue!60!black] coordinates
+        {(1,0.6) (2,1.1) (4,2.0) (6,3.1) (8,3.9) (10,5.1)};
+      \addlegendentry{Measured}
+      \addplot[thick,orange!85!black,domain=0:10.5] {0.493*x + 0.088};
+      \addlegendentry{Fitted line}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Deflection against load (sample data). A caption says what is shown and
+    what the reader should see in it.}
+  \label{fig:result}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Comparison of two methods (sample numbers).}
+  \label{tab:result}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Method & Error (\%) & Time (s) \\
+    \midrule
+    Earlier method & 8.4 & 12.1 \\
+    This work & 3.2 & 4.7 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% ---------------------------------------------------------------- discussion
+% What the results mean, how they compare with others, where they do not hold.
+\section{Discussion}
+\label{sec:discussion}
+Answer the question of the introduction. Compare your numbers with those of
+others and explain the differences. Say openly where the method does not work.
+
+% ---------------------------------------------------------------- conclusion
+\section{Conclusion}
+Repeat the answer in two or three sentences, without new facts. Name one step that
+should follow.
+
+% ---------------------------------------------------------------- statements
+% Most journals ask for these. Delete what yours does not want.
+\section*{Data availability}
+Say where the data and the code can be found, or why they cannot be shared.
+
+\section*{Author contributions}
+Say who had the idea, who did the experiments and who wrote the text.
+
+\section*{Acknowledgements}
+Thank the people who helped and name the funding agency with the grant number.

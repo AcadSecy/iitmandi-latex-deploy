@@ -4,6 +4,7 @@ import {
   hasPackage,
   lineChanges,
   maskComments,
+  narrowChanges,
   splitList,
   TextChange,
 } from '../../../page-setup/frontend/js/preamble'
@@ -22,7 +23,7 @@ export type PreambleNeeds = {
 export function loadedTikzLibraries(doc: string) {
   const bodyStart = documentBodyStart(doc)
   if (bodyStart === -1) return []
-  const preamble = maskComments(doc.slice(0, bodyStart))
+  const preamble = maskComments(doc.slice(0, bodyStart), true)
   return [
     ...preamble.matchAll(/\\usetikzlibrary\s*[{[]([^}\]]*)[}\]]/g),
   ].flatMap(match => splitList(match[1]))
@@ -61,5 +62,5 @@ export function preambleChanges(
       ? text.slice(0, lineStart) + line + text.slice(lineStart)
       : text.slice(0, at) + '\n' + line + text.slice(at)
   }
-  return lineChanges(doc, text)
+  return narrowChanges(doc, lineChanges(doc, text))
 }

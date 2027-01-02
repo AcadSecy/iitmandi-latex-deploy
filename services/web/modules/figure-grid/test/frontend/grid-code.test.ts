@@ -185,4 +185,10 @@ describe('the code of the figure', function () {
       isInSlide('\\begin{frame}{A}\\end{frame}\n\\verb|\\begin{frame}|\n')
     ).to.equal(false)
   })
+
+  it('keeps a frame between commented verbatim markers', function () {
+    expect(
+      isInSlide('% \\begin{verbatim}\n\\begin{frame}{A}\n% \\end{verbatim}\n')
+    ).to.equal(true)
+  })
 })

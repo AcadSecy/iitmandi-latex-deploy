@@ -259,7 +259,16 @@ export const ARRAY_START = '\\arraybackslash'
 /** Without the white space around it, but with the end of a last comment */
 export const trimSpecification = (source: string) => {
   const trimmed = source.trim()
-  return /(?:^|[^\\])%[^\n]*$/.test(trimmed) ? trimmed + '\n' : trimmed
+  if (!trimmed.includes('%')) return trimmed
+  const start = source.trimStart()
+  for (const token of tokens(start)) {
+    if (token.to >= trimmed.length) {
+      return token.type === 'comment'
+        ? start.slice(0, token.to) + '\n'
+        : trimmed
+    }
+  }
+  return trimmed
 }
 
 /** The specification with some columns written in another way */
@@ -278,22 +287,48 @@ export function writeSpecification(
       (column.after ? `<{${column.after}}` : '')
     )
   }
-  if (!moved) {
+  let rebuilt: string
+  if (moved) {
+    rebuilt =
+      gaps[0].code + columns.map((_, i) => code(i) + gaps[i + 1].code).join('')
+  } else {
     const edits: Edit[] = []
     for (const [index, { before, core }] of replaced) {
       const { at, beforeAt } = columns[index]
       for (const span of beforeAt) edits.push({ ...span, insert: '' })
       edits.push({ ...at!, insert: (before ? `>{${before}}` : '') + core })
     }
-    return trimSpecification(applyEdits(source, edits))
+    rebuilt = trimSpecification(applyEdits(source, edits))
   }
-  const rebuilt =
-    gaps[0].code + columns.map((_, i) => code(i) + gaps[i + 1].code).join('')
+
   const comments = [...tokens(source)]
     .filter(token => token.type === 'comment')
     .map(token => source.slice(token.from, token.to))
-  if (comments.length === 0) return rebuilt
-  return `${rebuilt}\n${comments.join('\n')}\n`
+  const remaining = new Map<string, number>()
+  for (const comment of comments) {
+    remaining.set(comment, (remaining.get(comment) ?? 0) + 1)
+  }
+  const extra: Edit[] = []
+  for (const token of tokens(rebuilt)) {
+    if (token.type !== 'comment') continue
+    const comment = rebuilt.slice(token.from, token.to)
+    const count = remaining.get(comment) ?? 0
+    if (count > 0) {
+      remaining.set(comment, count - 1)
+    } else if (moved) {
+      // Keep the percent so the repeated column still ignores the line break.
+      extra.push({ from: token.from + 1, to: token.to, insert: '' })
+    }
+  }
+  const missing = comments.filter(comment => {
+    const count = remaining.get(comment) ?? 0
+    if (count === 0) return false
+    remaining.set(comment, count - 1)
+    return true
+  })
+  if (extra.length > 0) rebuilt = applyEdits(rebuilt, extra)
+  if (missing.length === 0) return rebuilt
+  return `${rebuilt}\n${missing.join('\n')}\n`
 }
 
 // Commands for lines between rows, with how their arguments go

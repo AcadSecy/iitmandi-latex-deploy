@@ -75,6 +75,28 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'tex',
     },
     {
+      id: 'excel-table',
+      group: 'draw',
+      name: t('toolbox_excel_table'),
+      text: t('toolbox_excel_table_text'),
+      words:
+        'xlsx, spreadsheet, import table, excel, google sheets, upload excel, observation table',
+      command: 'insert-excel-table',
+      needs: 'tex',
+      ...isNew('excel-table'),
+    },
+    {
+      id: 'table-looks',
+      group: 'draw',
+      name: t('toolbox_table_looks'),
+      text: t('toolbox_table_looks_text'),
+      words:
+        'table style, table design, borders, zebra, row colour, booktabs, lines in a table',
+      command: 'table-looks',
+      needs: 'tex',
+      ...isNew('table-looks'),
+    },
+    {
       id: 'figure-grid',
       group: 'draw',
       name: t('toolbox_figure_grid'),
@@ -84,6 +106,17 @@ export function getTools(t: TFunction): Tool[] {
       command: 'insert-figure-grid',
       needs: 'tex',
       ...isNew('figure-grid'),
+    },
+    {
+      id: 'picture-editor',
+      group: 'draw',
+      name: t('toolbox_picture_editor'),
+      text: t('toolbox_picture_editor_text'),
+      words:
+        'crop, rotate, brightness, photo, arrows on a picture, annotate, label parts, straighten, make smaller, compress image',
+      command: 'edit-picture',
+      needs: 'tex',
+      ...isNew('picture-editor'),
     },
     {
       id: 'flowchart',
@@ -107,6 +140,17 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('circuit-maker'),
     },
     {
+      id: 'force-diagram',
+      group: 'draw',
+      name: t('toolbox_force_diagram'),
+      text: t('toolbox_force_diagram_text'),
+      words:
+        'free body diagram, fbd, mechanics, physics, inclined plane, pulley, spring, tension, friction, arrows',
+      command: 'insert-force-diagram',
+      needs: 'tex',
+      ...isNew('force-diagram'),
+    },
+    {
       id: 'plot',
       group: 'draw',
       name: t('toolbox_plot'),
@@ -114,6 +158,17 @@ export function getTools(t: TFunction): Tool[] {
       words: 'graph, chart, curve, function, bar chart, data, csv, axis',
       command: 'insert-plot',
       needs: 'tex',
+    },
+    {
+      id: 'chart',
+      group: 'draw',
+      name: t('toolbox_chart'),
+      text: t('toolbox_chart_text'),
+      words:
+        'bar chart, pie chart, histogram, box plot, column chart, graph, statistics, several curves, compare functions, survey',
+      command: 'insert-chart',
+      needs: 'tex',
+      ...isNew('chart-maker'),
     },
     {
       id: 'line-fit',
@@ -175,6 +230,28 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'tex',
     },
     {
+      id: 'equation-tools',
+      group: 'maths',
+      name: t('toolbox_equation_tools'),
+      text: t('toolbox_equation_tools_text'),
+      words:
+        'align, equals signs, too wide, break equation, numbered, multiline, derivation, common mistakes',
+      command: 'tidy-equation',
+      needs: 'tex',
+      ...isNew('equation-tools'),
+    },
+    {
+      id: 'formula-library',
+      group: 'maths',
+      name: t('toolbox_formula_library'),
+      text: t('toolbox_formula_library_text'),
+      words:
+        'physics formulas, maths formulas, maxwell, fourier, laplace, trigonometry, integrals, list of formulas, famous equations',
+      command: 'insert-formula',
+      needs: 'tex',
+      ...isNew('formula-library'),
+    },
+    {
       id: 'handwriting',
       group: 'maths',
       name: t('toolbox_handwriting'),
@@ -216,6 +293,39 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('matrix-tools'),
     },
     {
+      id: 'reaction',
+      group: 'maths',
+      name: t('toolbox_reaction'),
+      text: t('toolbox_reaction_text'),
+      words:
+        'chemistry, reaction, balance, mhchem, molecule, compound, ions, h2o, arrow',
+      command: 'insert-reaction',
+      needs: 'tex',
+      ...isNew('chemistry-tools'),
+    },
+    {
+      id: 'quantity',
+      group: 'maths',
+      name: t('toolbox_quantity'),
+      text: t('toolbox_quantity_text'),
+      words:
+        'si units, siunitx, scientific notation, physical constants, speed of light, planck, kilogram, metre, power of ten',
+      command: 'insert-quantity',
+      needs: 'tex',
+      ...isNew('units-tools'),
+    },
+    {
+      id: 'uncertainty',
+      group: 'maths',
+      name: t('toolbox_uncertainty'),
+      text: t('toolbox_uncertainty_text'),
+      words:
+        'error propagation, error analysis, lab, plus minus, percentage error, significant figures, least count',
+      command: 'insert-uncertainty',
+      needs: 'tex',
+      ...isNew('units-tools'),
+    },
+    {
       id: 'equation-picture',
       group: 'maths',
       name: t('toolbox_equation_picture'),
@@ -227,6 +337,16 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('equation-picture'),
     },
 
+    {
+      id: 'first-steps',
+      group: 'study',
+      name: t('toolbox_first_steps'),
+      text: t('toolbox_first_steps_text'),
+      words:
+        'tour, beginner, start, tutorial, learn latex, introduction, getting started, new here',
+      command: 'first-steps',
+      ...isNew('first-steps'),
+    },
     {
       id: 'revision-cards',
       group: 'study',
@@ -247,6 +367,16 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('revision-cards'),
     },
     {
+      id: 'study-notes',
+      group: 'study',
+      name: t('toolbox_study_notes'),
+      text: t('toolbox_study_notes_text'),
+      words:
+        'lecture, class notes, fill in the blanks, cram sheet, exam, one page summary, semester',
+      command: 'study-notes',
+      ...isNew('study-notes'),
+    },
+    {
       id: 'project-map',
       group: 'study',
       name: t('toolbox_project_map'),
@@ -263,6 +393,17 @@ export function getTools(t: TFunction): Tool[] {
       words: 'learn latex, tutorial, exercises, lessons, game, beginner, help',
       command: 'latex-practice',
       ...isNew('latex-practice'),
+    },
+    {
+      id: 'explain-latex',
+      group: 'study',
+      name: t('toolbox_explain_latex'),
+      text: t('toolbox_explain_latex_text'),
+      words:
+        'meaning of a command, what does this do, preamble, packages, usepackage, documentation, beginner',
+      command: 'explain-latex',
+      needs: 'tex',
+      ...isNew('explain-latex'),
     },
     {
       id: 'help-search',
@@ -284,6 +425,15 @@ export function getTools(t: TFunction): Tool[] {
         'deadline, final check, checklist, leftover text, to do, todo, question marks, submission, before submitting, proofread',
       command: 'submit-check',
       ...isNew('submit-check'),
+    },
+    {
+      id: 'todo-list',
+      group: 'check',
+      name: t('toolbox_todo_list'),
+      text: t('toolbox_todo_list_text'),
+      words: 'todo, fixme, tasks, reminders, open points, left to write',
+      command: 'todo-list',
+      ...isNew('todo-list'),
     },
     {
       id: 'project-health',
@@ -333,6 +483,35 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('writing-hints'),
     },
     {
+      id: 'abbreviation-helper',
+      group: 'check',
+      name: t('toolbox_abbreviation_helper'),
+      text: t('toolbox_abbreviation_helper_text'),
+      words:
+        'acronym, glossary, nomenclature, notation, list of symbols, short forms',
+      command: 'abbreviations',
+      ...isNew('abbreviation-helper'),
+    },
+    {
+      id: 'picture-descriptions',
+      group: 'check',
+      name: t('toolbox_picture_descriptions'),
+      text: t('toolbox_picture_descriptions_text'),
+      words: 'alt text, accessibility, screen reader, blind, image description',
+      command: 'picture-descriptions',
+      ...isNew('picture-descriptions'),
+    },
+    {
+      id: 'compare-files',
+      group: 'check',
+      name: t('toolbox_compare_files'),
+      text: t('toolbox_compare_files_text'),
+      words:
+        'diff, difference, versions, side by side, changes between two chapters',
+      command: 'compare-files',
+      ...isNew('compare-files'),
+    },
+    {
       id: 'read-aloud',
       group: 'check',
       name: t('toolbox_read_aloud'),
@@ -352,6 +531,16 @@ export function getTools(t: TFunction): Tool[] {
       command: 'find-in-pdf',
       needs: 'pdf',
       ...isNew('pdf-search'),
+    },
+    {
+      id: 'reference-check',
+      group: 'check',
+      name: t('toolbox_reference_check'),
+      text: t('toolbox_reference_check_text'),
+      words:
+        'bibliography, missing doi, missing pages, bib file, ris, endnote, unused references, where cited',
+      command: 'reference-check',
+      ...isNew('reference-check'),
     },
     {
       id: 'tidy-bib',
@@ -412,6 +601,61 @@ export function getTools(t: TFunction): Tool[] {
       needs: 'editor',
     },
     {
+      id: 'box-maker',
+      group: 'write',
+      name: t('toolbox_box_maker'),
+      text: t('toolbox_box_maker_text'),
+      words:
+        'theorem, lemma, proof, definition, colored box, coloured box, tcolorbox, note box, example',
+      command: 'insert-box',
+      needs: 'tex',
+      ...isNew('box-maker'),
+    },
+    {
+      id: 'question-paper',
+      group: 'write',
+      name: t('toolbox_question_paper'),
+      text: t('toolbox_question_paper_text'),
+      words:
+        'exam, quiz, tutorial sheet, answer key, marks, teacher, assignment, mcq, multiple choice',
+      command: 'question-paper',
+      needs: 'tex',
+      ...isNew('question-paper'),
+    },
+    {
+      id: 'text-converter',
+      group: 'write',
+      name: t('toolbox_text_converter'),
+      text: t('toolbox_text_converter_text'),
+      words:
+        'markdown, chatgpt, notion, broken lines, copied from pdf, hyphens, clean text, convert text, obsidian',
+      command: 'paste-as-latex',
+      needs: 'tex',
+      ...isNew('text-converter'),
+    },
+    {
+      id: 'hindi-typing',
+      group: 'write',
+      name: t('toolbox_hindi_typing'),
+      text: t('toolbox_hindi_typing_text'),
+      words:
+        'hindi, devanagari, transliteration, sanskrit, hindi keyboard, hinglish, marathi',
+      command: 'hindi-typing',
+      needs: 'tex',
+      ...isNew('hindi-typing'),
+    },
+    {
+      id: 'language-setup',
+      group: 'write',
+      name: t('toolbox_language_setup'),
+      text: t('toolbox_language_setup_text'),
+      words:
+        'font, unicode, polyglossia, babel, tamil, telugu, bengali, sanskrit, arabic, french, german, chinese',
+      command: 'language-setup',
+      needs: 'tex',
+      ...isNew('language-setup'),
+    },
+    {
       id: 'my-details',
       group: 'write',
       name: t('toolbox_my_details'),
@@ -430,6 +674,16 @@ export function getTools(t: TFunction): Tool[] {
       words: 'cite, in text reference, source, insert citation, paper, zotero',
       command: 'insert-citation',
       needs: 'tex',
+    },
+    {
+      id: 'writing-guide',
+      group: 'write',
+      name: t('toolbox_writing_guide'),
+      text: t('toolbox_writing_guide_text'),
+      words:
+        'how to write a report, introduction, abstract, discussion, conclusion, academic phrases, sentence starters, method, results',
+      command: 'writing-guide',
+      ...isNew('writing-guide'),
     },
     {
       id: 'tidy-indentation',
@@ -480,6 +734,17 @@ export function getTools(t: TFunction): Tool[] {
       ...isNew('slides-maker'),
     },
     {
+      id: 'slide-layout',
+      group: 'share',
+      name: t('toolbox_slide_layout'),
+      text: t('toolbox_slide_layout_text'),
+      words:
+        'beamer, new slide, frame, columns, slide design, too much text, crowded slides',
+      command: 'insert-slide',
+      needs: 'tex',
+      ...isNew('slide-helper'),
+    },
+    {
       id: 'presentation',
       group: 'share',
       name: t('toolbox_presentation'),
@@ -499,6 +764,27 @@ export function getTools(t: TFunction): Tool[] {
       on: Boolean(document.fullscreenEnabled),
     },
     {
+      id: 'slides-handout',
+      group: 'share',
+      name: t('toolbox_slides_handout'),
+      text: t('toolbox_slides_handout_text'),
+      words:
+        'print slides, notes page, several slides on one page, paper saving, lecture handout, n-up',
+      command: 'slides-handout',
+      needs: 'pdf',
+      ...isNew('slides-handout'),
+    },
+    {
+      id: 'mail-merge',
+      group: 'share',
+      name: t('toolbox_mail_merge'),
+      text: t('toolbox_mail_merge_text'),
+      words:
+        'certificate, mail merge, names, csv, letters, name tags, bulk, participants, event',
+      command: 'mail-merge',
+      ...isNew('mail-merge'),
+    },
+    {
       id: 'word-export',
       group: 'share',
       name: t('toolbox_word_export'),
@@ -506,6 +792,27 @@ export function getTools(t: TFunction): Tool[] {
       words: 'docx, microsoft word, ms word, doc, convert to word, export',
       command: 'export-as-docx',
       on: Boolean(enablePandocConversions),
+    },
+    {
+      id: 'notebook-import',
+      group: 'share',
+      name: t('toolbox_notebook_import'),
+      text: t('toolbox_notebook_import_text'),
+      words:
+        'ipynb, python notebook, colab, import notebook, data science, code output',
+      command: 'notebook-import',
+      ...isNew('notebook-import'),
+    },
+    {
+      id: 'print-setup',
+      group: 'share',
+      name: t('toolbox_print_setup'),
+      text: t('toolbox_print_setup_text'),
+      words:
+        'hard copy, two sided, double sided, spiral, proof reading, line numbers, wide margin, hardbound',
+      command: 'print-setup',
+      needs: 'tex',
+      ...isNew('print-setup'),
     },
     {
       id: 'arxiv',

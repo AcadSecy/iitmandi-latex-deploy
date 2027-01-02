@@ -5,6 +5,7 @@ import {
   CaretLeft,
   CaretRight,
   Check,
+  Export,
   Shuffle,
   SlidersHorizontal,
 } from '@phosphor-icons/react'
@@ -22,10 +23,13 @@ import RoundFinished from './round-finished'
 export default function StudyView({
   projectId,
   notes,
+  name = '',
   onShowInNotes,
 }: {
   projectId: string
   notes: Notes
+  /** The name of the project */
+  name?: string
   onShowInNotes: (file: string, line?: number) => void
 }) {
   const { t } = useTranslation()
@@ -87,6 +91,7 @@ export default function StudyView({
     return (
       <CardChooser
         notes={notes}
+        name={name}
         study={study}
         canGoBack={round.open.length > 0}
         onBack={() => setChoosing(false)}
@@ -134,6 +139,21 @@ export default function StudyView({
           }
         >
           <Shuffle size={20} />
+        </button>
+        <button
+          type="button"
+          className="revision-cards-tool"
+          aria-label={t('revision_cards_anki_title')}
+          title={t('revision_cards_anki_title')}
+          onClick={() => {
+            setChoosing(true)
+            // the cards that are saved are the chosen ones
+            window.setTimeout(() =>
+              document.getElementById('revision-cards-anki')?.focus()
+            )
+          }}
+        >
+          <Export size={20} />
         </button>
         <OLButton
           variant="secondary"

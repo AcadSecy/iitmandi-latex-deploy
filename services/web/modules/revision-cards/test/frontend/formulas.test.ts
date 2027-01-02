@@ -2,9 +2,12 @@ import { expect } from 'chai'
 import { readProject } from '../../frontend/js/cards'
 import {
   collectFormulas,
+  displayForm,
   formulaSheet,
+  loadedPackages,
   SheetOptions,
 } from '../../frontend/js/formulas'
+import { maskVerbatim } from '../../frontend/js/notes-reader'
 import { freeSheetName } from '../../frontend/js/add-sheet'
 
 const OPTIONS: SheetOptions = {
@@ -215,5 +218,15 @@ describe('formula sheet', function () {
     expect(
       freeSheetName(folder('Formula-Sheet.tex', 'formula-sheet-2.tex'))
     ).to.equal('formula-sheet-3.tex')
+  })
+
+  it('handles repeated line breaks, unclosed packages and unclosed verbatim quickly', function () {
+    const start = performance.now()
+    expect(displayForm('\\\\'.repeat(50_000) + 'x', [])).to.have.length(100_001)
+    expect(loadedPackages('\\usepackage['.repeat(30_000))).to.deep.equal([])
+    expect(maskVerbatim('\\begin{verbatim}\n'.repeat(30_000))).to.have.length(
+      510_000
+    )
+    expect(performance.now() - start).to.be.below(1000)
   })
 })

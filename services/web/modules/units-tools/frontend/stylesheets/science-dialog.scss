@@ -1,0 +1,332 @@
+.science-dialog {
+  --bs-modal-width: min(1080px, calc(100vw - 48px));
+
+  max-width: var(--bs-modal-width) !important;
+
+  @media (width <= 767px) {
+    margin: var(--spacing-02) !important;
+    max-width: none !important;
+
+    .modal-body,
+    .modal-footer {
+      padding: var(--spacing-05) !important;
+    }
+  }
+}
+
+.science {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--spacing-07);
+  align-items: start;
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+  line-height: var(--line-height-02);
+  outline: none;
+
+  p {
+    margin: 0;
+  }
+
+  h3 {
+    margin: 0;
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-03);
+    font-weight: 600;
+    line-height: var(--line-height-03);
+  }
+
+  .form-label,
+  .science-label {
+    margin-bottom: var(--spacing-02);
+    color: var(--content-secondary-themed);
+    font-size: var(--font-size-02);
+    font-weight: 400;
+  }
+
+  .form-group,
+  .mb-3 {
+    margin-bottom: 0 !important;
+  }
+
+  .form-control,
+  .form-control:focus {
+    border-color: var(--input-field-border-color);
+    background-color: var(--input-field-bg);
+    color: var(--input-field-color);
+  }
+
+  .form-control,
+  .form-select {
+    min-width: 0;
+
+    // smaller text makes a phone zoom in
+    @media (pointer: coarse) {
+      font-size: 16px;
+    }
+  }
+
+  .science-main-field .form-control {
+    height: auto;
+    min-height: 46px;
+    font-size: var(--font-size-04);
+    line-height: var(--line-height-03);
+  }
+
+  summary {
+    min-height: 32px;
+    padding: var(--spacing-02) 0;
+    cursor: pointer;
+  }
+
+  pre {
+    max-height: 16rem;
+    margin: 0;
+    padding: var(--spacing-04);
+    overflow: auto;
+    border: 1px solid var(--border-divider-themed);
+    border-radius: var(--border-radius-base);
+    background-color: var(--bg-secondary-themed);
+    color: var(--content-primary-themed);
+    font-size: var(--font-size-01);
+  }
+
+  // one below the other, with the result right under the main field
+  @media (width <= 991px) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-05);
+    align-items: stretch;
+
+    > .science-input,
+    > .science-output {
+      display: contents;
+    }
+
+    .science-main-field,
+    .science-input > .science-notes {
+      order: -2;
+    }
+
+    .science-paper {
+      order: -1;
+      min-height: 6rem;
+    }
+  }
+}
+
+.science-input,
+.science-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-05);
+  min-width: 0;
+}
+
+// the result stays in sight while the fields beside it scroll
+.science-output {
+  @media (width >= 992px) {
+    position: sticky;
+    top: 0;
+  }
+}
+
+.science-quiet {
+  color: var(--content-secondary-themed);
+}
+
+.science-problem {
+  color: var(--content-danger-themed);
+  overflow-wrap: anywhere;
+}
+
+.science-note {
+  padding-left: var(--spacing-04);
+  border-left: 3px solid var(--content-warning-themed);
+  overflow-wrap: anywhere;
+}
+
+.science-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-04);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.science-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-03);
+  align-items: center;
+}
+
+.science-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 32px;
+  padding: 0 var(--spacing-04);
+  border: 1px solid var(--border-divider-themed);
+  border-radius: 16px;
+  background-color: var(--bg-primary-themed);
+  color: var(--content-primary-themed);
+  font-size: var(--font-size-02);
+
+  &:hover {
+    background-color: var(--bg-tertiary-themed);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--border-active-themed);
+    outline-offset: 2px;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 36px;
+  }
+}
+
+.science-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-05);
+
+  > * {
+    min-width: 0;
+  }
+
+  @media (width <= 479px) {
+    &:has(.science-choice) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+// ---- one of a few ----
+
+.science-choice {
+  display: flex;
+  flex-direction: column;
+}
+
+.science-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-02);
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: var(--border-radius-medium);
+  background-color: var(--bg-secondary-themed);
+
+  label {
+    position: relative;
+    margin: 0;
+    cursor: pointer;
+
+    > span:last-child {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 40px;
+      min-height: 32px;
+      padding: 0 var(--spacing-05);
+      border-radius: var(--border-radius-base);
+      color: var(--content-secondary-themed);
+
+      @media (width <= 479px) {
+        padding: 0 var(--spacing-04);
+      }
+    }
+
+    &:hover > span:last-child {
+      color: var(--content-primary-themed);
+    }
+
+    > input:checked + span {
+      background-color: var(--bg-accent-01);
+      color: var(--content-primary-dark);
+      font-weight: 600;
+    }
+
+    &:hover > input:checked + span {
+      color: var(--content-primary-dark);
+    }
+
+    > input:focus-visible + span {
+      outline: 2px solid var(--border-active-themed);
+      outline-offset: 2px;
+    }
+  }
+}
+
+// ---- the result, on paper in both themes ----
+
+.science-paper {
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  min-height: 7.5rem;
+  padding: var(--spacing-06) var(--spacing-05);
+  overflow-x: auto;
+  border: 1px solid var(--border-divider-themed);
+  border-radius: var(--border-radius-medium);
+  background-color: var(--white);
+  color: var(--neutral-90);
+  font-size: 20px;
+
+  mjx-container {
+    margin: 0 !important;
+  }
+}
+
+.science-empty {
+  max-width: 24rem;
+  color: var(--neutral-70);
+  font-size: var(--font-size-02);
+  text-align: center;
+}
+
+.science-formula {
+  max-width: 100%;
+}
+
+.science-table-box {
+  overflow-x: auto;
+}
+
+.science-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: var(--spacing-02) var(--spacing-03);
+    border-bottom: 1px solid var(--border-divider-themed);
+    text-align: right;
+    white-space: nowrap;
+
+    &:first-child {
+      padding-left: 0;
+      text-align: left;
+    }
+  }
+
+  thead th {
+    color: var(--content-secondary-themed);
+    font-weight: 400;
+  }
+
+  tbody th {
+    font-weight: 600;
+  }
+
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+}

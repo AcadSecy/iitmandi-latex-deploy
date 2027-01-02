@@ -8,7 +8,9 @@ const PREAMBLE = String.raw`% !TEX program = xelatex
 \usepackage[a4paper,margin=2.5cm]{geometry}
 \usepackage{fontspec,graphicx,float,xurl}
 \usepackage[hidelinks]{hyperref}
-\newfontfamily\devanagarifont{FreeSerif.otf}[Script=Devanagari]
+\IfFontExistsTF{FreeSerif.otf}
+  {\newfontfamily\devanagarifont[Script=Devanagari]{FreeSerif.otf}}
+  {\newfontfamily\devanagarifont[Script=Devanagari]{Noto Serif Devanagari}}
 \setcounter{secnumdepth}{0}
 \sloppy
 % Shows the picture, or its description while the file is not in the project

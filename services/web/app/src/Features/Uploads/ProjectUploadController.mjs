@@ -68,6 +68,7 @@ const uploadFileSchema = z.object({
     relativePath: zz.filepath().or(z.literal('')).optional(),
     type: uploadMetaTypeSchema,
     targetFolderId: zz.objectId().optional(),
+    noOverwrite: z.literal('true').optional(),
   }),
   file: zz.uploadedFile().strip().omit({ originalname: true }),
 })
@@ -283,7 +284,7 @@ async function uploadFile(req, res) {
     folderId,
     name,
     path,
-    true,
+    body.noOverwrite !== 'true',
     async function (error, entity) {
       fs.unlink(path, function () {})
       timer.done()

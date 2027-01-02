@@ -1,0 +1,69 @@
+%% Journal paper in a plain article layout.
+%%
+%% The text is in body.tex, the abstract in abstract.tex, the sources in
+%% references.bib. This file holds only the title, the authors and the layout.
+%%
+%% HOW TO SWITCH TO THE LAYOUT OF A PUBLISHER
+%% Three other main files print the same text. Open the settings of the project
+%% and choose one of them as the main document:
+%%   ieee.tex       IEEE journals and conferences   (class IEEEtran)
+%%   elsevier.tex   Elsevier journals               (class elsarticle)
+%%   acm.tex        ACM journals and conferences    (class acmart)
+%% Title and authors are written differently in each class, so fill them in there.
+%%
+%% Springer Nature (class sn-jnl) is not part of TeX Live. Download the template
+%% from the publisher's page, upload sn-jnl.cls and the .bst file for your journal
+%% to this project, and copy this file with the first line
+%%   \documentclass[pdflatex,sn-mathphys-num]{sn-jnl}
+%% Any other publisher: take the publisher's sample file, keep its first part, and
+%% put \input{body} where its text begins.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=25mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{authblk}
+\usepackage{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+% Line numbers for the reviewers: take away the % in the next line
+% \usepackage{lineno}\linenumbers
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\renewcommand\Affilfont{\small}
+\setlength{\affilsep}{6pt}
+
+%% ---------------------------------------------------------------- front page
+% A good title names what was studied and what was found, in under 15 words.
+\title{Title of the Paper: What Was Studied and What Was Found}
+\author[1]{Your Name}
+\author[1,2]{Second Author}
+\author[1]{Supervisor Name}
+\affil[1]{School of Computing and Electrical Engineering, Indian Institute of
+  Technology Mandi, Kamand, Mandi, Himachal Pradesh 175075, India}
+\affil[2]{Second Institute, City, Country}
+\date{\small Corresponding author:
+  \href{mailto:b25001@students.iitmandi.ac.in}{b25001@students.iitmandi.ac.in}}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\input{abstract}
+\end{abstract}
+
+% Four to six words that people would search for and that are not in the title
+\noindent\textbf{Keywords:} keyword one, keyword two, keyword three
+
+\input{body}
+
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+\end{document}

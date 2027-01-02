@@ -21,6 +21,7 @@ import {
   FileTooLargeError,
   DocumentConversionError,
   TooManyFilesError,
+  DuplicateNameError,
 } from '../../../../app/src/Features/Errors/Errors.js'
 
 vi.mock('../../../../app/src/Features/Errors/Errors.js', () =>
@@ -491,6 +492,28 @@ describe('ProjectUploadController', function () {
       ctx.req.query = { folder_id: ctx.folder_id }
       ctx.fs.unlink = sinon.stub()
       ctx.fsPromises.unlink = sinon.stub().resolves()
+    })
+
+    it('rejects a duplicate on an upload that asks to keep existing files', async function (ctx) {
+      ctx.req.body.noOverwrite = 'true'
+      ctx.FileSystemImportManager.addEntity = sinon
+        .stub()
+        .callsArgWith(6, new DuplicateNameError('filename.png'))
+
+      await ctx.ProjectUploadController.uploadFile(ctx.req, ctx.res)
+
+      sinon.assert.calledOnceWithExactly(
+        ctx.FileSystemImportManager.addEntity,
+        ctx.user_id,
+        ctx.project_id,
+        ctx.folder_id,
+        ctx.fileName,
+        ctx.path,
+        false,
+        sinon.match.func
+      )
+      expect(ctx.res.statusCode).to.equal(422)
+      expect(JSON.parse(ctx.res.body).error).to.equal('duplicate_file_name')
     })
 
     it('removes the temporary file if the connection closes during the size check', async function (ctx) {

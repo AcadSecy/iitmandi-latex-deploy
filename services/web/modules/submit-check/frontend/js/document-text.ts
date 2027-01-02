@@ -171,15 +171,23 @@ export function maskLatex(
   const closeCache = makeCloseCache()
   const noEnd = new Set<string>()
   const missingMarks = new Set<string>()
+  let lineFrom = 0
   let lineEnd = -2
+  const endOfLine = (at: number) => {
+    if (at < lineFrom || (lineEnd !== -1 && lineEnd < at)) {
+      lineFrom = at
+      lineEnd = source.indexOf('\n', at)
+    }
+    return lineEnd
+  }
   let noFi = false
   const token = new RegExp(TOKEN)
   for (let match; (match = token.exec(source)); ) {
     const at = match.index
     let next = token.lastIndex
     if (match[0] === '%') {
-      if (lineEnd < at) lineEnd = source.indexOf('\n', at)
-      next = lineEnd < 0 ? source.length : lineEnd
+      const line = endOfLine(at)
+      next = line < 0 ? source.length : line
       comments.push({ pos: at, text: source.slice(at + 1, next) })
       hide(at, next)
       token.lastIndex = next
@@ -210,10 +218,11 @@ export function maskLatex(
       }
       const mark = source[next]
       if (!mark) continue
-      if (mark !== '{' && missingMarks.has(mark)) continue
-      if (lineEnd < next) lineEnd = source.indexOf('\n', next)
+      const braced = name !== 'verb' && mark === '{'
+      if (!braced && missingMarks.has(mark)) continue
+      const line = endOfLine(next)
       let end = 0
-      if (mark === '{') {
+      if (braced) {
         end = groupEnd(source, next, '{', '}', closeCache)
       } else {
         const close = source.indexOf(mark, next + 1)
@@ -223,7 +232,7 @@ export function maskLatex(
         }
         end = close + 1
       }
-      if (end <= next || (lineEnd >= 0 && end > lineEnd + 1)) continue
+      if (end <= next || (line >= 0 && end > line + 1)) continue
       hide(next, end)
       token.lastIndex = end
     } else if (/^(?:url|href|path|nolinkurl)$/.test(name)) {

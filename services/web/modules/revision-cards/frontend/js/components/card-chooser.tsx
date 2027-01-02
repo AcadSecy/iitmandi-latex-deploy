@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import OLButton from '@/shared/components/ol/ol-button'
 import OLFormCheckbox from '@/shared/components/ol/ol-form-checkbox'
 import type { Card, Notes } from '../cards'
+import AnkiExport from './anki-export'
 import {
   boxOf,
   chosenCards,
@@ -18,6 +19,7 @@ import { LatexLine } from './latex-content'
 /** Which cards to learn: kinds, sections, and those not yet known well */
 export default function CardChooser({
   notes,
+  name,
   study,
   canGoBack,
   onBack,
@@ -25,6 +27,8 @@ export default function CardChooser({
   onForget,
 }: {
   notes: Notes
+  /** The name of the project */
+  name: string
   study: Study
   canGoBack: boolean
   onBack: () => void
@@ -53,7 +57,8 @@ export default function CardChooser({
   }, [cards])
   const severalFiles = new Set(cards.map(card => card.section.path)).size > 1
 
-  const chosen = chosenCards(cards, { settings, boxes: study.boxes }).length
+  const chosenOnes = chosenCards(cards, { settings, boxes: study.boxes })
+  const chosen = chosenOnes.length
   const wellKnown = cards.filter(
     ({ id }) => boxOf(study.boxes, id) >= WELL_KNOWN_BOX
   ).length
@@ -179,6 +184,8 @@ export default function CardChooser({
           />
         )}
       </div>
+
+      <AnkiExport notes={notes} cards={chosenOnes} name={name} />
 
       <div className="revision-chooser-actions">
         {hasProgress && (
